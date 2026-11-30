@@ -1,4 +1,4 @@
-import { bigserial, boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigserial, boolean, check, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -195,3 +195,32 @@ export const checklistTicksTable = pgTable(
 ).enableRLS();
 
 export type ChecklistTick = typeof checklistTicksTable.$inferSelect;
+
+// Leads tracker (/leads): enquiries, leads and partners the office follows up
+// for new business. Closed and won ones stay on the list so staff can get back
+// to them later. Every change is written to audit_log.
+export const leadsTable = pgTable(
+  "leads",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    company: text("company"),
+    kind: text("kind").notNull().default("enquiry"),
+    status: text("status").notNull().default("open"),
+    source: text("source"),
+    // A phone number or email address, typed by staff.
+    contact: text("contact"),
+    note: text("note"),
+    lastContacted: date("last_contacted"),
+    nextFollowUp: date("next_follow_up"),
+    addedBy: text("added_by"),
+    ...timestamps,
+  },
+  (t) => [
+    check("leads_kind_check", sql`${t.kind} in ('enquiry', 'lead', 'partner')`),
+    check("leads_status_check", sql`${t.status} in ('open', 'won', 'closed')`),
+    index("leads_status_follow_up_idx").on(t.status, t.nextFollowUp),
+  ],
+).enableRLS();
+
+export type Lead = typeof leadsTable.$inferSelect;

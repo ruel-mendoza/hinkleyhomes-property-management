@@ -4,6 +4,7 @@ import { ukToday } from "./performance";
 import { addDays, guestMessages } from "./stays";
 import { guestChecksFor, guestChecksReceived } from "./guest-checks";
 import { whatsappInbox } from "./messages";
+import { leadFigures } from "./leads";
 
 // Staff daily checklist (/checklist). The list is shared by the office: anyone
 // can tick a step for today, and each tick, untick and change to the steps is
@@ -42,9 +43,9 @@ const DEFAULT_SECTIONS: { section: string; steps: { title: string; detail: strin
     { title: "Raise new invoices, check Smoobu for stays that need extending", detail: "Raise invoices for new and extended stays.", link: "/stays#today", live: "stays_ending" },
   ] },
   { section: "Leads and enquiries", steps: [
-    { title: "Follow up live enquiries", detail: "Each live enquiry should be on the leads tracker.", link: null, live: null },
-    { title: "Add new leads and enquiries to the tracker", detail: "Keep the leads tracker up to date as each new lead or enquiry comes in.", link: null, live: null },
-    { title: "Get back to old leads and existing partners", detail: "Contact old leads and existing partners about new business.", link: null, live: null },
+    { title: "Follow up live enquiries", detail: "Each live enquiry should be on the leads tracker.", link: "/leads?view=enquiries", live: "leads_enquiries" },
+    { title: "Add new leads and enquiries to the tracker", detail: "Keep the leads tracker up to date as each new lead or enquiry comes in.", link: "/leads", live: null },
+    { title: "Get back to old leads and existing partners", detail: "Contact old leads, previous enquiries and existing partners about new business.", link: "/leads?view=previous", live: "leads_previous" },
   ] },
   { section: "ChargeAutomation and upcoming guests", steps: [
     { title: "Check ChargeAutomation for the next 7 days", detail: "Make sure every guest arriving in the next 7 days is green for every check in ChargeAutomation.", link: "/stays#stays-bookings", live: "ca_upcoming" },
@@ -61,6 +62,15 @@ const DEFAULT_SECTIONS: { section: string; steps: { title: string; detail: strin
   { section: "Third-party OTAs", steps: [
     { title: "Check other OTAs and tender for business", detail: "Check other booking sites, such as Comfyworkers, and bid for work.", link: null, live: null },
   ] },
+  // Done once the daily lists above are finished.
+  { section: "Secondary checks", steps: [
+    { title: "Reach out for new business", detail: "Contact old leads, social housing companies, local councils and others to win new business.", link: "/leads", live: null },
+    { title: "Refresh listings for search ranking", detail: "Update listing titles, descriptions, photo order and cover photos to help them rank higher.", link: null, live: null },
+    { title: "Check our listings on the OTAs", detail: "Search for each of our listings and check its quality, pricing and anything else we could improve.", link: null, live: null },
+    { title: "Check our systems are running smoothly", detail: "Check the integrations and other back-end set-up, so nothing is holding the business back.", link: null, live: null },
+    { title: "Keep property documents up to date", detail: "Check property information documents, WhatsApp group descriptions and other standard documents are current.", link: null, live: null },
+    { title: "Work on goals that grow the business", detail: "Work on set tasks, whether given as instructions or on your own initiative.", link: null, live: null },
+  ] },
 ];
 const SECTION_ORDER = DEFAULT_SECTIONS.map((item) => item.section);
 const sectionRank = (section: string) => { const index = SECTION_ORDER.indexOf(section); return index === -1 ? SECTION_ORDER.length : index; };
@@ -75,12 +85,23 @@ export function checkLink(link: string | null | undefined): string | null {
 }
 
 // Steps first saved before a live figure existed for them get it once, if staff
-// haven't changed their link (Nov 2026: WhatsApp now opens the Messages page).
+// haven't changed their link (Nov 2026: WhatsApp now opens the Messages page;
+// the Leads and enquiries steps open the new leads tracker).
+const UPGRADES: { title: string; from: string | null; link: string; live: string | null }[] = [
+  { title: "WhatsApp: check and reply", from: "https://web.whatsapp.com", link: "/messages", live: "whatsapp" },
+  { title: "Follow up live enquiries", from: null, link: "/leads?view=enquiries", live: "leads_enquiries" },
+  { title: "Add new leads and enquiries to the tracker", from: null, link: "/leads", live: null },
+  { title: "Get back to old leads and existing partners", from: null, link: "/leads?view=previous", live: "leads_previous" },
+  { title: "Reach out for new business", from: null, link: "/leads", live: null },
+];
 let upgraded = false;
 async function upgradeSteps() {
   if (upgraded) return;
-  await getDb().update(checklistStepsTable).set({ link: "/messages", live: "whatsapp" })
-    .where(and(eq(checklistStepsTable.title, "WhatsApp: check and reply"), isNull(checklistStepsTable.live), eq(checklistStepsTable.link, "https://web.whatsapp.com")));
+  const s = checklistStepsTable;
+  for (const step of UPGRADES) {
+    await getDb().update(s).set({ link: step.link, live: step.live })
+      .where(and(eq(s.title, step.title), isNull(s.live), step.from === null ? isNull(s.link) : eq(s.link, step.from)));
+  }
   upgraded = true;
 }
 
@@ -197,8 +218,17 @@ async function whatsappFigure(): Promise<string | null> {
   return inbox.repliesTracked ? `${inbox.waiting} waiting for a reply · ${today}` : today;
 }
 
+// From the leads tracker (lib/leads.ts): follow-ups whose date has come.
+async function leadsFigure(live: string, today: string): Promise<string> {
+  const figures = await leadFigures(today);
+  return live === "leads_enquiries"
+    ? `${plural(figures.enquiries, "open enquiry", "open enquiries")} · ${figures.enquiriesDue} due a follow-up`
+    : `${plural(figures.older, "previous lead or partner", "previous leads and partners")} · ${figures.olderDue} due a follow-up`;
+}
+
 async function liveFigure(live: string | null, today: string): Promise<string | null> {
   try {
+    if (live === "leads_enquiries" || live === "leads_previous") return await leadsFigure(live, today);
     if (live === "whatsapp") return await whatsappFigure();
     if (live === "ca_upcoming") return await caUpcomingFigure(today);
     if (live === "arrivals_5") return await arrivalsFigure(today);
@@ -233,7 +263,7 @@ export async function checklist(requestedDay?: string) {
       detail: step.detail,
       link: step.link,
       live,
-      liveWarn: (step.live === "guest_messages" && /^[1-9]/.test(live ?? "")) || (step.live === "ca_upcoming" && /· [1-9]/.test(live ?? "")) || (step.live === "whatsapp" && /^[1-9]\d* waiting/.test(live ?? "")),
+      liveWarn: (step.live === "guest_messages" && /^[1-9]/.test(live ?? "")) || (step.live === "ca_upcoming" && /· [1-9]/.test(live ?? "")) || (step.live === "whatsapp" && /^[1-9]\d* waiting/.test(live ?? "")) || (!!step.live?.startsWith("leads_") && /· [1-9]\d* due/.test(live ?? "")),
       doneBy: tick?.doneBy ?? null,
       doneAt: tick?.doneAt.toISOString() ?? null,
       note: tick?.note ?? null,

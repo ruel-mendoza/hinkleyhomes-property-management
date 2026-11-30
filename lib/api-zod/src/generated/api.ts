@@ -2448,6 +2448,186 @@ export const UpdateChecklistStepsResponse = zod.object({
 
 
 /**
+ * @summary Every lead, enquiry and partner, with counts for each view
+ */
+export const GetLeadsResponse = zod.object({
+  "today": zod.string().describe('Today in the UK (YYYY-MM-DD)'),
+  "leads": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "company": zod.string().nullable(),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "status": zod.enum(['open', 'won', 'closed']).describe('open is being worked on; won became business; closed went nowhere (still worth getting back to)'),
+  "source": zod.string().nullable().describe('Where it came from, e.g. OpenRent, website, referral'),
+  "contact": zod.string().nullable().describe('Phone number or email address'),
+  "note": zod.string().nullable(),
+  "lastContacted": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "nextFollowUp": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "addedBy": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})),
+  "counts": zod.object({
+  "enquiries": zod.number().int().describe('Open enquiries'),
+  "leads": zod.number().int().describe('Open leads'),
+  "partners": zod.number().int().describe('Partners not closed'),
+  "previous": zod.number().int().describe('Won or closed, worth getting back to'),
+  "due": zod.number().int().describe('Open leads, enquiries and partners whose follow-up date has come')
+})
+})
+
+
+/**
+ * @summary Add a lead, enquiry or partner
+ */
+export const createLeadBodyNameMax = 120;
+
+export const createLeadBodyCompanyMax = 120;
+
+export const createLeadBodySourceMax = 80;
+
+export const createLeadBodyContactMax = 200;
+
+export const createLeadBodyNoteMax = 2000;
+
+export const createLeadBodyLastContactedRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createLeadBodyNextFollowUpRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const CreateLeadBody = zod.object({
+  "name": zod.string().min(1).max(createLeadBodyNameMax),
+  "company": zod.string().max(createLeadBodyCompanyMax).nullish(),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "status": zod.enum(['open', 'won', 'closed']).describe('open is being worked on; won became business; closed went nowhere (still worth getting back to)'),
+  "source": zod.string().max(createLeadBodySourceMax).nullish(),
+  "contact": zod.string().max(createLeadBodyContactMax).nullish(),
+  "note": zod.string().max(createLeadBodyNoteMax).nullish(),
+  "lastContacted": zod.string().regex(createLeadBodyLastContactedRegExp).nullish(),
+  "nextFollowUp": zod.string().regex(createLeadBodyNextFollowUpRegExp).nullish()
+})
+
+export const CreateLeadResponse = zod.object({
+  "today": zod.string().describe('Today in the UK (YYYY-MM-DD)'),
+  "leads": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "company": zod.string().nullable(),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "status": zod.enum(['open', 'won', 'closed']).describe('open is being worked on; won became business; closed went nowhere (still worth getting back to)'),
+  "source": zod.string().nullable().describe('Where it came from, e.g. OpenRent, website, referral'),
+  "contact": zod.string().nullable().describe('Phone number or email address'),
+  "note": zod.string().nullable(),
+  "lastContacted": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "nextFollowUp": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "addedBy": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})),
+  "counts": zod.object({
+  "enquiries": zod.number().int().describe('Open enquiries'),
+  "leads": zod.number().int().describe('Open leads'),
+  "partners": zod.number().int().describe('Partners not closed'),
+  "previous": zod.number().int().describe('Won or closed, worth getting back to'),
+  "due": zod.number().int().describe('Open leads, enquiries and partners whose follow-up date has come')
+})
+})
+
+
+/**
+ * @summary Change a lead
+ */
+export const UpdateLeadParams = zod.object({
+  "leadId": zod.coerce.string().uuid()
+})
+
+export const updateLeadBodyNameMax = 120;
+
+export const updateLeadBodyCompanyMax = 120;
+
+export const updateLeadBodySourceMax = 80;
+
+export const updateLeadBodyContactMax = 200;
+
+export const updateLeadBodyNoteMax = 2000;
+
+export const updateLeadBodyLastContactedRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const updateLeadBodyNextFollowUpRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const UpdateLeadBody = zod.object({
+  "name": zod.string().min(1).max(updateLeadBodyNameMax),
+  "company": zod.string().max(updateLeadBodyCompanyMax).nullish(),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "status": zod.enum(['open', 'won', 'closed']).describe('open is being worked on; won became business; closed went nowhere (still worth getting back to)'),
+  "source": zod.string().max(updateLeadBodySourceMax).nullish(),
+  "contact": zod.string().max(updateLeadBodyContactMax).nullish(),
+  "note": zod.string().max(updateLeadBodyNoteMax).nullish(),
+  "lastContacted": zod.string().regex(updateLeadBodyLastContactedRegExp).nullish(),
+  "nextFollowUp": zod.string().regex(updateLeadBodyNextFollowUpRegExp).nullish()
+})
+
+export const UpdateLeadResponse = zod.object({
+  "today": zod.string().describe('Today in the UK (YYYY-MM-DD)'),
+  "leads": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "company": zod.string().nullable(),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "status": zod.enum(['open', 'won', 'closed']).describe('open is being worked on; won became business; closed went nowhere (still worth getting back to)'),
+  "source": zod.string().nullable().describe('Where it came from, e.g. OpenRent, website, referral'),
+  "contact": zod.string().nullable().describe('Phone number or email address'),
+  "note": zod.string().nullable(),
+  "lastContacted": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "nextFollowUp": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "addedBy": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})),
+  "counts": zod.object({
+  "enquiries": zod.number().int().describe('Open enquiries'),
+  "leads": zod.number().int().describe('Open leads'),
+  "partners": zod.number().int().describe('Partners not closed'),
+  "previous": zod.number().int().describe('Won or closed, worth getting back to'),
+  "due": zod.number().int().describe('Open leads, enquiries and partners whose follow-up date has come')
+})
+})
+
+
+/**
+ * @summary Record that the lead was contacted today; a follow-up date that has come moves on 7 days
+ */
+export const MarkLeadContactedParams = zod.object({
+  "leadId": zod.coerce.string().uuid()
+})
+
+export const MarkLeadContactedResponse = zod.object({
+  "today": zod.string().describe('Today in the UK (YYYY-MM-DD)'),
+  "leads": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "company": zod.string().nullable(),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "status": zod.enum(['open', 'won', 'closed']).describe('open is being worked on; won became business; closed went nowhere (still worth getting back to)'),
+  "source": zod.string().nullable().describe('Where it came from, e.g. OpenRent, website, referral'),
+  "contact": zod.string().nullable().describe('Phone number or email address'),
+  "note": zod.string().nullable(),
+  "lastContacted": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "nextFollowUp": zod.string().nullable().describe('UK day (YYYY-MM-DD)'),
+  "addedBy": zod.string().nullable(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})),
+  "counts": zod.object({
+  "enquiries": zod.number().int().describe('Open enquiries'),
+  "leads": zod.number().int().describe('Open leads'),
+  "partners": zod.number().int().describe('Partners not closed'),
+  "previous": zod.number().int().describe('Won or closed, worth getting back to'),
+  "due": zod.number().int().describe('Open leads, enquiries and partners whose follow-up date has come')
+})
+})
+
+
+/**
  * @summary The signed-in staff member's popup notice choices (all on until changed)
  */
 export const GetNoticeSettingsResponse = zod.object({

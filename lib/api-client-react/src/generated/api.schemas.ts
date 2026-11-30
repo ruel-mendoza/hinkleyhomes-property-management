@@ -2917,6 +2917,122 @@ export interface ChecklistStepsUpdate {
   steps: ChecklistStepsUpdateStepsItem[];
 }
 
+export type LeadKind = typeof LeadKind[keyof typeof LeadKind];
+
+
+export const LeadKind = {
+  enquiry: 'enquiry',
+  lead: 'lead',
+  partner: 'partner',
+} as const;
+
+/**
+ * open is being worked on; won became business; closed went nowhere (still worth getting back to)
+ */
+export type LeadStatus = typeof LeadStatus[keyof typeof LeadStatus];
+
+
+export const LeadStatus = {
+  open: 'open',
+  won: 'won',
+  closed: 'closed',
+} as const;
+
+export interface Lead {
+  id: string;
+  name: string;
+  /** @nullable */
+  company: string | null;
+  kind: LeadKind;
+  status: LeadStatus;
+  /**
+     * Where it came from, e.g. OpenRent, website, referral
+     * @nullable
+     */
+  source: string | null;
+  /**
+     * Phone number or email address
+     * @nullable
+     */
+  contact: string | null;
+  /** @nullable */
+  note: string | null;
+  /**
+     * UK day (YYYY-MM-DD)
+     * @nullable
+     */
+  lastContacted: string | null;
+  /**
+     * UK day (YYYY-MM-DD)
+     * @nullable
+     */
+  nextFollowUp: string | null;
+  /** @nullable */
+  addedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LeadsCounts = {
+  /** Open enquiries */
+  enquiries: number;
+  /** Open leads */
+  leads: number;
+  /** Partners not closed */
+  partners: number;
+  /** Won or closed, worth getting back to */
+  previous: number;
+  /** Open leads, enquiries and partners whose follow-up date has come */
+  due: number;
+};
+
+export interface Leads {
+  /** Today in the UK (YYYY-MM-DD) */
+  today: string;
+  leads: Lead[];
+  counts: LeadsCounts;
+}
+
+export interface LeadInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @maxLength 120
+     * @nullable
+     */
+  company?: string | null;
+  kind: LeadKind;
+  status: LeadStatus;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  source?: string | null;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  contact?: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  lastContacted?: string | null;
+  /**
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  nextFollowUp?: string | null;
+}
+
 export interface NoticeSettings {
   /** False turns the popups off (the bell's list still shows updates) */
   enabled: boolean;

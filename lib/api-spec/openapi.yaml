@@ -10,6 +10,8 @@ servers:
 tags:
   - name: checklist
     description: Staff daily checklist (steps, and who ticked each one each day)
+  - name: leads
+    description: Leads tracker (enquiries, leads and partners to follow up for new business)
   - name: messages
     description: Guest and tenant messages (WhatsApp forwarded by Ed's server, Smoobu threads), read-only
   - name: health
@@ -1470,6 +1472,89 @@ paths:
                 $ref: "#/components/schemas/Checklist"
         "400":
           description: Invalid steps
+  /leads:
+    get:
+      operationId: getLeads
+      tags: [leads]
+      summary: Every lead, enquiry and partner, with counts for each view
+      responses:
+        "200":
+          description: The leads
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leads"
+        "503":
+          description: The database is not configured
+    post:
+      operationId: createLead
+      tags: [leads]
+      summary: Add a lead, enquiry or partner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadInput"
+      responses:
+        "200":
+          description: The leads after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leads"
+        "400":
+          description: Invalid lead
+  /leads/{leadId}:
+    put:
+      operationId: updateLead
+      tags: [leads]
+      summary: Change a lead
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadInput"
+      responses:
+        "200":
+          description: The leads after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leads"
+        "400":
+          description: Invalid lead
+        "404":
+          description: No such lead
+  /leads/{leadId}/contacted:
+    post:
+      operationId: markLeadContacted
+      tags: [leads]
+      summary: Record that the lead was contacted today; a follow-up date that has come moves on 7 days
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The leads after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leads"
+        "404":
+          description: No such lead
   /notices/settings:
     get:
       operationId: getNoticeSettings
@@ -5232,6 +5317,107 @@ components:
                 maxLength: 500
             required: [id, title, detail, link]
       required: [section, steps]
+    LeadKind:
+      type: string
+      enum: [enquiry, lead, partner]
+    LeadStatus:
+      description: open is being worked on; won became business; closed went nowhere (still worth getting back to)
+      type: string
+      enum: [open, won, closed]
+    Lead:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        company:
+          type: ["string", "null"]
+        kind:
+          $ref: "#/components/schemas/LeadKind"
+        status:
+          $ref: "#/components/schemas/LeadStatus"
+        source:
+          description: Where it came from, e.g. OpenRent, website, referral
+          type: ["string", "null"]
+        contact:
+          description: Phone number or email address
+          type: ["string", "null"]
+        note:
+          type: ["string", "null"]
+        lastContacted:
+          description: UK day (YYYY-MM-DD)
+          type: ["string", "null"]
+        nextFollowUp:
+          description: UK day (YYYY-MM-DD)
+          type: ["string", "null"]
+        addedBy:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required: [id, name, company, kind, status, source, contact, note, lastContacted, nextFollowUp, addedBy, createdAt, updatedAt]
+    Leads:
+      type: object
+      properties:
+        today:
+          description: Today in the UK (YYYY-MM-DD)
+          type: string
+        leads:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lead"
+        counts:
+          type: object
+          properties:
+            enquiries:
+              description: Open enquiries
+              type: integer
+            leads:
+              description: Open leads
+              type: integer
+            partners:
+              description: Partners not closed
+              type: integer
+            previous:
+              description: Won or closed, worth getting back to
+              type: integer
+            due:
+              description: Open leads, enquiries and partners whose follow-up date has come
+              type: integer
+          required: [enquiries, leads, partners, previous, due]
+      required: [today, leads, counts]
+    LeadInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        company:
+          type: ["string", "null"]
+          maxLength: 120
+        kind:
+          $ref: "#/components/schemas/LeadKind"
+        status:
+          $ref: "#/components/schemas/LeadStatus"
+        source:
+          type: ["string", "null"]
+          maxLength: 80
+        contact:
+          type: ["string", "null"]
+          maxLength: 200
+        note:
+          type: ["string", "null"]
+          maxLength: 2000
+        lastContacted:
+          type: ["string", "null"]
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        nextFollowUp:
+          type: ["string", "null"]
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+      required: [name, kind, status]
     NoticeSettings:
       type: object
       properties:

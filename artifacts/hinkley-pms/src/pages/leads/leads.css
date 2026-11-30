@@ -1,0 +1,21 @@
+/* Leads tracker (pages/leads). Prefix hh-ld-. */
+.hh-ld-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.hh-ld-tab{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border:1px solid #2a374d;border-radius:8px;background:#192538;color:#c6d1de;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.hh-ld-tab:hover{border-color:#4f9c88}
+.hh-ld-tab.active{border-color:#4f9c88;background:#173d35;color:#e7f6ef;box-shadow:inset 0 -2px #79cdb0}
+.hh-ld-tab svg{flex:none;color:#79cdb0}
+.hh-ld-tab.warn svg,.hh-ld-tab.warn small{color:#edc16b}
+.hh-ld-tab span{display:flex;flex-direction:column;min-width:0}
+.hh-ld-tab strong{font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hh-ld-tab small{font-size:12px;color:#95a2b5}
+.hh-ld-tab.active small{color:#a9dcc8}
+.hh-ld-table td{vertical-align:top}
+.hh-ld-name{display:flex;flex-direction:column;gap:2px;white-space:normal;min-width:200px;max-width:320px}
+.hh-ld-name small{font-size:12px;color:#95a2b5}
+.hh-ld-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hh-ld-kind{font-weight:600;color:#c6d1de}
+.hh-ld-contact{white-space:normal;word-break:break-word;max-width:220px}
+.hh-ld-actions{display:flex;gap:6px;justify-content:flex-end}
+.hh-ld-actions .table-action{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+@media(max-width:1100px){.hh-ld-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:460px){.hh-ld-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
