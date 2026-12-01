@@ -2,6 +2,7 @@
 -- webhooks and pay run status in Supabase itself (the app may be asleep), and may only:
 --   telleroo_events     add (every webhook as it arrived)
 --   telleroo_pay_runs   read, add and update (latest state of each pay run)
+--   telleroo_accounts   read, add and update (Telleroo balance, from 1 Dec 2026)
 -- Row policies in lib/db/src/schema/telleroo.ts enforce the same; the database push adds them.
 --
 -- Run in Supabase > SQL Editor, in two steps. Replace the password first and
@@ -25,6 +26,7 @@ create role n8n_telleroo_writer with login password 'CHANGE-ME-to-a-long-random-
 grant usage on schema public to n8n_telleroo_writer;
 grant insert on table public.telleroo_events to n8n_telleroo_writer;
 grant select, insert, update on table public.telleroo_pay_runs to n8n_telleroo_writer;
+grant select, insert, update on table public.telleroo_accounts to n8n_telleroo_writer;
 
 -- 3. Make sure the row policies have their conditions (25 Nov 2026: the push
 --    had left them empty, which hides every row from n8n). Safe to run again.
@@ -32,3 +34,6 @@ alter policy telleroo_events_n8n_insert on public.telleroo_events with check (tr
 alter policy telleroo_pay_runs_n8n_read on public.telleroo_pay_runs using (true);
 alter policy telleroo_pay_runs_n8n_insert on public.telleroo_pay_runs with check (true);
 alter policy telleroo_pay_runs_n8n_update on public.telleroo_pay_runs using (true) with check (true);
+alter policy telleroo_accounts_n8n_read on public.telleroo_accounts using (true);
+alter policy telleroo_accounts_n8n_insert on public.telleroo_accounts with check (true);
+alter policy telleroo_accounts_n8n_update on public.telleroo_accounts using (true) with check (true);

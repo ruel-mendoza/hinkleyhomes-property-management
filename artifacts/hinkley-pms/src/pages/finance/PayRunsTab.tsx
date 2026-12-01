@@ -42,6 +42,27 @@ const PAYEE: Record<string, [string, string, string]> = {
   unknown: ["Supplier not found", "na", "No supplier matches this payee name."],
 };
 
+// The Telleroo balance (read by n8n while a pay run is open, otherwise daily)
+// against what the open pay runs need.
+function BalancePanel({ data }: { data: PayRuns }) {
+  const balance = data.balance;
+  return (
+    <section className="panel hh-perf-strip" aria-label="Telleroo balance">
+      <div>
+        <div className="panel-title">Telleroo balance</div>
+        <div className="panel-caption">{balance ? `Checked ${when(balance.checkedAt)}. Top up from Hinkley Homes Ltd.` : "Shows after Telleroo's balance is first read."}</div>
+      </div>
+      {balance && (
+        <div className="hh-perf-strip-stats">
+          <div><span>In Telleroo</span><strong>{pounds.format(balance.available)}</strong></div>
+          <div><span>Needed for open pay runs</span><strong>{pounds.format(balance.needed)}</strong></div>
+          <div><span>{balance.topUp > 0 ? "Top up needed" : "After paying"}</span><strong className={balance.topUp > 0 ? "bad" : "good"}>{pounds.format(balance.topUp > 0 ? balance.topUp : balance.available - balance.needed)}</strong></div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function PayeeCheckPanel({ data }: { data: PayRuns }) {
   return (
     <section className="panel table-panel">
@@ -91,6 +112,8 @@ export function PayRunsTab() {
 
       {query.isLoading && <section className="panel hh-fin-note">Loading pay runs…</section>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Pay runs could not be loaded: {errorText(query.error)}</p>}
+
+      {data && <BalancePanel data={data} />}
 
       {data && (
         <section className="panel table-panel">
@@ -146,10 +169,11 @@ export function PayRunsStrip() {
           : !data ? <div><span>Pay runs could not be loaded</span></div>
             : (
               <>
-                <div><span>Open pay runs</span><strong>{data.open}</strong></div>
+                <div><span>Telleroo balance</span><strong>{data.balance ? whole.format(data.balance.available) : "—"}</strong></div>
                 <div><span>Awaiting approval</span><strong className={data.awaitingApproval ? "warn" : ""}>{data.awaitingApproval}</strong></div>
                 <div><span>Still to pay</span><strong>{whole.format(data.openAmount)}</strong></div>
                 <div><span>Paid this month</span><strong className="good">{whole.format(data.paidThisMonth)}</strong></div>
+                {data.balance && data.balance.topUp > 0 && <div><span>Top up needed</span><strong className="bad">{whole.format(data.balance.topUp)}</strong></div>}
                 {data.payeesDiffering > 0 && <div><span>Bank details differ</span><strong className="bad">{data.payeesDiffering}</strong></div>}
               </>
             )}

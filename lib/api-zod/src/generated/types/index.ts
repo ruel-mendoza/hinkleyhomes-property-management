@@ -281,6 +281,7 @@ export * from './staysSyncResult';
 export * from './staysSyncResultStatus';
 export * from './syncCohoActionsParams';
 export * from './syncCohoActionsTrigger';
+export * from './tellerooBalance';
 export * from './tellerooFile';
 export * from './tellerooFileBill';
 export * from './tellerooFileRequest';

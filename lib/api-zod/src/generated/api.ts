@@ -52,7 +52,16 @@ export const GetPayRunsResponse = zod.object({
   "tellerooUrl": zod.string().nullable(),
   "createdAt": zod.string().nullable().describe('When the pay run was made in Telleroo (ISO date-time)'),
   "lastCheckedAt": zod.string()
-}))
+})),
+  "balance": zod.union([zod.object({
+  "available": zod.number().describe('Money in the Telleroo account(s), GBP'),
+  "awaitingApproval": zod.number().describe('Pay runs waiting for approval in Telleroo, per Telleroo'),
+  "awaitingFunds": zod.number().describe('Approved payments waiting for a top-up, per Telleroo'),
+  "needed": zod.number().describe('What open pay runs need, the larger of Telleroo\'s waiting totals and the open pay runs\' amount'),
+  "topUp": zod.number().describe('How much to add before the open pay runs can be paid; 0 when there is enough'),
+  "checkedAt": zod.string(),
+  "accounts": zod.number().int()
+}),zod.null()]).describe('Telleroo account balance saved by n8n (GET /accounts); null until it has been read')
 })
 
 

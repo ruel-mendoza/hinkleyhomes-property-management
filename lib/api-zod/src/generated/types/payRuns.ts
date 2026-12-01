@@ -7,6 +7,7 @@
  */
 import type { PayeeCheck } from './payeeCheck';
 import type { PayRun } from './payRun';
+import type { TellerooBalance } from './tellerooBalance';
 
 export interface PayRuns {
   asOf: string;
@@ -29,4 +30,6 @@ export interface PayRuns {
   /** Payees that don't match the verified details on file (matches are only counted) */
   payeeIssues: PayeeCheck[];
   payRuns: PayRun[];
+  /** Telleroo account balance saved by n8n (GET /accounts); null until it has been read */
+  balance: TellerooBalance | null;
 }

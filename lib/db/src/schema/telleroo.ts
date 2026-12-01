@@ -102,3 +102,31 @@ export const tellerooFileBillsTable = pgTable(
   },
   (t) => [index("telleroo_file_bills_bill_idx").on(t.xeroTenantId, t.xeroBillId, t.createdAt)],
 ).enableRLS();
+
+// Balance of each Telleroo account, read by n8n with GET /accounts (Telleroo
+// gives pence; saved here in pounds). Read while a pay run is open, once a day
+// otherwise, and after a top-up (credit_received) or pay run webhook. Only the
+// last 4 digits of the account number are kept.
+export const tellerooAccountsTable = pgTable(
+  "telleroo_accounts",
+  {
+    id: id(),
+    tellerooId: text("telleroo_id").notNull(),
+    name: text("name"),
+    currency: text("currency"),
+    accountLast4: text("account_last4"),
+    balance: money("balance"),
+    awaitingApprovalBalance: money("awaiting_approval_balance"),
+    awaitingFundsBalance: money("awaiting_funds_balance"),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("telleroo_accounts_telleroo_id_uq").on(t.tellerooId),
+    pgPolicy("telleroo_accounts_n8n_read", { for: "select", to: n8nTellerooWriterRole, using: sql`true` }),
+    pgPolicy("telleroo_accounts_n8n_insert", { for: "insert", to: n8nTellerooWriterRole, withCheck: sql`true` }),
+    pgPolicy("telleroo_accounts_n8n_update", { for: "update", to: n8nTellerooWriterRole, using: sql`true`, withCheck: sql`true` }),
+  ],
+).enableRLS();
+
+export type TellerooAccount = typeof tellerooAccountsTable.$inferSelect;

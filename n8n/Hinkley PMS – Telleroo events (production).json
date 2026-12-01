@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Telleroo posts { webhook: { type, pay_run_id | transaction_id, idempotent_key } }.\nconst TYPES = ['payment_sent', 'payment_failed', 'payment_cancelled', 'pay_run_awaiting_approval', 'pay_run_approved', 'pay_run_payments_sent'];\nconst out = [];\nfor (const item of $input.all()) {\n  const w = item.json.body?.webhook ?? {};\n  if (!TYPES.includes(w.type)) continue;\n  const ref = w.pay_run_id ?? w.transaction_id ?? '';\n  out.push({ json: {\n    dedupe_key: `${w.type}:${ref}:${w.idempotent_key ?? ''}`,\n    event_type: w.type,\n    pay_run_id: w.pay_run_id ?? null,\n    transaction_id: w.transaction_id ?? null,\n    idempotent_key: w.idempotent_key ?? null,\n    payload: w,\n  } });\n}\nreturn out;"
+        "jsCode": "// Telleroo posts { webhook: { type, pay_run_id | transaction_id, idempotent_key } }.\n// credit_received is a top-up into the Telleroo account; it only refreshes the balance.\nconst TYPES = ['payment_sent', 'payment_failed', 'payment_cancelled', 'pay_run_awaiting_approval', 'pay_run_approved', 'pay_run_payments_sent', 'credit_received'];\nconst out = [];\nfor (const item of $input.all()) {\n  const w = item.json.body?.webhook ?? {};\n  if (!TYPES.includes(w.type)) continue;\n  const ref = w.pay_run_id ?? w.transaction_id ?? '';\n  out.push({ json: {\n    dedupe_key: `${w.type}:${ref}:${w.idempotent_key ?? ''}`,\n    event_type: w.type,\n    pay_run_id: w.pay_run_id ?? null,\n    transaction_id: w.transaction_id ?? null,\n    idempotent_key: w.idempotent_key ?? null,\n    payload: w,\n  } });\n}\nreturn out;"
       },
       "id": "dfe4a9eb-47da-48d9-a170-6a2c33ed017e",
       "name": "Read event",
@@ -248,7 +248,7 @@
     },
     {
       "parameters": {
-        "content": "## Telleroo events (production)\nSaves Telleroo webhooks and pay run status in Supabase, so nothing is lost while the app is asleep. **Read-only:** it never creates, submits or approves pay runs.\n\n**Webhook URL for Telleroo:** https://hinkleyhomes.app.n8n.cloud/webhook/telleroo\nEvents: pay_run_awaiting_approval, pay_run_approved, pay_run_payments_sent (+ payment_sent, payment_failed, payment_cancelled if Telleroo enables them)\n\n**Telleroo does not retry a failed webhook.** The 30-minute check re-reads every open pay run, so a missed webhook is caught on the next check. Keep this workflow active.\n\n**Credentials (create before activating)**\n- *Telleroo webhook token (production)* (Header Auth): Name `Authenticity-Token`, Value = the production webhook token from Telleroo.\n- *Telleroo (production)* (OAuth2 API): Grant Type Authorization Code; Authorization URL https://app.telleroo.com/oauth/authorize ; Access Token URL https://api.telleroo.com/oauth/token ; Scope `create` ; Authentication: Send in body; production client ID and secret (sent to Edward). Redirect URL https://oauth.n8n.cloud/oauth2/callback. Sign in to Hinkley Homes Ltd's Telleroo account in the same browser first, then Connect. *Get pay run* must use this credential, not the sandbox *Telleroo partner*.\n- *Postgres (Telleroo)*: the same login as sandbox (n8n_telleroo_writer).\n\nThe API address is fixed to https://api.telleroo.com in *Get pay run* (not the TELLEROO_API_URL Variable), so this can't call sandbox by mistake.\n\n**Switching from sandbox (both save to the same tables)**\n1. Deactivate *Hinkley PMS – Telleroo events* (sandbox).\n2. In the Supabase SQL editor, remove the sandbox test data: `delete from telleroo_events; delete from telleroo_pay_runs;`\n3. Create the two credentials above, then activate this workflow.",
+        "content": "## Telleroo events (production)\nSaves Telleroo webhooks and pay run status in Supabase, so nothing is lost while the app is asleep. **Read-only:** it never creates, submits or approves pay runs.\n\n**Webhook URL for Telleroo:** https://hinkleyhomes.app.n8n.cloud/webhook/telleroo\nEvents: pay_run_awaiting_approval, pay_run_approved, pay_run_payments_sent, payment_sent, payment_failed, payment_cancelled, credit_received (top-ups)\n\n**Telleroo does not retry a failed webhook.** The 30-minute check re-reads every open pay run, so a missed webhook is caught on the next check. Keep this workflow active.\n\n**Balance:** *Get accounts* reads GET /accounts into telleroo_accounts on each check while a pay run is open, otherwise once a day, and after a top-up or pay run webhook. It adds no executions. Needs the telleroo_accounts grant in lib/db/sql/n8n-telleroo-writer.sql.\n\n**Credentials (create before activating)**\n- *Telleroo webhook token (production)* (Header Auth): Name `Authenticity-Token`, Value = the production webhook token from Telleroo.\n- *Telleroo (production)* (OAuth2 API): Grant Type Authorization Code; Authorization URL https://app.telleroo.com/oauth/authorize ; Access Token URL https://api.telleroo.com/oauth/token ; Scope `create` ; Authentication: Send in body; production client ID and secret (sent to Edward). Redirect URL https://oauth.n8n.cloud/oauth2/callback. Sign in to Hinkley Homes Ltd's Telleroo account in the same browser first, then Connect. *Get pay run* must use this credential, not the sandbox *Telleroo partner*.\n- *Postgres (Telleroo)*: the same login as sandbox (n8n_telleroo_writer).\n\nThe API address is fixed to https://api.telleroo.com in *Get pay run* (not the TELLEROO_API_URL Variable), so this can't call sandbox by mistake.\n\n**Switching from sandbox (both save to the same tables)**\n1. Deactivate *Hinkley PMS – Telleroo events* (sandbox).\n2. In the Supabase SQL editor, remove the sandbox test data: `delete from telleroo_events; delete from telleroo_pay_runs;`\n3. Create the two credentials above, then activate this workflow.",
         "height": 640,
         "width": 620,
         "color": 5
@@ -261,6 +261,149 @@
         6976,
         224
       ]
+    },
+    {
+      "id": "db8bb25f-58b0-4d81-99a1-dc9e55d27513",
+      "name": "Balance event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        7728,
+        528
+      ],
+      "notes": "A top-up or a pay run moving on changes the balance, so read it again.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "84a4caa0-ae4a-48e2-8932-8879b216e0bd",
+              "leftValue": "={{ ['credit_received', 'pay_run_awaiting_approval', 'pay_run_approved', 'pay_run_payments_sent'].includes($json.event_type) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "036b78db-10df-4a33-8976-aa361cbf7368",
+      "name": "Balance due?",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        7504,
+        1312
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "b1lUgXDUForsckrD",
+          "name": "Postgres (Telleroo)"
+        }
+      },
+      "notes": "Reads the balance every check while a pay run is open, otherwise once a day. No row = skip.",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select 1 as due\nwhere exists (select 1 from public.telleroo_pay_runs where status not in ('paid', 'cancelled'))\n   or not exists (select 1 from public.telleroo_accounts where last_checked_at > now() - interval '20 hours');",
+        "options": {}
+      }
+    },
+    {
+      "id": "3c338a80-b074-4093-95f1-6c58c760c534",
+      "name": "Get accounts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7936,
+        1312
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "name": "Telleroo (production)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Read-only GET /accounts (balances in pence). Same 'Telleroo (production)' credential as Get pay run.",
+      "parameters": {
+        "url": "https://api.telleroo.com/accounts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "per_page",
+              "value": "50"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.telleroo.v3"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "7e5fc879-c865-4f44-b182-25aacde0f76d",
+      "name": "Trim accounts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8160,
+        1312
+      ],
+      "parameters": {
+        "jsCode": "// Telleroo gives balances in pence; save pounds. Account numbers cut to the last 4 digits.\nconst pounds = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : (Number(v) / 100).toFixed(2));\nconst out = [];\nfor (const item of $input.all()) {\n  for (const a of item.json.accounts ?? []) {\n    if (!a?.id) continue;\n    const digits = String(a.account_no ?? '').replace(/D/g, '');\n    out.push({ json: {\n      telleroo_id: a.id,\n      name: a.name ?? null,\n      currency: a.currency ?? null,\n      account_last4: digits ? digits.slice(-4) : null,\n      balance: pounds(a.balance),\n      awaiting_approval_balance: pounds(a.awaiting_approval_balance),\n      awaiting_funds_balance: pounds(a.awaiting_funds_balance),\n    } });\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "0a7ee9c3-a815-49a3-9a32-9c46420d81de",
+      "name": "Save accounts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        8384,
+        1312
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "postgres": {
+          "id": "b1lUgXDUForsckrD",
+          "name": "Postgres (Telleroo)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into public.telleroo_accounts\n  (telleroo_id, name, currency, account_last4, balance, awaiting_approval_balance, awaiting_funds_balance, last_checked_at)\nselect telleroo_id, name, currency, account_last4, balance, awaiting_approval_balance, awaiting_funds_balance, now()\nfrom jsonb_to_record($1::jsonb) as r(\n  telleroo_id text, name text, currency text, account_last4 text,\n  balance numeric(12,2), awaiting_approval_balance numeric(12,2), awaiting_funds_balance numeric(12,2))\non conflict (telleroo_id) do update set\n  name = excluded.name, currency = excluded.currency, account_last4 = excluded.account_last4,\n  balance = excluded.balance, awaiting_approval_balance = excluded.awaiting_approval_balance,\n  awaiting_funds_balance = excluded.awaiting_funds_balance, last_checked_at = now(), updated_at = now();",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -286,6 +429,11 @@
           },
           {
             "node": "Find pay run",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Balance event?",
             "type": "main",
             "index": 0
           }
@@ -352,6 +500,55 @@
         [
           {
             "node": "Open pay runs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Balance due?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Balance event?": {
+      "main": [
+        [
+          {
+            "node": "Get accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Balance due?": {
+      "main": [
+        [
+          {
+            "node": "Get accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get accounts": {
+      "main": [
+        [
+          {
+            "node": "Trim accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trim accounts": {
+      "main": [
+        [
+          {
+            "node": "Save accounts",
             "type": "main",
             "index": 0
           }

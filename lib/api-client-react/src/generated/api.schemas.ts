@@ -438,6 +438,21 @@ export interface PayeeCheck {
   tellerooUrl: string | null;
 }
 
+export interface TellerooBalance {
+  /** Money in the Telleroo account(s), GBP */
+  available: number;
+  /** Pay runs waiting for approval in Telleroo, per Telleroo */
+  awaitingApproval: number;
+  /** Approved payments waiting for a top-up, per Telleroo */
+  awaitingFunds: number;
+  /** What open pay runs need, the larger of Telleroo's waiting totals and the open pay runs' amount */
+  needed: number;
+  /** How much to add before the open pay runs can be paid; 0 when there is enough */
+  topUp: number;
+  checkedAt: string;
+  accounts: number;
+}
+
 export interface PayRuns {
   asOf: string;
   /** Pay runs not yet paid or cancelled */
@@ -459,6 +474,8 @@ export interface PayRuns {
   /** Payees that don't match the verified details on file (matches are only counted) */
   payeeIssues: PayeeCheck[];
   payRuns: PayRun[];
+  /** Telleroo account balance saved by n8n (GET /accounts); null until it has been read */
+  balance: TellerooBalance | null;
 }
 
 export interface OwnerStatements {

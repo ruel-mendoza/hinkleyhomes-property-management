@@ -49,7 +49,7 @@ Pay the group's approved supplier bills from Xero through Telleroo, in batches. 
 
 ## Part 2: build the payments feature (in this order)
 
-1. **Payments page, read-only.** *Started 25 Nov 2026:* pay runs are on Supplier bills > Pay runs with an Overview strip (bills to pay were already on Supplier bills > To pay). Still to add: bank-detail status per bill and the Telleroo balance. It shows:
+1. **Payments page, read-only.** *Started 25 Nov 2026:* pay runs are on Supplier bills > Pay runs with an Overview strip (bills to pay were already on Supplier bills > To pay). Bank-detail checks were added 26 Nov (payee check, Telleroo file warnings). *1 Dec 2026:* the Telleroo balance and top-up warning (`telleroo_accounts`, read by the n8n 30-minute check; see replit.md). Still to add: comparing it with Xero's Telleroo bank account. It shows:
    - Approved Xero bills waiting to be paid, across all the companies, grouped by company.
    - Whether each supplier's bank details are verified (`supplier_bank_details`, last 4 digits only).
    - The status of each pay run.

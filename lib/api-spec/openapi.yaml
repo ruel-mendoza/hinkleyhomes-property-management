@@ -2463,7 +2463,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PayRun"
-      required: [asOf, open, awaitingApproval, openAmount, paidThisMonth, lastEventAt, payeesChecked, payeesMatching, payeesDiffering, payeeIssues, payRuns]
+        balance:
+          description: Telleroo account balance saved by n8n (GET /accounts); null until it has been read
+          oneOf:
+            - $ref: "#/components/schemas/TellerooBalance"
+            - type: "null"
+      required: [asOf, open, awaitingApproval, openAmount, paidThisMonth, lastEventAt, payeesChecked, payeesMatching, payeesDiffering, payeeIssues, payRuns, balance]
+    TellerooBalance:
+      type: object
+      properties:
+        available:
+          description: Money in the Telleroo account(s), GBP
+          type: number
+        awaitingApproval:
+          description: Pay runs waiting for approval in Telleroo, per Telleroo
+          type: number
+        awaitingFunds:
+          description: Approved payments waiting for a top-up, per Telleroo
+          type: number
+        needed:
+          description: What open pay runs need, the larger of Telleroo's waiting totals and the open pay runs' amount
+          type: number
+        topUp:
+          description: How much to add before the open pay runs can be paid; 0 when there is enough
+          type: number
+        checkedAt:
+          type: string
+        accounts:
+          type: integer
+      required: [available, awaitingApproval, awaitingFunds, needed, topUp, checkedAt, accounts]
     PayeeCheck:
       type: object
       properties:
