@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { auditLogTable, getDb, leadsTable, whatsappLeadRatingsTable, type Lead } from "@workspace/db";
 import { ukToday } from "./performance";
 import { addDays } from "./stays";
+import { contactDetails } from "./whatsapp-leads";
 
 // Leads tracker (/leads): enquiries, leads and partners to follow up for new
 // business. Open ones whose follow-up date has come are "due". Won and closed
@@ -76,13 +77,18 @@ const audit = (staff: Staff, request: RequestInfo, action: string, recordId: str
 });
 
 // From a WhatsApp suggestion (whatsappRatingId), the suggestion is marked as
-// added, and the WhatsApp number becomes the contact if none was typed.
+// added. Only the name and contact are taken: if no contact was typed, it is
+// the WhatsApp number plus any phone number or email address they wrote.
 export async function createLead(input: LeadInput, staff: Staff, request: RequestInfo) {
   const values = clean(input);
   await getDb().transaction(async (tx) => {
     const [rating] = input.whatsappRatingId ? await tx.select().from(whatsappLeadRatingsTable).where(eq(whatsappLeadRatingsTable.id, input.whatsappRatingId)) : [];
     if (input.whatsappRatingId && rating?.status !== "open") throw new LeadError("That WhatsApp contact has already been added or dismissed. Reload the page.", 409);
-    if (rating) { values.contact ??= `+${rating.contactNumber}`; values.source ??= "WhatsApp"; }
+    if (rating) {
+      const found = await contactDetails(rating.contactNumber);
+      values.contact ??= [`+${rating.contactNumber}`, ...found.phones, ...found.emails].join(", ").slice(0, 200);
+      values.source ??= "WhatsApp";
+    }
     const [row] = await tx.insert(leadsTable).values({ ...values, addedBy: staff.email }).returning();
     await tx.insert(auditLogTable).values(audit(staff, request, "lead.create", row.id, null, rating ? { ...values, whatsappRatingId: rating.id } : values));
     if (rating) await tx.update(whatsappLeadRatingsTable).set({ status: "added", leadId: row.id, decidedBy: staff.email, decidedAt: new Date() }).where(eq(whatsappLeadRatingsTable.id, rating.id));

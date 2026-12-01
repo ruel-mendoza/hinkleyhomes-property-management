@@ -47,8 +47,10 @@ export default function LeadsPage() {
   const [draft, setDraft] = useState<LeadInput | null>(null);
   const fromWhatsapp = (suggestion: WhatsappLead) => {
     setDraft({
+      // Only the name and contact are saved from WhatsApp: the name they gave (or their profile name), and the
+      // server adds their number plus any phone number or email they wrote.
       name: suggestion.name ?? `WhatsApp contact ${suggestion.numberEnding}`, kind: suggestion.kind, status: "open", source: "WhatsApp",
-      note: `${suggestion.interest}: ${suggestion.summary}`, nextFollowUp: data?.today ?? null, whatsappRatingId: suggestion.id,
+      nextFollowUp: data?.today ?? null, whatsappRatingId: suggestion.id,
     });
     setEditing("new");
   };
@@ -171,7 +173,7 @@ function LeadForm({ lead, draft, defaultKind, onClose, onSaved }: { lead: Lead |
             <div className="field"><label htmlFor="lead-kind">Type</label><select id="lead-kind" name="kind" defaultValue={start?.kind ?? defaultKind}>{Object.entries(KIND).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
             <div className="field"><label htmlFor="lead-status">Status</label><select id="lead-status" name="status" defaultValue={start?.status ?? "open"}><option value="open">Open</option><option value="won">Won, became business</option><option value="closed">Closed, went nowhere</option></select></div>
             <div className="field"><label htmlFor="lead-source">Source (optional)</label><input id="lead-source" name="source" maxLength={80} autoComplete="off" defaultValue={start?.source ?? ""} placeholder="e.g. OpenRent, website, referral" /></div>
-            <div className="field"><label htmlFor="lead-contact">Phone or email (optional)</label><input id="lead-contact" name="contact" maxLength={200} autoComplete="off" defaultValue={start?.contact ?? ""} placeholder={draft && !lead ? "Leave blank to use their WhatsApp number" : undefined} /></div>
+            <div className="field"><label htmlFor="lead-contact">Phone or email (optional)</label><input id="lead-contact" name="contact" maxLength={200} autoComplete="off" defaultValue={start?.contact ?? ""} placeholder={draft && !lead ? "Leave blank to use their WhatsApp number and any phone or email they wrote" : undefined} /></div>
             <div className="field"><label htmlFor="lead-last">Last contacted</label><input id="lead-last" name="lastContacted" type="date" defaultValue={start?.lastContacted ?? ""} /></div>
             <div className="field"><label htmlFor="lead-next">Next follow-up</label><input id="lead-next" name="nextFollowUp" type="date" defaultValue={start?.nextFollowUp ?? ""} /></div>
             <div className="field full"><label htmlFor="lead-note">Notes (optional)</label><textarea id="lead-note" name="note" rows={3} maxLength={2000} defaultValue={start?.note ?? ""} placeholder="What they're after, what was said, next step" /></div>

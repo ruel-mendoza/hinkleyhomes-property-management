@@ -9,7 +9,9 @@ import { logger } from "./logger";
 // Staff then add the good ones as leads with one click, or mark them "Not a
 // lead" so they aren't suggested again. Nothing is added automatically.
 // Privacy: only the message text goes to OpenAI, with phone numbers and email
-// addresses blanked out; never the contact's name or number. store: false.
+// addresses blanked out; never the contact's profile name or number. store: false.
+// The AI also picks out the name they give in their messages; phone numbers and
+// emails they write are found here by text match (contactDetails), not by the AI.
 // The browser gets the profile name and the last 4 digits, as on Messages.
 
 const WINDOW_DAYS = 30;
@@ -40,6 +42,7 @@ Score 0-100 for how likely it is real new business worth a follow-up call: 80+ c
 kind: "enquiry" for a person asking about a room or stay, "lead" for a landlord or investor, "partner" for an organisation.
 summary: one short plain-English sentence on what they want (no names, numbers or addresses).
 reason: one short sentence on why you scored it this way.
+name: the person's own name if they give it in their messages (e.g. "I'm John Smith", or a sign-off), otherwise an empty string. Never guess, and never use Hinkley Homes staff names.
 Write in UK English. Answer only with the JSON object.`;
 
 const SCHEMA = {
@@ -52,11 +55,12 @@ const SCHEMA = {
     interest: { type: "string", enum: INTERESTS },
     summary: { type: "string" },
     reason: { type: "string" },
+    name: { type: "string" },
   },
-  required: ["is_lead", "score", "kind", "interest", "summary", "reason"],
+  required: ["is_lead", "score", "kind", "interest", "summary", "reason", "name"],
 };
 
-type Rating = { is_lead: boolean; score: number; kind: "enquiry" | "lead" | "partner"; interest: string; summary: string; reason: string };
+type Rating = { is_lead: boolean; score: number; kind: "enquiry" | "lead" | "partner"; interest: string; summary: string; reason: string; name: string };
 type Contact = { contact_number: string; contact_name: string | null; last_in: Date | string; first_in: Date | string; messages: number | string };
 type MessageRow = { direction: "in" | "out"; body: string | null; message_type: string; sent_at: Date | string };
 
@@ -93,6 +97,26 @@ async function waitingContacts() {
     const rating = byNumber.get(contact.contact_number);
     return !rating || (rating.status === "open" && new Date(contact.last_in) > rating.ratedThrough);
   });
+}
+
+// Phone numbers and email addresses the contact wrote in their messages, newest
+// first, for the lead's contact. Found by text match, never sent to OpenAI.
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const PHONE = /(?:\+|\b0)\d[\d\s().-]{8,15}\d/g;
+export async function contactDetails(number: string): Promise<{ emails: string[]; phones: string[] }> {
+  const rows = (await getDb().execute(sql`
+    select body from whatsapp_messages where contact_number = ${number} and direction = 'in' and body is not null order by sent_at desc limit 50
+  `)).rows as { body: string }[];
+  const emails = new Set<string>();
+  const phones = new Set<string>();
+  for (const { body } of rows) {
+    for (const email of body.match(EMAIL) ?? []) emails.add(email.toLowerCase());
+    for (const raw of body.match(PHONE) ?? []) {
+      const tail = digits(raw);
+      if (tail.length >= 10 && tail.length <= 13 && !number.endsWith(tail.slice(-10))) phones.add(raw.trim().replace(/\s+/g, " "));
+    }
+  }
+  return { emails: [...emails].slice(0, 2), phones: [...phones].slice(0, 2) };
 }
 
 const LABELS: Record<string, string> = { image: "photo", video: "video", audio: "voice note", voice: "voice note", document: "file", sticker: "sticker", location: "location", reaction: "reaction", contacts: "contact card" };
@@ -163,7 +187,7 @@ async function runCheck(trigger: "schedule" | "manual"): Promise<RunResult> {
       try {
         const rating = await rate(await transcript(contact.contact_number), { apiKey: env.openAiKey, model: env.model });
         const values = {
-          contactName: contact.contact_name, ratedThrough: new Date(contact.last_in), isLead: rating.is_lead,
+          contactName: contact.contact_name, statedName: rating.name?.trim().slice(0, 120) || null, ratedThrough: new Date(contact.last_in), isLead: rating.is_lead,
           score: Math.max(0, Math.min(100, Math.round(rating.score))), kind: rating.kind,
           interest: INTERESTS.includes(rating.interest as (typeof INTERESTS)[number]) ? rating.interest : "Other",
           summary: rating.summary.trim().slice(0, 300), reason: rating.reason.trim().slice(0, 300), model: env.model,
@@ -202,7 +226,7 @@ export async function whatsappLeads() {
     .map((rating) => {
       const contact = recent.get(rating.contactNumber)!;
       return {
-        id: rating.id, name: contact.contact_name ?? rating.contactName, numberEnding: rating.contactNumber.slice(-4),
+        id: rating.id, name: rating.statedName ?? contact.contact_name ?? rating.contactName, numberEnding: rating.contactNumber.slice(-4),
         score: rating.score, kind: rating.kind as Rating["kind"], interest: rating.interest, summary: rating.summary, reason: rating.reason,
         messages: Number(contact.messages), firstMessageAt: iso(contact.first_in), lastMessageAt: iso(contact.last_in),
       };

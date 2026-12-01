@@ -50,6 +50,8 @@ export const whatsappLeadRatingsTable = pgTable(
     id: id(),
     contactNumber: text("contact_number").notNull(),
     contactName: text("contact_name"),
+    // The name they give in their messages ("I'm John Smith"), found by the AI.
+    statedName: text("stated_name"),
     // The newest message from them that the rating covers.
     ratedThrough: timestamp("rated_through", { withTimezone: true }).notNull(),
     isLead: boolean("is_lead").notNull(),
