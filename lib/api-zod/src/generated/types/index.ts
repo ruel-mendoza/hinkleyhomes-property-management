@@ -208,6 +208,7 @@ export * from './payRun';
 export * from './payRunCandidate';
 export * from './payRunCandidates';
 export * from './payRunCandidateState';
+export * from './payRunCandidateTracker';
 export * from './payRunRejectionsItem';
 export * from './payRuns';
 export * from './performance';

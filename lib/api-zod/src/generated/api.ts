@@ -71,6 +71,7 @@ export const GetPayRunsResponse = zod.object({
 export const GetPayRunCandidatesResponse = zod.object({
   "asOf": zod.string().describe('When the bills were read from Xero'),
   "complete": zod.boolean().describe('False when a company could not be read from Xero'),
+  "trackerError": zod.string().nullable().describe('Why the accounts@ tags (Red = validated, Telleroo, Green = paid) could not be read; null when they were. When set, every approved bill can be picked'),
   "bills": zod.array(zod.object({
   "tenantId": zod.string(),
   "billId": zod.string(),
@@ -84,7 +85,11 @@ export const GetPayRunCandidatesResponse = zod.object({
   "reason": zod.string().nullable(),
   "warning": zod.string().nullable().describe('Something to check before approving in Telleroo; the bill can still go in the file'),
   "account": zod.string().nullable().describe('Masked bank account, e.g. 12-**-** / ****1234'),
-  "alertId": zod.string().nullable().describe('Open bank-details alert that can be verified from here')
+  "alertId": zod.string().nullable().describe('Open bank-details alert that can be verified from here'),
+  "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('The invoice email\'s tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read)'),
+  "checks": zod.array(zod.string()).describe('Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying'),
+  "bankMatchesInvoice": zod.boolean().describe('The bank details being paid are the ones printed on the invoice'),
+  "emailLink": zod.string().nullable().describe('Outlook link to the invoice email in accounts@')
 }))
 })
 
@@ -129,7 +134,8 @@ export const CreateTellerooFileResponse = zod.object({
   "reason": zod.string().nullable().describe('Why the bill was left out; null when it is in the file'),
   "repeat": zod.boolean().describe('Left out only because it was already in a recent file'),
   "warning": zod.string().nullable().describe('In the file, but Telleroo last paid this supplier to different bank details')
-}))
+})),
+  "tagged": zod.number().int().describe('Invoice emails in accounts@ given the Telleroo tag for the bills in the file')
 })
 
 

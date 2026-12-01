@@ -355,6 +355,8 @@ export interface TellerooFile {
   total: number;
   included: TellerooFileBill[];
   skipped: TellerooFileBill[];
+  /** Invoice emails in accounts@ given the Telleroo tag for the bills in the file */
+  tagged: number;
 }
 
 export type PayRunRejectionsItem = {
@@ -492,6 +494,20 @@ export const PayRunCandidateState = {
   blocked: 'blocked',
 } as const;
 
+/**
+ * The invoice email's tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read)
+ */
+export type PayRunCandidateTracker = typeof PayRunCandidateTracker[keyof typeof PayRunCandidateTracker];
+
+
+export const PayRunCandidateTracker = {
+  validated: 'validated',
+  telleroo: 'telleroo',
+  paid: 'paid',
+  not_validated: 'not_validated',
+  unknown: 'unknown',
+} as const;
+
 export interface PayRunCandidate {
   tenantId: string;
   billId: string;
@@ -522,6 +538,17 @@ export interface PayRunCandidate {
      * @nullable
      */
   alertId: string | null;
+  /** The invoice email's tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read) */
+  tracker: PayRunCandidateTracker;
+  /** Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying */
+  checks: string[];
+  /** The bank details being paid are the ones printed on the invoice */
+  bankMatchesInvoice: boolean;
+  /**
+     * Outlook link to the invoice email in accounts@
+     * @nullable
+     */
+  emailLink: string | null;
 }
 
 export interface PayRunCandidates {
@@ -529,6 +556,11 @@ export interface PayRunCandidates {
   asOf: string;
   /** False when a company could not be read from Xero */
   complete: boolean;
+  /**
+     * Why the accounts@ tags (Red = validated, Telleroo, Green = paid) could not be read; null when they were. When set, every approved bill can be picked
+     * @nullable
+     */
+  trackerError: string | null;
   bills: PayRunCandidate[];
 }
 

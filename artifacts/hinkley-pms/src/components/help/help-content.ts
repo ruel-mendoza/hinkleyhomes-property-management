@@ -220,15 +220,16 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         title: "Supplier bills · Pay runs",
         about: "Pay suppliers through Telleroo and follow each pay run until it's paid.",
         steps: [
-          "Click New pay run.",
-          "Tick the bills marked Ready. For Verify bank details, phone the supplier on a number you already have, then click Verify.",
+          "Tag the invoice email Red in accounts@ once it's validated. Only Red-tagged bills appear in New pay run.",
+          "Click New pay run and tick the bills marked Ready. Read any orange notes: they show where the invoice and Xero differ.",
           "Check the total. The app says whether there's enough money in Telleroo or how much to top up.",
           "Click Download file. In Telleroo, choose New pay run, upload the file as Supplier - Business and approve it.",
-          "The pay run then shows in the list below, with its progress until it's paid.",
+          "The app tags the invoice emails Telleroo for you. The pay run shows in the list below until it's paid.",
         ],
         tips: [
           "Nothing is paid until someone approves the pay run in Telleroo.",
-          "Never verify bank details using a phone number from the invoice or email itself.",
+          "Bank details that match the invoice don't need a phone call. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
+          "Bills already tagged Telleroo, Green or Already Paid are hidden. Click Show them to see why a bill is missing.",
         ],
       },
       alerts: {

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PayRunCandidateState } from './payRunCandidateState';
+import type { PayRunCandidateTracker } from './payRunCandidateTracker';
 
 export interface PayRunCandidate {
   tenantId: string;
@@ -37,4 +38,15 @@ export interface PayRunCandidate {
      * @nullable
      */
   alertId: string | null;
+  /** The invoice email's tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read) */
+  tracker: PayRunCandidateTracker;
+  /** Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying */
+  checks: string[];
+  /** The bank details being paid are the ones printed on the invoice */
+  bankMatchesInvoice: boolean;
+  /**
+     * Outlook link to the invoice email in accounts@
+     * @nullable
+     */
+  emailLink: string | null;
 }

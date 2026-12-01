@@ -2442,7 +2442,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TellerooFileBill"
-      required: [fileName, csv, total, included, skipped]
+        tagged:
+          description: Invoice emails in accounts@ given the Telleroo tag for the bills in the file
+          type: integer
+      required: [fileName, csv, total, included, skipped, tagged]
     PayRun:
       type: object
       properties:
@@ -2564,11 +2567,14 @@ components:
         complete:
           description: False when a company could not be read from Xero
           type: boolean
+        trackerError:
+          description: Why the accounts@ tags (Red = validated, Telleroo, Green = paid) could not be read; null when they were. When set, every approved bill can be picked
+          type: ["string", "null"]
         bills:
           type: array
           items:
             $ref: "#/components/schemas/PayRunCandidate"
-      required: [asOf, complete, bills]
+      required: [asOf, complete, trackerError, bills]
     PayRunCandidate:
       type: object
       properties:
@@ -2603,7 +2609,22 @@ components:
         alertId:
           description: Open bank-details alert that can be verified from here
           type: ["string", "null"]
-      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId]
+        tracker:
+          type: string
+          enum: [validated, telleroo, paid, not_validated, unknown]
+          description: The invoice email's tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read)
+        checks:
+          description: Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying
+          type: array
+          items:
+            type: string
+        bankMatchesInvoice:
+          description: The bank details being paid are the ones printed on the invoice
+          type: boolean
+        emailLink:
+          description: Outlook link to the invoice email in accounts@
+          type: ["string", "null"]
+      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, emailLink]
     PayeeCheck:
       type: object
       properties:

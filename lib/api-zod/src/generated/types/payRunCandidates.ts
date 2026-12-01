@@ -12,5 +12,10 @@ export interface PayRunCandidates {
   asOf: string;
   /** False when a company could not be read from Xero */
   complete: boolean;
+  /**
+     * Why the accounts@ tags (Red = validated, Telleroo, Green = paid) could not be read; null when they were. When set, every approved bill can be picked
+     * @nullable
+     */
+  trackerError: string | null;
   bills: PayRunCandidate[];
 }

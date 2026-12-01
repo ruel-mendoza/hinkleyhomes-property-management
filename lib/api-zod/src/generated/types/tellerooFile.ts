@@ -17,4 +17,6 @@ export interface TellerooFile {
   total: number;
   included: TellerooFileBill[];
   skipped: TellerooFileBill[];
+  /** Invoice emails in accounts@ given the Telleroo tag for the bills in the file */
+  tagged: number;
 }

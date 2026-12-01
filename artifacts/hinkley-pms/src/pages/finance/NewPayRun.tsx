@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, Download, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Download, Mail, ShieldCheck, X } from "lucide-react";
 import { getGetPayRunCandidatesQueryKey, useGetPayRunCandidates, type PayRunCandidate, type TellerooBalance } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { formatDate } from "@/services/properties";
@@ -9,14 +9,23 @@ import { TellerooFileResult, useTellerooFile } from "./TellerooFile";
 import "./finance.css";
 
 // Supplier bills > Pay runs > New pay run: one screen to pick the bills approved
-// in Xero, see straight away which can be paid (verifying bank details here if
-// needed), check the total against the Telleroo balance, then download the
-// Telleroo file. The pay run is still uploaded and approved in Telleroo.
+// in Xero whose invoice email Michelle has tagged Red (validated) in accounts@,
+// see straight away which can be paid (verifying bank details here if needed),
+// check the total against the Telleroo balance, then download the Telleroo
+// file. Bills already tagged Telleroo or paid, or not validated, are hidden
+// behind "Show other approved bills". The pay run is still approved in Telleroo.
 
 const TELLEROO_URL = "https://app.telleroo.com/";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const key = (bill: PayRunCandidate) => `${bill.tenantId}|${bill.billId}`;
-const canPick = (bill: PayRunCandidate) => bill.state === "ready" || bill.state === "repeat";
+const validated = (bill: PayRunCandidate) => bill.tracker === "validated" || bill.tracker === "unknown";
+const canPick = (bill: PayRunCandidate) => validated(bill) && (bill.state === "ready" || bill.state === "repeat");
+const TRACKER: Record<PayRunCandidate["tracker"], string | null> = {
+  validated: null, unknown: null,
+  telleroo: "Already tagged Telleroo in accounts@",
+  paid: "Tagged as paid in accounts@",
+  not_validated: "Not validated: no Red-tagged invoice email found",
+};
 
 // state -> [label, status class]
 const STATE: Record<PayRunCandidate["state"], [string, string]> = {
@@ -33,12 +42,16 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
   const bills = useMemo(() => query.data?.bills ?? [], [query.data]);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [verifying, setVerifying] = useState<PayRunCandidate | null>(null);
+  const [showOthers, setShowOthers] = useState(false);
   const telleroo = useTellerooFile(flash, () => {
     setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() });
   });
 
-  const ready = bills.filter((bill) => bill.state === "ready");
+  const toPay = bills.filter(validated);
+  const others = bills.filter((bill) => !validated(bill));
+  const shown = showOthers ? bills : toPay;
+  const ready = toPay.filter((bill) => bill.state === "ready");
   const chosen = bills.filter((bill) => picked.has(key(bill)));
   const total = Math.round(chosen.reduce((sum, bill) => sum + bill.amount, 0) * 100) / 100;
   const repeats = chosen.filter((bill) => bill.state === "repeat").length;
@@ -52,38 +65,42 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
       <div className="panel-head">
         <div>
           <div className="panel-title">New pay run</div>
-          <div className="panel-caption">Pick the bills, check the total, then download the file and approve it in Telleroo.</div>
+          <div className="panel-caption">Bills approved in Xero whose invoice email is tagged Red (validated) in accounts@. Pick them, check the total, then download the file.</div>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={14} /></button>
       </div>
 
       <div className="hh-npr-step">
-        <span><strong>1. Pick bills</strong> approved in Xero{query.data ? ` · ${ready.length} of ${bills.length} ready` : ""}</span>
+        <span><strong>1. Pick bills</strong> validated by the accounts team{query.data ? ` · ${ready.length} of ${toPay.length} ready` : ""}</span>
         {ready.length > 0 && <button type="button" className="button" onClick={() => setPicked(allReady ? new Set() : new Set(ready.map(key)))}>{allReady ? "Untick all" : `Tick all ready (${ready.length})`}</button>}
       </div>
 
       {query.isLoading && <div className="empty-state"><p>Reading bills from Xero…</p></div>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bills could not be loaded: {errorText(query.error)}</p>}
       {query.data && !query.data.complete && <p className="hh-npr-note warn">Some companies couldn't be read from Xero just now, so their bills may be missing.</p>}
+      {query.data?.trackerError && <p className="hh-npr-note warn">{query.data.trackerError} Every approved bill is shown, so check each one is validated before paying.</p>}
       {query.data && (
-        bills.length ? (
+        shown.length ? (
           <div className="table-wrap">
             <table className="hh-fin-table">
               <thead><tr><th aria-label="Pick" /><th>Supplier</th><th>Bill</th><th className="num">To pay</th><th>Can it be paid?</th></tr></thead>
               <tbody>
-                {bills.map((bill) => {
+                {shown.map((bill) => {
                   const [label, tone] = STATE[bill.state];
+                  const tracked = TRACKER[bill.tracker];
                   return (
                     <tr key={key(bill)}>
                       <td><input type="checkbox" checked={picked.has(key(bill))} disabled={!canPick(bill)} onChange={() => toggle(bill)} aria-label={`Pick ${bill.supplier} ${bill.number ?? ""}`} /></td>
-                      <td className="hh-chk-summary"><strong>{bill.supplier}</strong><small className="hh-fin-sub">{bill.company}</small></td>
+                      <td className="hh-chk-summary"><strong>{bill.supplier}</strong><small className="hh-fin-sub">{bill.company}</small>{bill.emailLink && <a className="hh-npr-email" href={bill.emailLink} target="_blank" rel="noreferrer"><Mail size={12} /> Invoice email</a>}</td>
                       <td className="hh-chk-summary">{bill.number ?? "No number"}<small className={`hh-fin-sub${bill.daysOverdue > 0 ? " warn" : ""}`}>{bill.dueDate ? `${bill.daysOverdue > 0 ? "Was due" : "Due"} ${formatDate(bill.dueDate)}` : "No due date"}</small></td>
                       <td className="num">{pounds.format(bill.amount)}</td>
                       <td className="hh-chk-summary">
-                        <span className={`status ${tone}`}>{label}</span>
+                        {tracked ? <span className="status na">{tracked}</span> : <span className={`status ${tone}`}>{label}</span>}
                         {bill.state === "verify" && bill.alertId && <button type="button" className="button hh-npr-verify" onClick={() => setVerifying(bill)}><ShieldCheck size={13} /> Verify</button>}
                         {bill.reason && bill.state !== "verify" && <small className="hh-fin-sub">{bill.reason}{bill.state === "repeat" ? " Tick it only to pay it again." : ""}</small>}
                         {bill.state === "verify" && <small className="hh-fin-sub">{bill.account ? `${bill.account}. Phone the supplier to confirm it.` : bill.reason}</small>}
+                        {bill.state === "ready" && bill.bankMatchesInvoice && <small className="hh-fin-sub">Bank details match the invoice.</small>}
+                        {bill.checks.map((check) => <small key={check} className="hh-fin-sub warn">{check}</small>)}
                         {bill.warning && <small className="hh-fin-sub warn">{bill.warning}</small>}
                       </td>
                     </tr>
@@ -92,7 +109,13 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
               </tbody>
             </table>
           </div>
-        ) : <div className="empty-state"><h3>No approved bills to pay</h3><p>Bills show here once they're approved in Xero.</p></div>
+        ) : <div className="empty-state"><h3>No validated bills to pay</h3><p>Bills show here once they're approved in Xero and their invoice email is tagged Red in accounts@.</p></div>
+      )}
+      {others.length > 0 && (
+        <p className="hh-npr-note">
+          {others.length} other approved {others.length === 1 ? "bill is" : "bills are"} hidden: already in Telleroo, paid or not validated.{" "}
+          <button type="button" className="hh-npr-more" onClick={() => setShowOthers(!showOthers)}>{showOthers ? "Hide them" : "Show them"}</button>
+        </p>
       )}
 
       <div className="hh-npr-step">

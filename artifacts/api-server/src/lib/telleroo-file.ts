@@ -4,6 +4,7 @@ import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
 import { VERIFIABLE_CODES } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
+import { invoiceChecks, invoiceReadings, tagUploaded, trackBills, type TrackerState } from "./pay-run-tracker";
 import { payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
 
@@ -102,6 +103,7 @@ async function payContext(billIds: string[]) {
   return {
     supplierId: (contactId: string | null, name: string) => (contactId ? byContact.get(contactId.toLowerCase()) : undefined) ?? byKey.get(supplierKey(name)),
     verified,
+    active: new Map(bankRows.filter((row) => row.isActive).map((row) => [row.supplierId, row])),
     anyBank: new Set(bankRows.map((row) => row.supplierId)),
     lastPaid,
     earlier,
@@ -111,15 +113,29 @@ async function payContext(billIds: string[]) {
 type PayContext = Awaited<ReturnType<typeof payContext>>;
 
 export type PayState = "ready" | "verify" | "missing" | "repeat" | "blocked";
-type PayCheck = { state: PayState; reason: string | null; warning: string | null; alertId: string | null; account: string | null; bank: { recipient: string; accountNo: string; sortCode: string } | null };
+type PayCheck = { state: PayState; reason: string | null; warning: string | null; alertId: string | null; account: string | null; bankMatchesInvoice: boolean; bank: { recipient: string; accountNo: string; sortCode: string } | null };
+type InvoiceBank = { sortCode: string; accountNo: string } | null | undefined;
 
 // Whether a bill can go in a Telleroo file, from the database alone (the caller checks it in Xero).
-function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number }, includeRepeats: boolean): PayCheck {
-  const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bank: null, ...extra });
+// Bank details printed on the invoice (read by the intake check) count as
+// checked, as Ed asked (1 Dec 2026): unverified details on file that match the
+// invoice can be paid without a phone call. Details that differ from the
+// invoice are never paid until someone checks with the supplier.
+function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; invoiceBank?: InvoiceBank }, includeRepeats: boolean): PayCheck {
+  const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bankMatchesInvoice: false, bank: null, ...extra });
   if (bill.amount <= 0) return out("blocked", "Nothing left to pay in Xero.");
   if (bill.amount > PAYMENT_MAX) return out("blocked", "Over Telleroo's £250,000 limit for one payment.");
   const supplierId = ctx.supplierId(bill.contactId, bill.supplier);
-  const bank = supplierId ? ctx.verified.get(supplierId) : undefined;
+  const invoice = bill.invoiceBank ?? null;
+  const same = (row: SupplierBankDetails) => !!invoice && row.sortCode.replace(/\D/g, "") === invoice.sortCode && row.accountNumber.replace(/\D/g, "") === invoice.accountNo;
+  const differs = (row: SupplierBankDetails) => out("blocked", `The invoice shows ${maskAccount({ sortCode: invoice!.sortCode, accountNumber: invoice!.accountNo })}, but ${maskAccount(row)} is on file. Check with the supplier before paying.`, { account: maskAccount(row) });
+  let bank = supplierId ? ctx.verified.get(supplierId) : undefined;
+  if (!bank && invoice && supplierId) {
+    const pending = ctx.alertFor.get(supplierId)?.bank ?? ctx.active.get(supplierId);
+    if (pending && !same(pending)) return differs(pending);
+    if (pending) bank = pending;
+  }
+  if (bank && invoice && !same(bank)) return differs(bank);
   if (!bank) {
     const pending = supplierId ? ctx.alertFor.get(supplierId) : undefined;
     if (pending) return out("verify", "Bank details not verified yet.", { alertId: pending.alertId, account: maskAccount(pending.bank) });
@@ -138,26 +154,39 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
     paid && paid.status !== "match" ? `Telleroo last paid this supplier to account ${paid.tellerooAccount}${paid.sortCodeDiffers ? " (different sort code)" : ""}, not ${paid.fileAccount ?? `…${accountNo.slice(-4)}`} on file. Check before approving.` : null,
     payeeNameWarning(recipient),
   ].filter(Boolean);
-  return out("ready", null, { account, warning: warnings.length ? warnings.join(" ") : null, bank: { recipient, accountNo, sortCode } });
+  return out("ready", null, { account, bankMatchesInvoice: same(bank), warning: warnings.length ? warnings.join(" ") : null, bank: { recipient, accountNo, sortCode } });
 }
+
+const billKey = (tenantId: string, billId: string) => `${tenantId}|${billId.toLowerCase()}`;
+// Bills that can go in a file: validated in the accounts@ tracker, or any bill if the tags can't be read.
+const payable = (state: TrackerState) => state === "validated" || state === "unknown";
 
 // Supplier bills > Pay runs > New pay run: every bill approved in Xero with
 // whether it can be paid through Telleroo now, from the cached To pay list (no
-// extra Xero reads). Making the file re-checks each bill in Xero.
+// extra Xero reads), its accounts@ tracker state and how it compares with the
+// invoice. Only validated bills can be picked. Making the file re-checks each bill in Xero.
 export async function payRunCandidates() {
   const snapshot = await receivablesSnapshot();
   const bills = snapshot.bills.filter((bill) => bill.status === "AUTHORISED");
-  const ctx = await payContext(bills.map((bill) => bill.billId));
+  const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
+  const [ctx, readings, tracker] = await Promise.all([payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed)]);
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
   return {
     asOf: new Date(snapshot.at).toISOString(),
     complete: snapshot.complete,
+    trackerError: tracker.error,
     bills: bills
-      .map((bill) => {
-        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue }, false);
-        return { tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue, ...check };
+      .map((bill, index) => {
+        const key = keyed[index].key;
+        const reading = readings.get(key);
+        const track = tracker.byKey.get(key) ?? { state: "unknown" as const, link: null };
+        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, invoiceBank: reading?.bank }, false);
+        return {
+          tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue,
+          ...check, tracker: track.state, checks: invoiceChecks(keyed[index], reading, keyed), emailLink: track.link,
+        };
       })
-      .sort((a, b) => order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),
+      .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),
   };
 }
 
@@ -175,8 +204,10 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     for (const [id, bill] of await readBills(company.tenantId, ids)) xero.set(`${company.tenantId}|${id}`, bill);
   }
 
-  // 2. What the database knows about each supplier and bill.
-  const ctx = await payContext(chosen.map((bill) => bill.billId));
+  // 2. What the database knows about each supplier and bill, the invoice as it
+  // was read, and the invoice email's tags in accounts@.
+  const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
+  const [ctx, readings, tracker] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed)]);
 
   const included: (FileBill & { row: string; reference: string; amount: number })[] = [];
   const skipped: FileBill[] = [];
@@ -193,7 +224,12 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     if (str(bill.CurrencyCode) && bill.CurrencyCode !== "GBP") { skip(`Bill is in ${String(bill.CurrencyCode)}, not pounds.`); continue; }
     if (base.amount > PAYMENT_MAX) { skip("Over Telleroo's £250,000 limit for one payment."); continue; }
 
-    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID) }, input.includeRepeats === true);
+    const key = billKey(choice.tenantId, choice.billId);
+    const track = tracker.byKey.get(key)?.state ?? "unknown";
+    if (track === "paid") { skip("Tagged as paid in accounts@."); continue; }
+    if (track === "not_validated") { skip("Not validated yet: its invoice email in accounts@ isn't tagged Red."); continue; }
+    if (track === "telleroo" && input.includeRepeats !== true) { skip("Already tagged Telleroo in accounts@.", true); continue; }
+    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID), invoiceBank: readings.get(key)?.bank }, input.includeRepeats === true);
     if (check.reason || !check.bank) { skip(check.reason ?? "No bank details on file for this supplier.", check.state === "repeat"); continue; }
     base.warning = check.warning;
     const { recipient, accountNo, sortCode } = check.bank;
@@ -204,11 +240,14 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
   const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).replace(/[^\d]/g, "").slice(0, 12);
   const fileName = `telleroo-pay-run-${stamp}.csv`;
   const total = round(included.reduce((sum, bill) => sum + bill.amount, 0));
+  let tagged = 0;
   if (included.length) {
     await db.insert(tellerooFileBillsTable).values(included.map((bill) => ({
       xeroTenantId: bill.tenantId, xeroBillId: bill.billId.toLowerCase(), billNumber: bill.number, supplierName: bill.supplier,
       amount: bill.amount.toFixed(2), reference: bill.reference, fileName, downloadedBy: input.staffEmail,
     })));
+    // Keep Michelle's tracker up to date: the invoice emails get the Telleroo tag.
+    tagged = await tagUploaded(included.map((bill) => tracker.byKey.get(billKey(bill.tenantId, bill.billId))).filter((item) => !!item));
   }
   return {
     fileName,
@@ -216,5 +255,6 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     total,
     included: included.map(({ row: _row, reference: _reference, ...bill }) => bill),
     skipped,
+    tagged,
   };
 }
