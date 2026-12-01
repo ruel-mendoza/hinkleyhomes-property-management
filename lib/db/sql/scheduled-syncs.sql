@@ -110,3 +110,9 @@ select cron.schedule('pms-xero-daily-checks', '0 7,8 * * *',
 -- email from the last 3 days with no "n8n:" category and no intake record (up to 10 a run).
 select cron.schedule('pms-intake-fallback', '*/15 * * * *',
   $$select private.pms_call('/api/integrations/intake/fallback', array[7,8,9,10,11,12,13,14,15,16,17,18,19,20,21], null, 300000)$$);
+
+-- WhatsApp message retention (1 Dec 2026, for Hinkley Homes' GDPR records):
+-- messages are kept for 12 months, then deleted every night at 03:20 UTC.
+-- Runs inside the database, so it needs no PMS call or sync key.
+select cron.schedule('pms-whatsapp-retention', '20 3 * * *',
+  $$delete from public.whatsapp_messages where sent_at < now() - interval '12 months'$$);
