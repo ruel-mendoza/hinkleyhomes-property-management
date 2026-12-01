@@ -3102,6 +3102,51 @@ export interface LeadInput {
      * @pattern ^\d{4}-\d{2}-\d{2}$
      */
   nextFollowUp?: string | null;
+  /**
+     * When adding a lead from a WhatsApp suggestion, its id. The suggestion is marked as added, and the WhatsApp number is used as the contact if none is given
+     * @nullable
+     */
+  whatsappRatingId?: string | null;
+}
+
+export interface WhatsappLead {
+  id: string;
+  /**
+     * WhatsApp profile name, if the contact has one
+     * @nullable
+     */
+  name: string | null;
+  numberEnding: string;
+  /** 0 to 100, how likely this is new business worth following up */
+  score: number;
+  kind: LeadKind;
+  /** What they're after, e.g. Room to rent, Serviced stay, Landlord, Investor, Partner */
+  interest: string;
+  /** One plain sentence on what they asked */
+  summary: string;
+  /** Why the AI scored it this way */
+  reason: string;
+  /** Messages from them in the last 30 days */
+  messages: number;
+  firstMessageAt: string;
+  lastMessageAt: string;
+}
+
+export interface WhatsappLeads {
+  /** False when OPENAI_API_KEY is not set, so nothing is rated */
+  configured: boolean;
+  /** @nullable */
+  lastCheckedAt: string | null;
+  /** Contacts with new messages not rated yet */
+  waiting: number;
+  /** Contacts rated in the last 30 days as tenants, guests, suppliers or other non-leads */
+  notLeads: number;
+  /**
+     * Why the last check failed, if it did
+     * @nullable
+     */
+  error: string | null;
+  suggestions: WhatsappLead[];
 }
 
 export interface NoticeSettings {

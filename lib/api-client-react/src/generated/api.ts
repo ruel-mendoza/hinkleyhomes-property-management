@@ -137,7 +137,8 @@ import type {
   SyncCohoActionsParams,
   TellerooFile,
   TellerooFileRequest,
-  TrackingOptions
+  TrackingOptions,
+  WhatsappLeads
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -5925,6 +5926,231 @@ export const useCreateLead = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateLeadMutationOptions(options));
+    }
+
+export const getGetWhatsappLeadsUrl = () => {
+
+
+
+
+  return `/api/leads/whatsapp`
+}
+
+/**
+ * @summary WhatsApp contacts the AI rated as possible new business, best first, not yet added or dismissed
+ */
+export const getWhatsappLeads = async ( options?: Parameters<typeof customFetch>[1]): Promise<WhatsappLeads> => {
+
+  return customFetch<WhatsappLeads>(getGetWhatsappLeadsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWhatsappLeadsQueryKey = () => {
+    return [
+    `/api/leads/whatsapp`
+    ] as const;
+    }
+
+
+export const getGetWhatsappLeadsQueryOptions = <TData = Awaited<ReturnType<typeof getWhatsappLeads>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWhatsappLeads>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWhatsappLeadsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWhatsappLeads>>> = ({ signal }) => getWhatsappLeads({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWhatsappLeads>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetWhatsappLeadsQueryResult = NonNullable<Awaited<ReturnType<typeof getWhatsappLeads>>>
+export type GetWhatsappLeadsQueryError = ErrorType<void>
+
+
+/**
+ * @summary WhatsApp contacts the AI rated as possible new business, best first, not yet added or dismissed
+ */
+
+export function useGetWhatsappLeads<TData = Awaited<ReturnType<typeof getWhatsappLeads>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getWhatsappLeads>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetWhatsappLeadsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCheckWhatsappLeadsUrl = () => {
+
+
+
+
+  return `/api/leads/whatsapp/check`
+}
+
+/**
+ * @summary Rate WhatsApp contacts with new messages now (up to 15 a run)
+ */
+export const checkWhatsappLeads = async ( options?: Parameters<typeof customFetch>[1]): Promise<WhatsappLeads> => {
+
+  return customFetch<WhatsappLeads>(getCheckWhatsappLeadsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCheckWhatsappLeadsMutationKey = () => ['checkWhatsappLeads'] as const;
+
+export const getCheckWhatsappLeadsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkWhatsappLeads>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkWhatsappLeads>>, TError,void, TContext> => {
+
+const mutationKey = getCheckWhatsappLeadsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkWhatsappLeads>>, void> = () => {
+
+
+          return  checkWhatsappLeads(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckWhatsappLeadsMutationResult = NonNullable<Awaited<ReturnType<typeof checkWhatsappLeads>>>
+
+    export type CheckWhatsappLeadsMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Rate WhatsApp contacts with new messages now (up to 15 a run)
+ */
+export const useCheckWhatsappLeads = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkWhatsappLeads>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof checkWhatsappLeads>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCheckWhatsappLeadsMutationOptions(options));
+    }
+
+export const getDismissWhatsappLeadUrl = (ratingId: string,) => {
+
+
+
+
+  return `/api/leads/whatsapp/${ratingId}/dismiss`
+}
+
+/**
+ * @summary Mark a suggested WhatsApp contact as not a lead, so it is not suggested again
+ */
+export const dismissWhatsappLead = async (ratingId: string, options?: Parameters<typeof customFetch>[1]): Promise<WhatsappLeads> => {
+
+  return customFetch<WhatsappLeads>(getDismissWhatsappLeadUrl(ratingId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDismissWhatsappLeadMutationKey = () => ['dismissWhatsappLead'] as const;
+
+export const getDismissWhatsappLeadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissWhatsappLead>>, TError,DismissWhatsappLeadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof dismissWhatsappLead>>, TError,DismissWhatsappLeadMutationVariables, TContext> => {
+
+const mutationKey = getDismissWhatsappLeadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissWhatsappLead>>, DismissWhatsappLeadMutationVariables> = (props) => {
+          const {ratingId} = props ?? {};
+
+          return  dismissWhatsappLead(ratingId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DismissWhatsappLeadMutationResult = NonNullable<Awaited<ReturnType<typeof dismissWhatsappLead>>>
+
+    export type DismissWhatsappLeadMutationError = ErrorType<void>
+    export type DismissWhatsappLeadMutationVariables = {ratingId: string}
+
+    /**
+ * @summary Mark a suggested WhatsApp contact as not a lead, so it is not suggested again
+ */
+export const useDismissWhatsappLead = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissWhatsappLead>>, TError,DismissWhatsappLeadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof dismissWhatsappLead>>,
+        TError,
+        DismissWhatsappLeadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDismissWhatsappLeadMutationOptions(options));
     }
 
 export const getUpdateLeadUrl = (leadId: string,) => {

@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { auditLogTable, getDb, leadsTable, type Lead } from "@workspace/db";
+import { auditLogTable, getDb, leadsTable, whatsappLeadRatingsTable, type Lead } from "@workspace/db";
 import { ukToday } from "./performance";
 import { addDays } from "./stays";
 
@@ -17,6 +17,7 @@ type RequestInfo = { requestId: string | null; ipAddress: string | null };
 export type LeadInput = {
   name: string; company?: string | null; kind: "enquiry" | "lead" | "partner"; status: "open" | "won" | "closed";
   source?: string | null; contact?: string | null; note?: string | null; lastContacted?: string | null; nextFollowUp?: string | null;
+  whatsappRatingId?: string | null;
 };
 
 // Active: an open enquiry or lead, or a partner not closed. Previous: everything
@@ -74,11 +75,17 @@ const audit = (staff: Staff, request: RequestInfo, action: string, recordId: str
   before: before ?? null, after: after ?? null, requestId: request.requestId, ipAddress: request.ipAddress,
 });
 
+// From a WhatsApp suggestion (whatsappRatingId), the suggestion is marked as
+// added, and the WhatsApp number becomes the contact if none was typed.
 export async function createLead(input: LeadInput, staff: Staff, request: RequestInfo) {
   const values = clean(input);
   await getDb().transaction(async (tx) => {
+    const [rating] = input.whatsappRatingId ? await tx.select().from(whatsappLeadRatingsTable).where(eq(whatsappLeadRatingsTable.id, input.whatsappRatingId)) : [];
+    if (input.whatsappRatingId && rating?.status !== "open") throw new LeadError("That WhatsApp contact has already been added or dismissed. Reload the page.", 409);
+    if (rating) { values.contact ??= `+${rating.contactNumber}`; values.source ??= "WhatsApp"; }
     const [row] = await tx.insert(leadsTable).values({ ...values, addedBy: staff.email }).returning();
-    await tx.insert(auditLogTable).values(audit(staff, request, "lead.create", row.id, null, values));
+    await tx.insert(auditLogTable).values(audit(staff, request, "lead.create", row.id, null, rating ? { ...values, whatsappRatingId: rating.id } : values));
+    if (rating) await tx.update(whatsappLeadRatingsTable).set({ status: "added", leadId: row.id, decidedBy: staff.email, decidedAt: new Date() }).where(eq(whatsappLeadRatingsTable.id, rating.id));
   });
   return leads();
 }

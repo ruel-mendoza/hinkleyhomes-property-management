@@ -2,8 +2,9 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BellRing, Handshake, History, Inbox, PhoneCall, Pencil, Plus, Search, UserPlus, Users, X } from "lucide-react";
-import { getGetLeadsQueryKey, useCreateLead, useGetLeads, useMarkLeadContacted, useUpdateLead, type Lead, type LeadInput, type Leads } from "@workspace/api-client-react";
+import { getGetLeadsQueryKey, getGetWhatsappLeadsQueryKey, useCreateLead, useGetLeads, useGetWhatsappLeads, useMarkLeadContacted, useUpdateLead, type Lead, type LeadInput, type Leads, type WhatsappLead } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
+import { WhatsappLeadsPanel, whatsappLeadsQueryOptions } from "./WhatsappLeads";
 import "./leads.css";
 
 // Leads tracker: enquiries, leads and partners to follow up for new business.
@@ -41,8 +42,17 @@ export default function LeadsPage() {
   const view: View = isView(requested) ? requested : "due";
   const setView = (next: View) => setLocation(`${location}?view=${next}`, { replace: true });
   const [search, setSearch] = useState("");
-  // The lead being edited, "new" for a new one, or null.
+  // The lead being edited, "new" for a new one (filled in from a WhatsApp suggestion if draft is set), or null.
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
+  const [draft, setDraft] = useState<LeadInput | null>(null);
+  const fromWhatsapp = (suggestion: WhatsappLead) => {
+    setDraft({
+      name: suggestion.name ?? `WhatsApp contact ${suggestion.numberEnding}`, kind: suggestion.kind, status: "open", source: "WhatsApp",
+      note: `${suggestion.interest}: ${suggestion.summary}`, nextFollowUp: data?.today ?? null, whatsappRatingId: suggestion.id,
+    });
+    setEditing("new");
+  };
+  const closeForm = () => { setEditing(null); setDraft(null); };
   const query = useGetLeads({ query: { queryKey: getGetLeadsQueryKey(), refetchInterval: 120_000 } });
   const data = query.data;
   const saved = (next: Leads) => queryClient.setQueryData(getGetLeadsQueryKey(), next);
@@ -80,6 +90,8 @@ export default function LeadsPage() {
           );
         })}
       </div>
+
+      <WhatsappLeadsPanel onAdd={fromWhatsapp} />
 
       <section className="panel table-panel">
         <div className="table-toolbar">
@@ -125,12 +137,13 @@ export default function LeadsPage() {
             )}
       </section>
 
-      {editing && <LeadForm lead={editing === "new" ? null : editing} defaultKind={view === "partners" ? "partner" : view === "leads" ? "lead" : "enquiry"} onClose={() => setEditing(null)} onSaved={(next) => { saved(next); setEditing(null); }} />}
+      {editing && <LeadForm lead={editing === "new" ? null : editing} draft={draft} defaultKind={view === "partners" ? "partner" : view === "leads" ? "lead" : "enquiry"} onClose={closeForm} onSaved={(next) => { saved(next); if (draft) void queryClient.invalidateQueries({ queryKey: getGetWhatsappLeadsQueryKey() }); closeForm(); }} />}
     </>
   );
 }
 
-function LeadForm({ lead, defaultKind, onClose, onSaved }: { lead: Lead | null; defaultKind: LeadInput["kind"]; onClose: () => void; onSaved: (next: Leads) => void }) {
+function LeadForm({ lead, draft, defaultKind, onClose, onSaved }: { lead: Lead | null; draft: LeadInput | null; defaultKind: LeadInput["kind"]; onClose: () => void; onSaved: (next: Leads) => void }) {
+  const start = lead ?? draft;
   const create = useCreateLead({ mutation: { onSuccess: onSaved } });
   const update = useUpdateLead({ mutation: { onSuccess: onSaved } });
   const pending = create.isPending || update.isPending;
@@ -142,25 +155,26 @@ function LeadForm({ lead, defaultKind, onClose, onSaved }: { lead: Lead | null; 
     const data: LeadInput = {
       name: String(form.get("name") ?? "").trim(), company: text("company"), kind: form.get("kind") as LeadInput["kind"], status: form.get("status") as LeadInput["status"],
       source: text("source"), contact: text("contact"), note: text("note"), lastContacted: text("lastContacted"), nextFollowUp: text("nextFollowUp"),
+      ...(draft?.whatsappRatingId && !lead ? { whatsappRatingId: draft.whatsappRatingId } : {}),
     };
     if (lead) update.mutate({ leadId: lead.id, data }); else create.mutate({ data });
   };
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <form className="modal" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="lead-form-title">
-        <div className="modal-head"><h2 id="lead-form-title">{lead ? `Edit ${lead.name}` : "Add lead"}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={15} /></button></div>
+        <div className="modal-head"><h2 id="lead-form-title">{lead ? `Edit ${lead.name}` : draft ? "Add lead from WhatsApp" : "Add lead"}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={15} /></button></div>
         <div className="modal-body">
           {error && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> {errorText(error)}</p>}
           <div className="form-grid">
-            <div className="field"><label htmlFor="lead-name">Name</label><input id="lead-name" name="name" required maxLength={120} autoComplete="off" defaultValue={lead?.name ?? ""} autoFocus placeholder="Person or organisation" /></div>
-            <div className="field"><label htmlFor="lead-company">Company (optional)</label><input id="lead-company" name="company" maxLength={120} autoComplete="off" defaultValue={lead?.company ?? ""} placeholder="e.g. a council or housing association" /></div>
-            <div className="field"><label htmlFor="lead-kind">Type</label><select id="lead-kind" name="kind" defaultValue={lead?.kind ?? defaultKind}>{Object.entries(KIND).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-            <div className="field"><label htmlFor="lead-status">Status</label><select id="lead-status" name="status" defaultValue={lead?.status ?? "open"}><option value="open">Open</option><option value="won">Won, became business</option><option value="closed">Closed, went nowhere</option></select></div>
-            <div className="field"><label htmlFor="lead-source">Source (optional)</label><input id="lead-source" name="source" maxLength={80} autoComplete="off" defaultValue={lead?.source ?? ""} placeholder="e.g. OpenRent, website, referral" /></div>
-            <div className="field"><label htmlFor="lead-contact">Phone or email (optional)</label><input id="lead-contact" name="contact" maxLength={200} autoComplete="off" defaultValue={lead?.contact ?? ""} /></div>
-            <div className="field"><label htmlFor="lead-last">Last contacted</label><input id="lead-last" name="lastContacted" type="date" defaultValue={lead?.lastContacted ?? ""} /></div>
-            <div className="field"><label htmlFor="lead-next">Next follow-up</label><input id="lead-next" name="nextFollowUp" type="date" defaultValue={lead?.nextFollowUp ?? ""} /></div>
-            <div className="field full"><label htmlFor="lead-note">Notes (optional)</label><textarea id="lead-note" name="note" rows={3} maxLength={2000} defaultValue={lead?.note ?? ""} placeholder="What they're after, what was said, next step" /></div>
+            <div className="field"><label htmlFor="lead-name">Name</label><input id="lead-name" name="name" required maxLength={120} autoComplete="off" defaultValue={start?.name ?? ""} autoFocus placeholder="Person or organisation" /></div>
+            <div className="field"><label htmlFor="lead-company">Company (optional)</label><input id="lead-company" name="company" maxLength={120} autoComplete="off" defaultValue={start?.company ?? ""} placeholder="e.g. a council or housing association" /></div>
+            <div className="field"><label htmlFor="lead-kind">Type</label><select id="lead-kind" name="kind" defaultValue={start?.kind ?? defaultKind}>{Object.entries(KIND).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+            <div className="field"><label htmlFor="lead-status">Status</label><select id="lead-status" name="status" defaultValue={start?.status ?? "open"}><option value="open">Open</option><option value="won">Won, became business</option><option value="closed">Closed, went nowhere</option></select></div>
+            <div className="field"><label htmlFor="lead-source">Source (optional)</label><input id="lead-source" name="source" maxLength={80} autoComplete="off" defaultValue={start?.source ?? ""} placeholder="e.g. OpenRent, website, referral" /></div>
+            <div className="field"><label htmlFor="lead-contact">Phone or email (optional)</label><input id="lead-contact" name="contact" maxLength={200} autoComplete="off" defaultValue={start?.contact ?? ""} placeholder={draft && !lead ? "Leave blank to use their WhatsApp number" : undefined} /></div>
+            <div className="field"><label htmlFor="lead-last">Last contacted</label><input id="lead-last" name="lastContacted" type="date" defaultValue={start?.lastContacted ?? ""} /></div>
+            <div className="field"><label htmlFor="lead-next">Next follow-up</label><input id="lead-next" name="nextFollowUp" type="date" defaultValue={start?.nextFollowUp ?? ""} /></div>
+            <div className="field full"><label htmlFor="lead-note">Notes (optional)</label><textarea id="lead-note" name="note" rows={3} maxLength={2000} defaultValue={start?.note ?? ""} placeholder="What they're after, what was said, next step" /></div>
           </div>
           <div className="modal-actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button primary" disabled={pending}>{pending ? "Saving…" : lead ? "Save changes" : "Add lead"}</button></div>
         </div>
@@ -172,6 +186,7 @@ function LeadForm({ lead, defaultKind, onClose, onSaved }: { lead: Lead | null; 
 // Overview entry: follow-ups due, open enquiries and leads to get back to.
 export function LeadsStrip() {
   const query = useGetLeads({ query: { queryKey: getGetLeadsQueryKey(), refetchInterval: 120_000 } });
+  const whatsapp = useGetWhatsappLeads(whatsappLeadsQueryOptions).data;
   const counts = query.data?.counts;
   return (
     <section className="panel hh-perf-strip" aria-label="Leads">
@@ -183,6 +198,7 @@ export function LeadsStrip() {
               <>
                 <div><span>Due a follow-up</span><strong className={counts.due ? "warn" : ""}>{counts.due}</strong></div>
                 <div><span>Open enquiries</span><strong>{counts.enquiries}</strong></div>
+                {whatsapp?.configured && <div><span>From WhatsApp to check</span><strong className={whatsapp.suggestions.length ? "warn" : ""}>{whatsapp.suggestions.length}</strong></div>}
                 <div><span>Previous leads</span><strong>{counts.previous}</strong></div>
               </>
             )}

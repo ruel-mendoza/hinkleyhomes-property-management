@@ -15,6 +15,7 @@ import { codingPlan, recordResult, recordReview, savedReading } from "../lib/bil
 import type { XeroBill } from "../lib/bill-coding-rules";
 import { parseIntakeReview, recordIntakeReview } from "../lib/intake-reviews";
 import { runIntakeFallback } from "../lib/intake-fallback";
+import { checkWhatsappLeads, WhatsappLeadError } from "../lib/whatsapp-leads";
 import { smoobuMode } from "../lib/integrations-env";
 import { handleSmoobuEvent, syncStays } from "../lib/stays";
 import { handleChargeAutomationEvent } from "../lib/guest-checks";
@@ -408,6 +409,17 @@ router.post("/integrations/intake/fallback", requireSyncKey, async (_req, res): 
   const result = await runIntakeFallback("schedule");
   const notSetUp = result.status === "skipped" && result.error !== null;
   res.status(notSetUp ? 503 : result.status === "failed" ? 502 : 200).json(result);
+});
+
+// --- Possible leads from WhatsApp (Supabase pg_cron, hourly) ----------------------------
+// OpenAI rates WhatsApp contacts with new messages (up to 15 a run); see lib/whatsapp-leads.ts.
+router.post("/integrations/leads/whatsapp-check", requireSyncKey, async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  try { res.json(await checkWhatsappLeads("schedule")); } catch (error) {
+    if (error instanceof WhatsappLeadError) { res.status(error.status).json({ error: error.message }); return; }
+    req.log.error({ err: error }, "WhatsApp lead check failed");
+    res.status(502).json({ error: "WhatsApp lead check failed." });
+  }
 });
 
 // --- Xero daily checks (n8n "Xero daily checks" workflow, 8am) -------------------------

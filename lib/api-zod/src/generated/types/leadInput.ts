@@ -46,4 +46,9 @@ export interface LeadInput {
      * @pattern ^\d{4}-\d{2}-\d{2}$
      */
   nextFollowUp?: string | null;
+  /**
+     * When adding a lead from a WhatsApp suggestion, its id. The suggestion is marked as added, and the WhatsApp number is used as the contact if none is given
+     * @nullable
+     */
+  whatsappRatingId?: string | null;
 }

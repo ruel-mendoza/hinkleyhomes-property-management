@@ -1519,6 +1519,55 @@ paths:
                 $ref: "#/components/schemas/Leads"
         "400":
           description: Invalid lead
+  /leads/whatsapp:
+    get:
+      operationId: getWhatsappLeads
+      tags: [leads]
+      summary: WhatsApp contacts the AI rated as possible new business, best first, not yet added or dismissed
+      responses:
+        "200":
+          description: Possible leads from WhatsApp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsappLeads"
+        "503":
+          description: The database is not configured
+  /leads/whatsapp/check:
+    post:
+      operationId: checkWhatsappLeads
+      tags: [leads]
+      summary: Rate WhatsApp contacts with new messages now (up to 15 a run)
+      responses:
+        "200":
+          description: Possible leads after the run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsappLeads"
+        "503":
+          description: The database or OpenAI is not configured
+  /leads/whatsapp/{ratingId}/dismiss:
+    post:
+      operationId: dismissWhatsappLead
+      tags: [leads]
+      summary: Mark a suggested WhatsApp contact as not a lead, so it is not suggested again
+      parameters:
+        - name: ratingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Possible leads after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsappLeads"
+        "404":
+          description: No such suggestion
   /leads/{leadId}:
     put:
       operationId: updateLead
@@ -5508,7 +5557,65 @@ components:
         nextFollowUp:
           type: ["string", "null"]
           pattern: '^\d{4}-\d{2}-\d{2}$'
+        whatsappRatingId:
+          description: When adding a lead from a WhatsApp suggestion, its id. The suggestion is marked as added, and the WhatsApp number is used as the contact if none is given
+          type: ["string", "null"]
+          format: uuid
       required: [name, kind, status]
+    WhatsappLead:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          description: WhatsApp profile name, if the contact has one
+          type: ["string", "null"]
+        numberEnding:
+          type: string
+        score:
+          description: 0 to 100, how likely this is new business worth following up
+          type: integer
+        kind:
+          $ref: "#/components/schemas/LeadKind"
+        interest:
+          description: What they're after, e.g. Room to rent, Serviced stay, Landlord, Investor, Partner
+          type: string
+        summary:
+          description: One plain sentence on what they asked
+          type: string
+        reason:
+          description: Why the AI scored it this way
+          type: string
+        messages:
+          description: Messages from them in the last 30 days
+          type: integer
+        firstMessageAt:
+          type: string
+        lastMessageAt:
+          type: string
+      required: [id, name, numberEnding, score, kind, interest, summary, reason, messages, firstMessageAt, lastMessageAt]
+    WhatsappLeads:
+      type: object
+      properties:
+        configured:
+          description: False when OPENAI_API_KEY is not set, so nothing is rated
+          type: boolean
+        lastCheckedAt:
+          type: ["string", "null"]
+        waiting:
+          description: Contacts with new messages not rated yet
+          type: integer
+        notLeads:
+          description: Contacts rated in the last 30 days as tenants, guests, suppliers or other non-leads
+          type: integer
+        error:
+          description: Why the last check failed, if it did
+          type: ["string", "null"]
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/WhatsappLead"
+      required: [configured, lastCheckedAt, waiting, notLeads, error, suggestions]
     NoticeSettings:
       type: object
       properties:

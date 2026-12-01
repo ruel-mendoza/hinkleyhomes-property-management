@@ -2536,7 +2536,8 @@ export const CreateLeadBody = zod.object({
   "contact": zod.string().max(createLeadBodyContactMax).nullish(),
   "note": zod.string().max(createLeadBodyNoteMax).nullish(),
   "lastContacted": zod.string().regex(createLeadBodyLastContactedRegExp).nullish(),
-  "nextFollowUp": zod.string().regex(createLeadBodyNextFollowUpRegExp).nullish()
+  "nextFollowUp": zod.string().regex(createLeadBodyNextFollowUpRegExp).nullish(),
+  "whatsappRatingId": zod.string().uuid().nullish().describe('When adding a lead from a WhatsApp suggestion, its id. The suggestion is marked as added, and the WhatsApp number is used as the contact if none is given')
 })
 
 export const CreateLeadResponse = zod.object({
@@ -2563,6 +2564,85 @@ export const CreateLeadResponse = zod.object({
   "previous": zod.number().int().describe('Won or closed, worth getting back to'),
   "due": zod.number().int().describe('Open leads, enquiries and partners whose follow-up date has come')
 })
+})
+
+
+/**
+ * @summary WhatsApp contacts the AI rated as possible new business, best first, not yet added or dismissed
+ */
+export const GetWhatsappLeadsResponse = zod.object({
+  "configured": zod.boolean().describe('False when OPENAI_API_KEY is not set, so nothing is rated'),
+  "lastCheckedAt": zod.string().nullable(),
+  "waiting": zod.number().int().describe('Contacts with new messages not rated yet'),
+  "notLeads": zod.number().int().describe('Contacts rated in the last 30 days as tenants, guests, suppliers or other non-leads'),
+  "error": zod.string().nullable().describe('Why the last check failed, if it did'),
+  "suggestions": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string().nullable().describe('WhatsApp profile name, if the contact has one'),
+  "numberEnding": zod.string(),
+  "score": zod.number().int().describe('0 to 100, how likely this is new business worth following up'),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "interest": zod.string().describe('What they\'re after, e.g. Room to rent, Serviced stay, Landlord, Investor, Partner'),
+  "summary": zod.string().describe('One plain sentence on what they asked'),
+  "reason": zod.string().describe('Why the AI scored it this way'),
+  "messages": zod.number().int().describe('Messages from them in the last 30 days'),
+  "firstMessageAt": zod.string(),
+  "lastMessageAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary Rate WhatsApp contacts with new messages now (up to 15 a run)
+ */
+export const CheckWhatsappLeadsResponse = zod.object({
+  "configured": zod.boolean().describe('False when OPENAI_API_KEY is not set, so nothing is rated'),
+  "lastCheckedAt": zod.string().nullable(),
+  "waiting": zod.number().int().describe('Contacts with new messages not rated yet'),
+  "notLeads": zod.number().int().describe('Contacts rated in the last 30 days as tenants, guests, suppliers or other non-leads'),
+  "error": zod.string().nullable().describe('Why the last check failed, if it did'),
+  "suggestions": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string().nullable().describe('WhatsApp profile name, if the contact has one'),
+  "numberEnding": zod.string(),
+  "score": zod.number().int().describe('0 to 100, how likely this is new business worth following up'),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "interest": zod.string().describe('What they\'re after, e.g. Room to rent, Serviced stay, Landlord, Investor, Partner'),
+  "summary": zod.string().describe('One plain sentence on what they asked'),
+  "reason": zod.string().describe('Why the AI scored it this way'),
+  "messages": zod.number().int().describe('Messages from them in the last 30 days'),
+  "firstMessageAt": zod.string(),
+  "lastMessageAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary Mark a suggested WhatsApp contact as not a lead, so it is not suggested again
+ */
+export const DismissWhatsappLeadParams = zod.object({
+  "ratingId": zod.coerce.string().uuid()
+})
+
+export const DismissWhatsappLeadResponse = zod.object({
+  "configured": zod.boolean().describe('False when OPENAI_API_KEY is not set, so nothing is rated'),
+  "lastCheckedAt": zod.string().nullable(),
+  "waiting": zod.number().int().describe('Contacts with new messages not rated yet'),
+  "notLeads": zod.number().int().describe('Contacts rated in the last 30 days as tenants, guests, suppliers or other non-leads'),
+  "error": zod.string().nullable().describe('Why the last check failed, if it did'),
+  "suggestions": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string().nullable().describe('WhatsApp profile name, if the contact has one'),
+  "numberEnding": zod.string(),
+  "score": zod.number().int().describe('0 to 100, how likely this is new business worth following up'),
+  "kind": zod.enum(['enquiry', 'lead', 'partner']),
+  "interest": zod.string().describe('What they\'re after, e.g. Room to rent, Serviced stay, Landlord, Investor, Partner'),
+  "summary": zod.string().describe('One plain sentence on what they asked'),
+  "reason": zod.string().describe('Why the AI scored it this way'),
+  "messages": zod.number().int().describe('Messages from them in the last 30 days'),
+  "firstMessageAt": zod.string(),
+  "lastMessageAt": zod.string()
+}))
 })
 
 
@@ -2596,7 +2676,8 @@ export const UpdateLeadBody = zod.object({
   "contact": zod.string().max(updateLeadBodyContactMax).nullish(),
   "note": zod.string().max(updateLeadBodyNoteMax).nullish(),
   "lastContacted": zod.string().regex(updateLeadBodyLastContactedRegExp).nullish(),
-  "nextFollowUp": zod.string().regex(updateLeadBodyNextFollowUpRegExp).nullish()
+  "nextFollowUp": zod.string().regex(updateLeadBodyNextFollowUpRegExp).nullish(),
+  "whatsappRatingId": zod.string().uuid().nullish().describe('When adding a lead from a WhatsApp suggestion, its id. The suggestion is marked as added, and the WhatsApp number is used as the contact if none is given')
 })
 
 export const UpdateLeadResponse = zod.object({

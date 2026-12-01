@@ -65,11 +65,13 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Leads",
     about: "Every enquiry, lead and partner, with the date to follow each one up.",
     steps: [
-      "Click Add lead when a new enquiry comes in. Set a follow-up date.",
+      "Check Possible leads from WhatsApp. Click Add as lead for real enquiries (the form fills itself in), or Not a lead for anyone else.",
+      "Click Add lead when an enquiry comes in some other way. Set a follow-up date.",
       "Open the Due view each day and contact everyone listed.",
       "After each contact, update the lead's status and set the next follow-up date.",
       "Won or closed leads move to Previous, so you can come back to them later.",
     ],
+    tips: ["WhatsApp suggestions are rated by AI and can be wrong. Read the message before adding a lead."],
   },
   "/calendar": {
     title: "Calendar",

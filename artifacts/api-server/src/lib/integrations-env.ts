@@ -7,6 +7,12 @@ function read(name: string): string | undefined {
   return value ? value : undefined;
 }
 
+// OpenAI for rating WhatsApp contacts as possible leads (lib/whatsapp-leads.ts).
+// LEADS_AI_MODEL is optional; it falls back to the intake model.
+export function readLeadRatingEnv(): { openAiKey: string | undefined; model: string } {
+  return { openAiKey: read("OPENAI_API_KEY"), model: read("LEADS_AI_MODEL") ?? read("INTAKE_AI_MODEL") ?? "gpt-5.4" };
+}
+
 export function cohoApiKey(): string | undefined {
   return read("COHO_API_KEY");
 }
