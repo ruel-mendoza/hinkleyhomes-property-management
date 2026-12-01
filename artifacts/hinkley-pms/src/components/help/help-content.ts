@@ -1,0 +1,277 @@
+// Short how-tos behind the ? button in the top bar, written for office staff.
+// Keyed by page path; pages with tabs can add help per tab (the ?tab= value).
+// Keep each one short: what the page is for, 3 to 5 steps, and a tip or two.
+// When a page changes how it works, update its entry here.
+
+export type HelpEntry = {
+  title: string;
+  about: string;
+  steps: string[];
+  tips?: string[];
+};
+
+type PageHelp = HelpEntry & { tabs?: Record<string, HelpEntry> };
+
+export const PAGE_HELP: Record<string, PageHelp> = {
+  "/dashboard": {
+    title: "Overview",
+    about: "Your starting point each day: the key numbers for every part of the app and what needs attention.",
+    steps: [
+      "Start with Needs attention. It lists what is overdue or stuck today.",
+      "Each strip shows one area's key figures. Click its button to open that page.",
+      "Use the property picker at the top to see one property instead of all of them.",
+    ],
+    tips: ["Figures refresh on their own every few minutes. You don't need to reload the page."],
+  },
+  "/properties": {
+    title: "Properties",
+    about: "Every property, from COHO and the app's own register, plus the Smoobu apartments for Stays.",
+    steps: [
+      "Search or scroll to find a property, then click it to see its rooms, tenants and open actions.",
+      "Use New property for a property that isn't in COHO yet. Add it in COHO too.",
+      "On Smoobu apartments, link each apartment to the property it is in.",
+    ],
+  },
+  "/property-aliases": {
+    title: "Property aliases",
+    about: "Teaches the app how suppliers write property and company names on their invoices, so bills are coded to the right place.",
+    steps: [
+      "Spellings: click Add alias, type the name as the supplier writes it, and pick the property it means.",
+      "Bill line answers are saved when you answer a held bill line on Supplier bills > Bill coding.",
+      "Company names: add how a company's name appears on invoices (for example \"EDJ Investments Ltd\" for Holdings).",
+    ],
+    tips: ["Once saved, an alias is used for every future bill. You don't need to answer the same question twice."],
+  },
+  "/checklist": {
+    title: "Daily checklist",
+    about: "The office's shared list of daily jobs. It starts fresh every morning.",
+    steps: [
+      "Work down the list and tick each step once it's done.",
+      "Use the link on a step to jump to the page where the work is done.",
+      "Add a note when you tick if something needs explaining, then choose Save and tick.",
+    ],
+    tips: ["Everyone sees the same list, so a tick shows the whole office the job is done."],
+  },
+  "/messages": {
+    title: "Messages",
+    about: "WhatsApp and Smoobu guest messages in one place, so nothing gets missed.",
+    steps: [
+      "Check the WhatsApp and Smoobu guests panels for new messages.",
+      "Click a conversation to see the latest message.",
+      "Reply in WhatsApp or Smoobu itself. The app shows messages but doesn't send them.",
+    ],
+  },
+  "/leads": {
+    title: "Leads",
+    about: "Every enquiry, lead and partner, with the date to follow each one up.",
+    steps: [
+      "Click Add lead when a new enquiry comes in. Set a follow-up date.",
+      "Open the Due view each day and contact everyone listed.",
+      "After each contact, update the lead's status and set the next follow-up date.",
+      "Won or closed leads move to Previous, so you can come back to them later.",
+    ],
+  },
+  "/calendar": {
+    title: "Calendar",
+    about: "What's happening across the properties, with free Stays apartments for each night.",
+    steps: [
+      "Choose Calendar, Daily agenda or Event log at the top.",
+      "On Calendar, the bed pill on each day shows how many Stays apartments are free that night.",
+      "Click a day to see the free apartments with prices and minimum stay.",
+    ],
+    tips: ["Use the property picker at the top to see one property only."],
+  },
+  "/occupancy": {
+    title: "Occupancy",
+    about: "Which HMO rooms are let and which are empty, from COHO.",
+    steps: [
+      "Use the filters to show let or vacant rooms.",
+      "Check rooms ending soon so they can be re-let in time.",
+      "Click a property to see its rooms and tenants.",
+    ],
+  },
+  "/stays": {
+    title: "Stays",
+    about: "Serviced accommodation bookings from Smoobu for today and the next 7 days.",
+    steps: [
+      "Check Today and tomorrow first: check-ins, check-outs and same-day changeovers.",
+      "A guest who isn't ready (ID, payment or deposit) shows the first missing item.",
+      "Use Changeovers this week to plan cleaning.",
+      "Change bookings, prices or messages in Smoobu. This page only reads them.",
+    ],
+  },
+  "/performance": {
+    title: "Performance",
+    about: "How the HMO rooms and Stays apartments are doing: rent roll, rent paid on time and occupancy.",
+    steps: [
+      "Compare rent roll with the target at the top.",
+      "Check rent paid on time and days late to spot tenants who need chasing.",
+      "Use the property picker to see one property.",
+    ],
+  },
+  "/compliance": {
+    title: "Compliance",
+    about: "Certificates, safety tests and licences for every property, from COHO.",
+    steps: [
+      "Start with Expired, then Due in 30 days.",
+      "Book the renewal, then record the new certificate in COHO.",
+      "The red number in the sidebar is how many items have expired.",
+    ],
+    tips: ["Use Download to share the list with a contractor or landlord."],
+  },
+  "/actions": {
+    title: "Actions",
+    about: "COHO's to-dos for properties, tenancies, onboarding and viewings.",
+    steps: [
+      "Pick a category at the top.",
+      "Click an action to change its status, assign it to someone or snooze it.",
+      "Mark it done once the job is finished. COHO is updated too.",
+    ],
+    tips: ["Repair reminders are on the Maintenance page, next to their job."],
+  },
+  "/maintenance": {
+    title: "Maintenance",
+    about: "Repair jobs from COHO, with their reminders.",
+    steps: [
+      "Search or filter to find a job.",
+      "Open a job to update it, or mark it complete when the work is done.",
+      "Create a new job when a tenant reports a repair.",
+    ],
+  },
+  "/rent": {
+    title: "Rent",
+    about: "Rent invoiced in COHO and the money that came into the bank.",
+    steps: [
+      "Invoiced & fees shows rent invoiced and management fees each month.",
+      "Bank feed shows each payment COHO received and whether it is matched to rent.",
+    ],
+    tabs: {
+      bank: {
+        title: "Rent · Bank feed",
+        about: "Payments received in the bank and whether each is matched to a tenant's rent.",
+        steps: [
+          "Look for payments marked as ready to match. The app has found the overdue rent they probably pay.",
+          "Click Add to COHO actions to put those suggestions on COHO's to-do list.",
+          "Match the payment in COHO (Transactions > Reconcile transactions). The app ticks it off once COHO shows it matched.",
+        ],
+        tips: ["Rent can only be matched in COHO. The app suggests matches, so nothing is counted twice."],
+      },
+    },
+  },
+  "/receivables": {
+    title: "Owed to us",
+    about: "Unpaid sales invoices for all five companies, with follow-ups and payment reminders.",
+    steps: [
+      "Sort by priority to see who to chase first.",
+      "Click an invoice to add a follow-up note, such as \"promised to pay Friday\".",
+      "Use Send reminder to email the customer a payment reminder.",
+      "Reminders sent shows every reminder and when it went out.",
+    ],
+    tips: ["While reminders are in test mode, they go to the office address, not the customer."],
+  },
+  "/bills": {
+    title: "Supplier bills",
+    about: "Supplier bills from the moment they're emailed in until they're paid.",
+    steps: [
+      "Inbox and For review: bills emailed to accounts@ and any that need a person to look at them.",
+      "Bill coding: say which property a bill is for when the app can't tell.",
+      "To pay and Pay runs: choose which approved bills to pay through Telleroo.",
+      "Alerts: price, bank-detail and spending changes to check.",
+    ],
+    tabs: {
+      inbox: {
+        title: "Supplier bills · Inbox",
+        about: "Every email to accounts@ that the intake check looked at.",
+        steps: [
+          "Check that each invoice was saved, and open its link if needed.",
+          "Use Clear all to tidy away emails that weren't invoices.",
+          "Anything the check wasn't sure about goes to For review.",
+        ],
+      },
+      review: {
+        title: "Supplier bills · For review",
+        about: "Bills the intake check couldn't handle on its own.",
+        steps: [
+          "Open each one and read the reason it was held.",
+          "Fix it (for example, add the bill in Xero), then resolve it here.",
+        ],
+      },
+      coding: {
+        title: "Supplier bills · Bill coding",
+        about: "Bills read from Xero and coded to a property, or held for an answer.",
+        steps: [
+          "Look at bills waiting for an answer.",
+          "Pick the property (or overhead) each held line is for.",
+          "Your answer is remembered, so the same line is coded automatically next time.",
+        ],
+      },
+      pay: {
+        title: "Supplier bills · To pay",
+        about: "Open supplier bills for all five companies in Xero.",
+        steps: [
+          "Sort by priority to see which bills are most urgent.",
+          "Easiest way to pay: go to Pay runs and click New pay run.",
+          "Or tick approved bills here and click Telleroo file.",
+        ],
+      },
+      payruns: {
+        title: "Supplier bills · Pay runs",
+        about: "Pay suppliers through Telleroo and follow each pay run until it's paid.",
+        steps: [
+          "Click New pay run.",
+          "Tick the bills marked Ready. For Verify bank details, phone the supplier on a number you already have, then click Verify.",
+          "Check the total. The app says whether there's enough money in Telleroo or how much to top up.",
+          "Click Download file. In Telleroo, choose New pay run, upload the file as Supplier - Business and approve it.",
+          "The pay run then shows in the list below, with its progress until it's paid.",
+        ],
+        tips: [
+          "Nothing is paid until someone approves the pay run in Telleroo.",
+          "Never verify bank details using a phone number from the invoice or email itself.",
+        ],
+      },
+      alerts: {
+        title: "Supplier bills · Alerts",
+        about: "Changes the daily check found in supplier bills: prices, bank details and spending.",
+        steps: [
+          "Bank-detail alerts come first. Phone the supplier on a number you already hold and click the shield to verify.",
+          "For price or spending alerts, check the bill, then resolve or ignore it with a short note.",
+        ],
+        tips: ["Whoever entered bank details can't also verify them."],
+      },
+    },
+  },
+  "/accounts": {
+    title: "Accounts",
+    about: "The month-end view of the five Xero companies: what still needs reconciling or fixing before the month can be closed.",
+    steps: [
+      "Work through the Month-end checklist from top to bottom.",
+      "Use the Company scorecard to see which company is behind.",
+      "Reconcile any bank lines it lists in Xero, then come back to check.",
+    ],
+  },
+  "/owner-statements": {
+    title: "Owner statements",
+    about: "Monthly statements for serviced-accommodation landlords, from Rental Ninja, with whether each landlord has been paid in Xero.",
+    steps: [
+      "Pick the month.",
+      "Check each statement's payment status: paid, billed, waiting or missing.",
+      "For Not in Xero yet, add the bill or payment in Xero.",
+    ],
+  },
+};
+
+// Pages reached from a link with an id, such as /properties/123.
+const PREFIX_HELP: Record<string, HelpEntry> = {
+  "/properties/": {
+    title: "Property",
+    about: "Everything about one property: rooms, tenants, actions and compliance.",
+    steps: ["Scroll through the sections for this property.", "Use the links to open the matching COHO or Xero record."],
+  },
+};
+
+export function helpFor(path: string, tab: string | null): HelpEntry | null {
+  const page = PAGE_HELP[path];
+  if (page) return (tab && page.tabs?.[tab]) || page;
+  const prefix = Object.keys(PREFIX_HELP).find((key) => path.startsWith(key));
+  return prefix ? PREFIX_HELP[prefix] : null;
+}

@@ -7,6 +7,7 @@ Hinkley Homes PMS: an internal, staff-only property operations app for Hinkley H
 - **Clean UI.** Every page should be calm and easy to scan. Use one clear page header, panels with a title and a short caption, a small set of metrics, plain-English labels and UK dates and money (`en-GB`, `£`). Don't add clutter, repeat the same figure, use heavy colour, or show raw API field names. When you add something, look for something to take away or combine.
 - **Every section needs a quick-access entry on the Overview** (`/dashboard`, the `Overview` component in `artifacts/hinkley-pms/src/App.tsx`). Each sidebar page, and each new page or tab you add, must be reachable from the Overview through a compact card or strip that shows its key figure, or at least a link. Use the existing pattern: a `*Strip` component exported from the page file (`PerformanceStrip`, `ReceivablesStrip`, `MoneyTrend`) and placed in `Overview`, or a `Link`/`button` in a panel head. The link must work even when there is nothing to report. A link that only appears in Needs attention doesn't count.
   - Current gaps to close as you go: **Properties** and **Property aliases** have no Overview entry. **Actions**, **Compliance** and **Finance checks** appear only when Needs attention has items for them.
+- **Every page has a short how-to behind the ? button in the top bar** (`components/help/help-content.ts`, keyed by path and `?tab=`). The how-to covers what the page is for, 3 to 5 steps and a tip, written for non-technical staff. When you add a page or tab, or change how one works, add or update its entry.
 - Copy should be short and plain, written for office staff rather than developers. Commit messages are a single plain sentence describing the user-visible change.
 
 ## Repo layout (pnpm workspace, Node 24, TS 5.9)
@@ -49,7 +50,7 @@ Env names are documented in `.env.example`, and the values go in Replit Secrets.
 3. Write the server logic in `artifacts/api-server/src/lib/*.ts` and a thin route in `src/routes/*.ts` registered in `routes/index.ts`.
 4. Build the page in `artifacts/hinkley-pms/src/pages/<area>/` with its own `<area>.css`. Use the generated hooks, never hand-written `fetch`.
 5. Register the route **twice** in `App.tsx`: in the `AppShell` `<Switch>` and in the outer `Router` (`component={ProtectedCRM}`). Add the sidebar entry to `navGroups`.
-6. **Add its quick-access entry on the Overview** (see User preferences).
+6. **Add its quick-access entry on the Overview** (see User preferences). Add its how-to to `components/help/help-content.ts`.
 7. Run `pnpm run typecheck`. Document the feature in `replit.md`.
 
 ## Architecture and rules
