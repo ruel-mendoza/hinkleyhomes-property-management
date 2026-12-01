@@ -173,7 +173,8 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
 }
 
 // Bank details become the supplier's current, verified account (used in Telleroo files).
-function VerifyBankModal({ alert, onClose, onDone }: { alert: FinanceAlert; onClose: () => void; onDone: (message: string) => void }) {
+// Also used from Pay runs > New pay run.
+export function VerifyBankModal({ alert, onClose, onDone }: { alert: Pick<FinanceAlert, "id" | "supplier" | "company" | "summary">; onClose: () => void; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [note, setNote] = useState("");
@@ -181,6 +182,7 @@ function VerifyBankModal({ alert, onClose, onDone }: { alert: FinanceAlert; onCl
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: ["/api/checks/alerts"] });
+        void queryClient.invalidateQueries({ queryKey: ["/api/payments/pay-run-candidates"] });
         onDone(`Bank details verified${alert.supplier ? ` for ${alert.supplier}` : ""}.`);
       },
     },

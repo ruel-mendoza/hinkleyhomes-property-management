@@ -41,6 +41,20 @@ paths:
                 $ref: "#/components/schemas/PayRuns"
         "503":
           description: The database is not configured
+  /payments/pay-run-candidates:
+    get:
+      operationId: getPayRunCandidates
+      tags: [telleroo]
+      summary: Bills approved in Xero (from the cached To pay list) with whether each can go in a Telleroo file now, for the New pay run screen
+      responses:
+        "200":
+          description: Approved bills, ready ones first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayRunCandidates"
+        "503":
+          description: The database or the Xero connection is not configured
   /payments/telleroo-file:
     post:
       operationId: createTellerooFile
@@ -2492,6 +2506,55 @@ components:
         accounts:
           type: integer
       required: [available, awaitingApproval, awaitingFunds, needed, topUp, checkedAt, accounts]
+    PayRunCandidates:
+      type: object
+      properties:
+        asOf:
+          description: When the bills were read from Xero
+          type: string
+        complete:
+          description: False when a company could not be read from Xero
+          type: boolean
+        bills:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayRunCandidate"
+      required: [asOf, complete, bills]
+    PayRunCandidate:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        billId:
+          type: string
+        company:
+          type: string
+        supplier:
+          type: string
+        number:
+          type: ["string", "null"]
+        dueDate:
+          type: ["string", "null"]
+        daysOverdue:
+          type: integer
+        amount:
+          type: number
+        state:
+          type: string
+          enum: [ready, verify, missing, repeat, blocked]
+          description: ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason)
+        reason:
+          type: ["string", "null"]
+        warning:
+          description: Something to check before approving in Telleroo; the bill can still go in the file
+          type: ["string", "null"]
+        account:
+          description: Masked bank account, e.g. 12-**-** / ****1234
+          type: ["string", "null"]
+        alertId:
+          description: Open bank-details alert that can be verified from here
+          type: ["string", "null"]
+      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId]
     PayeeCheck:
       type: object
       properties:

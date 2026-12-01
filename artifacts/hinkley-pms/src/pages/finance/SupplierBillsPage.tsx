@@ -74,7 +74,7 @@ export default function SupplierBillsPage() {
       {tab === "review" && <IntakeReviewsTab flash={flash} />}
       {tab === "coding" && <BillCodingTab get={get} setParams={setParams} flash={flash} />}
       {tab === "pay" && <LedgerView ledger="bills" get={get} setParams={setParams} flash={flash} />}
-      {tab === "payruns" && <PayRunsTab />}
+      {tab === "payruns" && <PayRunsTab flash={flash} />}
       {tab === "alerts" && <AlertsTab get={get} setParams={setParams} flash={flash} />}
 
       {toast && <div className="toast-msg" role="status">{toast}</div>}

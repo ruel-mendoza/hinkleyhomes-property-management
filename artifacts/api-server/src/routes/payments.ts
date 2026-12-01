@@ -1,8 +1,8 @@
 import { Router, type IRouter } from "express";
 import { auditLogTable, getDb, isDatabaseConfigured } from "@workspace/db";
-import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunsResponse } from "@workspace/api-zod";
+import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
-import { buildTellerooFile, TellerooFileError } from "../lib/telleroo-file";
+import { buildTellerooFile, payRunCandidates, TellerooFileError } from "../lib/telleroo-file";
 import { payRuns } from "../lib/telleroo-pay-runs";
 
 // Supplier payments: Telleroo pay runs (read-only, from Supabase; see
@@ -20,6 +20,20 @@ router.get("/payments/pay-runs", async (req, res): Promise<void> => {
   } catch (error) {
     req.log.error({ err: error }, "Pay runs could not be read");
     res.status(500).json({ error: "Pay runs could not be loaded. Try again in a moment." });
+  }
+});
+
+// New pay run: approved bills and whether each can be paid through Telleroo now.
+router.get("/payments/pay-run-candidates", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured() || readXeroGatewayEnv().status !== "configured") {
+    res.status(503).json({ error: "The database or the Xero connection isn't set up, so bills can't be listed." });
+    return;
+  }
+  try {
+    res.json(GetPayRunCandidatesResponse.parse(await payRunCandidates()));
+  } catch (error) {
+    req.log.error({ err: error }, "Pay run bills could not be read");
+    res.status(502).json({ error: "Bills couldn't be read from Xero. Try again in a minute." });
   }
 });
 

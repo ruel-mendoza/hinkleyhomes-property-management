@@ -66,6 +66,30 @@ export const GetPayRunsResponse = zod.object({
 
 
 /**
+ * @summary Bills approved in Xero (from the cached To pay list) with whether each can go in a Telleroo file now, for the New pay run screen
+ */
+export const GetPayRunCandidatesResponse = zod.object({
+  "asOf": zod.string().describe('When the bills were read from Xero'),
+  "complete": zod.boolean().describe('False when a company could not be read from Xero'),
+  "bills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "dueDate": zod.string().nullable(),
+  "daysOverdue": zod.number().int(),
+  "amount": zod.number(),
+  "state": zod.enum(['ready', 'verify', 'missing', 'repeat', 'blocked']).describe('ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason)'),
+  "reason": zod.string().nullable(),
+  "warning": zod.string().nullable().describe('Something to check before approving in Telleroo; the bill can still go in the file'),
+  "account": zod.string().nullable().describe('Masked bank account, e.g. 12-**-** / ****1234'),
+  "alertId": zod.string().nullable().describe('Open bank-details alert that can be verified from here')
+}))
+})
+
+
+/**
  * @summary Builds a Telleroo pay run upload file (CSV) for the chosen Xero bills, after re-checking each bill in Xero and the supplier's verified bank details. Records which bills went into a file and audit-logs the download.
  */
 export const createTellerooFileBodyBillsMax = 200;

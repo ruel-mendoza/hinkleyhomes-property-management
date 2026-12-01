@@ -105,6 +105,7 @@ import type {
   OkResult,
   OverdueReport,
   OwnerStatements,
+  PayRunCandidates,
   PayRuns,
   Performance,
   PresenceHeartbeat,
@@ -231,6 +232,83 @@ export function useGetPayRuns<TData = Awaited<ReturnType<typeof getPayRuns>>, TE
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetPayRunsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPayRunCandidatesUrl = () => {
+
+
+
+
+  return `/api/payments/pay-run-candidates`
+}
+
+/**
+ * @summary Bills approved in Xero (from the cached To pay list) with whether each can go in a Telleroo file now, for the New pay run screen
+ */
+export const getPayRunCandidates = async ( options?: Parameters<typeof customFetch>[1]): Promise<PayRunCandidates> => {
+
+  return customFetch<PayRunCandidates>(getGetPayRunCandidatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPayRunCandidatesQueryKey = () => {
+    return [
+    `/api/payments/pay-run-candidates`
+    ] as const;
+    }
+
+
+export const getGetPayRunCandidatesQueryOptions = <TData = Awaited<ReturnType<typeof getPayRunCandidates>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPayRunCandidates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPayRunCandidatesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPayRunCandidates>>> = ({ signal }) => getPayRunCandidates({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPayRunCandidates>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPayRunCandidatesQueryResult = NonNullable<Awaited<ReturnType<typeof getPayRunCandidates>>>
+export type GetPayRunCandidatesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Bills approved in Xero (from the cached To pay list) with whether each can go in a Telleroo file now, for the New pay run screen
+ */
+
+export function useGetPayRunCandidates<TData = Awaited<ReturnType<typeof getPayRunCandidates>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPayRunCandidates>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPayRunCandidatesQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

@@ -1,8 +1,9 @@
-import { Link } from "wouter";
-import { AlertTriangle, ArrowUpRight } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
+import { AlertTriangle, ArrowUpRight, Plus } from "lucide-react";
 import { getGetPayRunsQueryKey, useGetPayRuns, type PayRuns } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { formatDate } from "@/services/properties";
+import { NewPayRun } from "./NewPayRun";
 import "./finance.css";
 
 // Supplier pay runs in Telleroo, read from Supabase. n8n saves each Telleroo
@@ -100,15 +101,25 @@ function PayeeCheckPanel({ data }: { data: PayRuns }) {
   );
 }
 
-export function PayRunsTab() {
+export function PayRunsTab({ flash }: { flash: (message: string) => void }) {
   const query = useGetPayRuns(payRunsQueryOptions);
   const data = query.data;
+  // New pay run is open while the address has new=1, so the Overview can link straight to it.
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const creating = new URLSearchParams(search).get("new") === "1";
+  const setCreating = (open: boolean) => navigate(open ? "/bills?tab=payruns&new=1" : "/bills?tab=payruns", { replace: true });
   return (
     <>
-      <section className="panel hh-fin-note">
-        Pay runs are made and approved in Telleroo; this list is read-only.
-        {data && <> {data.lastEventAt ? `Telleroo last updated us ${when(data.lastEventAt)}.` : "No updates from Telleroo yet."}</>}
+      <section className="panel hh-fin-note hh-npr-bar">
+        <span>
+          Pay runs are approved in Telleroo; this list is read-only.
+          {data && <> {data.lastEventAt ? `Telleroo last updated us ${when(data.lastEventAt)}.` : "No updates from Telleroo yet."}</>}
+        </span>
+        {!creating && <button type="button" className="button primary" onClick={() => setCreating(true)} data-testid="button-new-pay-run"><Plus size={14} /> New pay run</button>}
       </section>
+
+      {creating && <NewPayRun balance={data?.balance ?? null} flash={flash} onClose={() => setCreating(false)} />}
 
       {query.isLoading && <section className="panel hh-fin-note">Loading pay runs…</section>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Pay runs could not be loaded: {errorText(query.error)}</p>}
@@ -178,7 +189,7 @@ export function PayRunsStrip() {
               </>
             )}
       </div>
-      <div className="hh-perf-strip-links"><Link href="/bills?tab=payruns" className="button">Pay runs</Link></div>
+      <div className="hh-perf-strip-links"><Link href="/bills?tab=payruns&new=1" className="button">New pay run</Link><Link href="/bills?tab=payruns" className="button">Pay runs</Link></div>
     </section>
   );
 }

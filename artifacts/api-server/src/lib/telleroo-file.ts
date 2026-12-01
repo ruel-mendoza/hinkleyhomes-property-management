@@ -1,7 +1,9 @@
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
-import { getDb, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable } from "@workspace/db";
+import { exceptionQueueTable, getDb, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
-import { supplierKey } from "./bill-checks";
+import { receivablesSnapshot } from "../routes/receivables";
+import { VERIFIABLE_CODES } from "./bank-verification";
+import { maskAccount, supplierKey } from "./bill-checks";
 import { payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
 
@@ -69,6 +71,96 @@ async function readBills(tenantId: string, billIds: string[]): Promise<Map<strin
   return found;
 }
 
+// What a bill needs from the database to be paid through Telleroo: the
+// supplier's verified bank details (matched like the bill checks: Xero contact,
+// then name), where Telleroo last paid them, earlier files and open Verify alerts.
+async function payContext(billIds: string[]) {
+  const db = getDb();
+  const suppliers = await db.select({ id: suppliersTable.id, name: suppliersTable.name, xeroContactId: suppliersTable.xeroContactId }).from(suppliersTable);
+  const byContact = new Map(suppliers.filter((s) => s.xeroContactId).map((s) => [s.xeroContactId!.toLowerCase(), s.id]));
+  const byKey = new Map(suppliers.map((s) => [supplierKey(s.name), s.id]));
+  const bankRows = await db.select().from(supplierBankDetailsTable);
+  const verified = new Map(bankRows.filter((row) => row.isActive && row.verifiedAt).map((row) => [row.supplierId, row]));
+  const unverified = bankRows.filter((row) => !row.verifiedAt);
+  // Where Telleroo last paid each supplier, so a change of account is pointed out before approval.
+  const lastPaid = new Map((await payeeChecks()).filter((payee) => payee.supplierId).map((payee) => [payee.supplierId!, payee]));
+  const f = tellerooFileBillsTable;
+  const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000);
+  const ids = [...new Set(billIds.map((id) => id.toLowerCase()))];
+  const earlier = ids.length ? await db.select().from(f).where(and(inArray(f.xeroBillId, ids), gte(f.createdAt, since))).orderBy(desc(f.createdAt)) : [];
+  // The open "new/changed bank details" alert for each supplier, so it can be verified from the pay run screen.
+  const q = exceptionQueueTable;
+  const alerts = unverified.length
+    ? await db.select({ id: q.id, sourceId: q.sourceId, details: q.details }).from(q).where(and(eq(q.sourceTable, "supplier_bank_details"), eq(q.status, "open"), inArray(q.sourceId, unverified.map((row) => row.id)))).orderBy(desc(q.createdAt))
+    : [];
+  const alertFor = new Map<string, { alertId: string; bank: SupplierBankDetails }>();
+  for (const alert of alerts) {
+    if (!VERIFIABLE_CODES.includes(String((alert.details as Record<string, unknown> | null)?.code))) continue;
+    const bank = unverified.find((row) => row.id === alert.sourceId);
+    if (bank && !alertFor.has(bank.supplierId)) alertFor.set(bank.supplierId, { alertId: alert.id, bank });
+  }
+  return {
+    supplierId: (contactId: string | null, name: string) => (contactId ? byContact.get(contactId.toLowerCase()) : undefined) ?? byKey.get(supplierKey(name)),
+    verified,
+    anyBank: new Set(bankRows.map((row) => row.supplierId)),
+    lastPaid,
+    earlier,
+    alertFor,
+  };
+}
+type PayContext = Awaited<ReturnType<typeof payContext>>;
+
+export type PayState = "ready" | "verify" | "missing" | "repeat" | "blocked";
+type PayCheck = { state: PayState; reason: string | null; warning: string | null; alertId: string | null; account: string | null; bank: { recipient: string; accountNo: string; sortCode: string } | null };
+
+// Whether a bill can go in a Telleroo file, from the database alone (the caller checks it in Xero).
+function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number }, includeRepeats: boolean): PayCheck {
+  const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bank: null, ...extra });
+  if (bill.amount <= 0) return out("blocked", "Nothing left to pay in Xero.");
+  if (bill.amount > PAYMENT_MAX) return out("blocked", "Over Telleroo's £250,000 limit for one payment.");
+  const supplierId = ctx.supplierId(bill.contactId, bill.supplier);
+  const bank = supplierId ? ctx.verified.get(supplierId) : undefined;
+  if (!bank) {
+    const pending = supplierId ? ctx.alertFor.get(supplierId) : undefined;
+    if (pending) return out("verify", "Bank details not verified yet.", { alertId: pending.alertId, account: maskAccount(pending.bank) });
+    return supplierId && ctx.anyBank.has(supplierId) ? out("verify", "Bank details not verified yet (see Alerts).") : out("missing", "No bank details on file for this supplier.");
+  }
+  const account = maskAccount(bank);
+  const sortCode = bank.sortCode.replace(/\D/g, "");
+  const accountNo = bank.accountNumber.replace(/\D/g, "");
+  if (sortCode.length !== 6 || accountNo.length !== 8) return out("blocked", "Bank details on file aren't a UK sort code and 8-digit account number.", { account });
+  const before = ctx.earlier.find((row) => row.xeroTenantId === bill.tenantId && row.xeroBillId === bill.billId.toLowerCase());
+  if (before && !includeRepeats) return out("repeat", `Already in a Telleroo file on ${when(before.createdAt)}${before.downloadedBy ? ` by ${before.downloadedBy}` : ""}.`, { account });
+  const recipient = bank.accountName.trim() || bill.supplier;
+  if (recipient.length > NAME_MAX) return out("blocked", "The bank account name is longer than Telleroo allows (255 characters).", { account });
+  const paid = ctx.lastPaid.get(bank.supplierId);
+  const warnings = [
+    paid && paid.status !== "match" ? `Telleroo last paid this supplier to account ${paid.tellerooAccount}${paid.sortCodeDiffers ? " (different sort code)" : ""}, not ${paid.fileAccount ?? `…${accountNo.slice(-4)}`} on file. Check before approving.` : null,
+    payeeNameWarning(recipient),
+  ].filter(Boolean);
+  return out("ready", null, { account, warning: warnings.length ? warnings.join(" ") : null, bank: { recipient, accountNo, sortCode } });
+}
+
+// Supplier bills > Pay runs > New pay run: every bill approved in Xero with
+// whether it can be paid through Telleroo now, from the cached To pay list (no
+// extra Xero reads). Making the file re-checks each bill in Xero.
+export async function payRunCandidates() {
+  const snapshot = await receivablesSnapshot();
+  const bills = snapshot.bills.filter((bill) => bill.status === "AUTHORISED");
+  const ctx = await payContext(bills.map((bill) => bill.billId));
+  const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
+  return {
+    asOf: new Date(snapshot.at).toISOString(),
+    complete: snapshot.complete,
+    bills: bills
+      .map((bill) => {
+        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue }, false);
+        return { tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue, ...check };
+      })
+      .sort((a, b) => order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),
+  };
+}
+
 export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; includeRepeats?: boolean; staffEmail: string | null }) {
   const db = getDb();
   const chosen = [...new Map(input.bills.map((bill) => [`${bill.tenantId}|${bill.billId.toLowerCase()}`, bill])).values()];
@@ -83,24 +175,8 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     for (const [id, bill] of await readBills(company.tenantId, ids)) xero.set(`${company.tenantId}|${id}`, bill);
   }
 
-  // 2. Verified bank details for each supplier, matched like the bill checks do (Xero contact, then name).
-  const suppliers = await db.select({ id: suppliersTable.id, name: suppliersTable.name, xeroContactId: suppliersTable.xeroContactId }).from(suppliersTable);
-  const byContact = new Map(suppliers.filter((s) => s.xeroContactId).map((s) => [s.xeroContactId!.toLowerCase(), s.id]));
-  const byKey = new Map(suppliers.map((s) => [supplierKey(s.name), s.id]));
-  const b = supplierBankDetailsTable;
-  const bankRows = await db.select().from(b).where(and(eq(b.isActive, true), isNotNull(b.verifiedAt)));
-  const verified = new Map(bankRows.map((row) => [row.supplierId, row]));
-  const anyBank = new Set((await db.select({ supplierId: b.supplierId }).from(b)).map((row) => row.supplierId));
-
-  // Where Telleroo last paid each supplier, so a change of account is pointed out before approval.
-  const lastPaid = new Map((await payeeChecks()).filter((payee) => payee.supplierId).map((payee) => [payee.supplierId!, payee]));
-
-  // 3. Bills already put in a file recently.
-  const f = tellerooFileBillsTable;
-  const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000);
-  const earlier = chosen.length
-    ? await db.select().from(f).where(and(inArray(f.xeroBillId, chosen.map((bill) => bill.billId.toLowerCase())), gte(f.createdAt, since))).orderBy(desc(f.createdAt))
-    : [];
+  // 2. What the database knows about each supplier and bill.
+  const ctx = await payContext(chosen.map((bill) => bill.billId));
 
   const included: (FileBill & { row: string; reference: string; amount: number })[] = [];
   const skipped: FileBill[] = [];
@@ -117,24 +193,10 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     if (str(bill.CurrencyCode) && bill.CurrencyCode !== "GBP") { skip(`Bill is in ${String(bill.CurrencyCode)}, not pounds.`); continue; }
     if (base.amount > PAYMENT_MAX) { skip("Over Telleroo's £250,000 limit for one payment."); continue; }
 
-    const supplierId = (str(contact.ContactID) ? byContact.get(String(contact.ContactID).toLowerCase()) : undefined) ?? byKey.get(supplierKey(base.supplier));
-    const bank = supplierId ? verified.get(supplierId) : undefined;
-    if (!bank) { skip(supplierId && anyBank.has(supplierId) ? "Bank details not verified yet (see Alerts)." : "No bank details on file for this supplier."); continue; }
-    const sortCode = bank.sortCode.replace(/\D/g, "");
-    const accountNo = bank.accountNumber.replace(/\D/g, "");
-    if (sortCode.length !== 6 || accountNo.length !== 8) { skip("Bank details on file aren't a UK sort code and 8-digit account number."); continue; }
-
-    const before = earlier.find((row) => row.xeroTenantId === choice.tenantId && row.xeroBillId === choice.billId.toLowerCase());
-    if (before && !input.includeRepeats) { skip(`Already in a Telleroo file on ${when(before.createdAt)}${before.downloadedBy ? ` by ${before.downloadedBy}` : ""}.`, true); continue; }
-
-    const recipient = bank.accountName.trim() || base.supplier;
-    if (recipient.length > NAME_MAX) { skip("The bank account name is longer than Telleroo allows (255 characters)."); continue; }
-    const paid = lastPaid.get(bank.supplierId);
-    const warnings = [
-      paid && paid.status !== "match" ? `Telleroo last paid this supplier to account ${paid.tellerooAccount}${paid.sortCodeDiffers ? " (different sort code)" : ""}, not ${paid.fileAccount ?? `…${accountNo.slice(-4)}`} on file. Check before approving.` : null,
-      payeeNameWarning(recipient),
-    ].filter(Boolean);
-    base.warning = warnings.length ? warnings.join(" ") : null;
+    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID) }, input.includeRepeats === true);
+    if (check.reason || !check.bank) { skip(check.reason ?? "No bank details on file for this supplier.", check.state === "repeat"); continue; }
+    base.warning = check.warning;
+    const { recipient, accountNo, sortCode } = check.bank;
     const ref = reference(base.number);
     included.push({ ...base, amount: base.amount, reason: null, reference: ref, row: [base.amount.toFixed(2), recipient, accountNo, sortCode, ref].map(cell).join(",") });
   }
@@ -143,7 +205,7 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
   const fileName = `telleroo-pay-run-${stamp}.csv`;
   const total = round(included.reduce((sum, bill) => sum + bill.amount, 0));
   if (included.length) {
-    await db.insert(f).values(included.map((bill) => ({
+    await db.insert(tellerooFileBillsTable).values(included.map((bill) => ({
       xeroTenantId: bill.tenantId, xeroBillId: bill.billId.toLowerCase(), billNumber: bill.number, supplierName: bill.supplier,
       amount: bill.amount.toFixed(2), reference: bill.reference, fileName, downloadedBy: input.staffEmail,
     })));

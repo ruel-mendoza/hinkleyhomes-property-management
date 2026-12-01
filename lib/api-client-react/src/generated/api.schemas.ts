@@ -478,6 +478,60 @@ export interface PayRuns {
   balance: TellerooBalance | null;
 }
 
+/**
+ * ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason)
+ */
+export type PayRunCandidateState = typeof PayRunCandidateState[keyof typeof PayRunCandidateState];
+
+
+export const PayRunCandidateState = {
+  ready: 'ready',
+  verify: 'verify',
+  missing: 'missing',
+  repeat: 'repeat',
+  blocked: 'blocked',
+} as const;
+
+export interface PayRunCandidate {
+  tenantId: string;
+  billId: string;
+  company: string;
+  supplier: string;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  dueDate: string | null;
+  daysOverdue: number;
+  amount: number;
+  /** ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason) */
+  state: PayRunCandidateState;
+  /** @nullable */
+  reason: string | null;
+  /**
+     * Something to check before approving in Telleroo; the bill can still go in the file
+     * @nullable
+     */
+  warning: string | null;
+  /**
+     * Masked bank account, e.g. 12-**-** / ****1234
+     * @nullable
+     */
+  account: string | null;
+  /**
+     * Open bank-details alert that can be verified from here
+     * @nullable
+     */
+  alertId: string | null;
+}
+
+export interface PayRunCandidates {
+  /** When the bills were read from Xero */
+  asOf: string;
+  /** False when a company could not be read from Xero */
+  complete: boolean;
+  bills: PayRunCandidate[];
+}
+
 export interface OwnerStatements {
   /** YYYY-MM */
   month: string;
