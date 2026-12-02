@@ -58,7 +58,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Check the WhatsApp and Smoobu guests panels for new messages.",
       "Click a conversation to see the latest message.",
-      "Each WhatsApp chat says whether it came in on the main number or Ed's number.",
+      "The tag next to each WhatsApp name shows which of our numbers the chat is on: Main (07418 605601) or Ed's (07732 727119, in blue).",
       "Reply in WhatsApp or Smoobu itself, from the same number the chat came in on. The app shows messages but doesn't send them.",
     ],
   },

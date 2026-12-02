@@ -47,7 +47,7 @@ export function WhatsappLeadsPanel({ onAdd }: { onAdd: (lead: WhatsappLead) => v
                       <li key={lead.id}>
                         <div>
                           <strong>{lead.name ?? "WhatsApp contact"}</strong>
-                          <small>{lead.interest} · {WHATSAPP_LINE_LABELS[lead.line]} · Number ending {lead.numberEnding} · {lead.messages === 1 ? "1 message" : `${lead.messages} messages`}, last {when(lead.lastMessageAt)}</small>
+                          <small>{lead.interest} · Wrote to {WHATSAPP_LINE_LABELS[lead.line].replace(" · ", " ")} · Their number ends {lead.numberEnding} · {lead.messages === 1 ? "1 message" : `${lead.messages} messages`}, last {when(lead.lastMessageAt)}</small>
                           <p>{lead.summary}</p>
                           <small className="hh-ld-wa-reason">{lead.reason}</small>
                         </div>

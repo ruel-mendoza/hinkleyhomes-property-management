@@ -90,8 +90,8 @@ function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappC
   return (
     <li>
       <div>
-        <strong>{conversation.name ?? "WhatsApp contact"}</strong>
-        <small>{WHATSAPP_LINE_LABELS[conversation.line]} · Number ending {conversation.numberEnding} · {when(conversation.lastMessageAt)}</small>
+        <div className="hh-msg-who"><strong>{conversation.name ?? "WhatsApp contact"}</strong><span className={`hh-msg-line ${conversation.line}`} title="The Hinkley Homes number this chat is on">{WHATSAPP_LINE_LABELS[conversation.line]}</span></div>
+        <small>Their number ends {conversation.numberEnding} · {when(conversation.lastMessageAt)}</small>
         <p>{conversation.lastDirection === "out" && <span className="hh-msg-you">We replied: </span>}{preview}</p>
       </div>
       <div className="hh-msg-end">
