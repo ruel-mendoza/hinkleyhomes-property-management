@@ -2241,7 +2241,9 @@ export const ListIntakeChecksResponse = zod.object({
   "added": zod.boolean().describe('True when an alias now covers this name'),
   "means": zod.string().nullable().describe('What the alias that covers it means (company, or property and company)')
 }).describe('A name on the invoice that an alias would let the intake check or bill coding recognise')).describe('Names on a bounced or for-review invoice that an alias would fix, and whether one has been added'),
-  "fixedByAlias": zod.boolean().describe('A bounce whose every problem is now covered by an alias')
+  "fixedByAlias": zod.boolean().describe('A bounce whose every problem is now covered by an alias'),
+  "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('Where the invoice has got to, from the accounts team\'s tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn\'t be read)'),
+  "emailLink": zod.string().nullable().describe('Opens the email in Outlook on the web (accounts@), when found')
 })),
   "counts": zod.object({
   "pass": zod.number().int(),
@@ -2249,7 +2251,8 @@ export const ListIntakeChecksResponse = zod.object({
   "fixed": zod.number().int().describe('Bounces whose every problem is now covered by an alias'),
   "review": zod.number().int(),
   "not_invoice": zod.number().int()
-})
+}),
+  "trackerError": zod.string().nullable().describe('Why the accounts@ tags couldn\'t be read (every row is then unknown), or null')
 })
 
 

@@ -189,7 +189,9 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Check that each invoice was saved, and open its link if needed.",
           "Use Clear all to tidy away emails that weren't invoices.",
           "Anything the check wasn't sure about goes to For review.",
+          "The Accounts column shows the team's tags on each email: Not validated, Validated (Red), In Telleroo or Paid. Use the tag menu to see, say, invoices not validated yet.",
         ],
+        tips: ["The mail button opens the email itself in accounts@, so you can tag it there."],
       },
       review: {
         title: "Supplier bills · For review",

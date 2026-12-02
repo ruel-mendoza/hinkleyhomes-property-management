@@ -2879,6 +2879,20 @@ export interface IntakeAliasFix {
   means: string | null;
 }
 
+/**
+ * Where the invoice has got to, from the accounts team's tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn't be read)
+ */
+export type IntakeTracker = typeof IntakeTracker[keyof typeof IntakeTracker];
+
+
+export const IntakeTracker = {
+  validated: 'validated',
+  telleroo: 'telleroo',
+  paid: 'paid',
+  not_validated: 'not_validated',
+  unknown: 'unknown',
+} as const;
+
 export interface IntakeCheck {
   id: string;
   processedAt: string;
@@ -2911,6 +2925,12 @@ export interface IntakeCheck {
   aliasFixes: IntakeAliasFix[];
   /** A bounce whose every problem is now covered by an alias */
   fixedByAlias: boolean;
+  tracker: IntakeTracker;
+  /**
+     * Opens the email in Outlook on the web (accounts@), when found
+     * @nullable
+     */
+  emailLink: string | null;
 }
 
 export type NoticeTone = typeof NoticeTone[keyof typeof NoticeTone];
@@ -3231,6 +3251,11 @@ export type IntakeCheckListCounts = {
 export interface IntakeCheckList {
   items: IntakeCheck[];
   counts: IntakeCheckListCounts;
+  /**
+     * Why the accounts@ tags couldn't be read (every row is then unknown), or null
+     * @nullable
+     */
+  trackerError: string | null;
 }
 
 export interface IntakeReview {

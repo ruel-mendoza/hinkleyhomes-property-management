@@ -5356,7 +5356,12 @@ components:
         fixedByAlias:
           type: boolean
           description: A bounce whose every problem is now covered by an alias
-      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias]
+        tracker:
+          $ref: "#/components/schemas/IntakeTracker"
+        emailLink:
+          description: Opens the email in Outlook on the web (accounts@), when found
+          type: ["string", "null"]
+      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink]
     Notice:
       type: object
       properties:
@@ -5704,7 +5709,14 @@ components:
             not_invoice:
               type: integer
           required: [pass, bounce, fixed, review, not_invoice]
-      required: [items, counts]
+        trackerError:
+          description: Why the accounts@ tags couldn't be read (every row is then unknown), or null
+          type: ["string", "null"]
+      required: [items, counts, trackerError]
+    IntakeTracker:
+      type: string
+      enum: [validated, telleroo, paid, not_validated, unknown]
+      description: Where the invoice has got to, from the accounts team's tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn't be read)
     IntakeReview:
       type: object
       properties:

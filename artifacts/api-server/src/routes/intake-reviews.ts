@@ -15,6 +15,7 @@ import {
 import { intakeFallbackStatus, runIntakeFallback } from "../lib/intake-fallback";
 import { aliasFixesFor, loadAliasLookup } from "../lib/intake-alias-fixes";
 import { clearResolvedIntakeReviews, intakeFilesFor, intakeReviewView, removeIntakeReview } from "../lib/intake-reviews";
+import { intakeTrackers } from "../lib/pay-run-tracker";
 
 // Invoices page, "Inbox" and "For review" tabs: what the n8n intake check made
 // of each email to accounts@, and the ones it could not pass or bounce on its
@@ -65,7 +66,10 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
     ]);
     const withFixes = found.map((row) => ({ row, ...aliasFixesFor(row, lookup) }));
     const rows = verdict === "fixed" ? withFixes.filter((item) => item.fixedByAlias) : verdict === "bounce" ? withFixes.filter((item) => !item.fixedByAlias) : withFixes;
-    const files = await intakeFilesFor(rows.map(({ row }) => row.internetMessageId));
+    const [files, trackers] = await Promise.all([
+      intakeFilesFor(rows.map(({ row }) => row.internetMessageId)),
+      intakeTrackers(rows.filter(({ row }) => row.verdict !== "not_invoice" || verdict === "not_invoice").map(({ row }) => row)),
+    ]);
     const fixed = bounces.filter((row) => aliasFixesFor(row, lookup).fixedByAlias).length;
     const counts = { ...Object.fromEntries(VERDICTS.map((key) => [key, counted.find((row) => row.verdict === key)?.n ?? 0])), fixed } as Record<string, number>;
     counts.bounce = Math.max(0, counts.bounce - fixed);
@@ -87,8 +91,11 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
         files: files.get(row.internetMessageId) ?? [],
         aliasFixes,
         fixedByAlias,
+        tracker: trackers.byMessage.get(row.internetMessageId)?.state ?? "unknown",
+        emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
       })),
       counts,
+      trackerError: trackers.error,
     }));
   } catch (error) {
     req.log.error({ err: error }, "Intake checks could not be read");

@@ -11,4 +11,9 @@ import type { IntakeCheckListCounts } from './intakeCheckListCounts';
 export interface IntakeCheckList {
   items: IntakeCheck[];
   counts: IntakeCheckListCounts;
+  /**
+     * Why the accounts@ tags couldn't be read (every row is then unknown), or null
+     * @nullable
+     */
+  trackerError: string | null;
 }

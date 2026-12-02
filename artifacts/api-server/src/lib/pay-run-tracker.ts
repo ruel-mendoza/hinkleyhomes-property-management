@@ -104,6 +104,60 @@ export async function trackBills(bills: TrackerBill[]): Promise<{ byKey: Map<str
   return { byKey, error: null };
 }
 
+// ---- the Inbox tab: tracker state of each email the intake check logged ----
+//
+// One paged read of accounts@ (every folder) for the window the rows cover,
+// cached 5 minutes; each row takes the tags on its own email. Tags elsewhere in
+// the Outlook conversation are deliberately not counted: suppliers send several
+// invoices in one thread, so one Paid tag would mark them all paid (checked on
+// live data 2 Dec 2026: it only ever upgraded already-tagged rows).
+
+type TaggedMail = { internetMessageId: string | null; categories: string[]; webLink: string | null };
+type GraphPage = { value?: { internetMessageId?: string; categories?: string[]; webLink?: string }[]; "@odata.nextLink"?: string };
+
+const INBOX_CACHE_MS = 5 * 60_000;
+const MAX_LOOKBACK_DAYS = 120;
+const MAX_PAGES = 30;
+let inboxCache: { at: number; since: number; mails: TaggedMail[] } | null = null;
+
+async function taggedMailSince(since: Date): Promise<TaggedMail[]> {
+  if (inboxCache && Date.now() - inboxCache.at < INBOX_CACHE_MS && inboxCache.since <= since.getTime()) return inboxCache.mails;
+  const mails: TaggedMail[] = [];
+  let next: string | undefined = `/users/${upn()}/messages?$filter=${encodeURIComponent(`receivedDateTime ge ${since.toISOString()}`)}&$select=internetMessageId,categories,webLink&$top=500`;
+  for (let page = 0; next && page < MAX_PAGES; page += 1) {
+    const body: GraphPage = await graphGet<GraphPage>(next, "The accounts inbox could not be read");
+    for (const mail of body.value ?? []) mails.push({ internetMessageId: mail.internetMessageId ?? null, categories: mail.categories ?? [], webLink: mail.webLink ?? null });
+    next = body["@odata.nextLink"];
+  }
+  inboxCache = { at: Date.now(), since: since.getTime(), mails };
+  return mails;
+}
+
+const tagState = (categories: string[]): TrackerState => stateOf([{ categories } as Email]);
+
+export async function intakeTrackers(rows: { internetMessageId: string; processedAt: Date }[]): Promise<{ byMessage: Map<string, { state: TrackerState; link: string | null }>; error: string | null }> {
+  const byMessage = new Map<string, { state: TrackerState; link: string | null }>();
+  if (!rows.length) return { byMessage, error: null };
+  if (!readMicrosoftGraphEnv()) return { byMessage, error: "Microsoft 365 isn't set up, so the accounts@ tags can't be read." };
+  const oldest = Math.min(...rows.map((row) => row.processedAt.getTime()));
+  // A day before the oldest check, as the email arrives before it is checked.
+  const since = new Date(Math.max(oldest - 86_400_000, Date.now() - MAX_LOOKBACK_DAYS * 86_400_000));
+  let mails: TaggedMail[];
+  try {
+    mails = await taggedMailSince(since);
+  } catch (error) {
+    logger.warn({ err: error }, "Inbox tab: accounts@ tags could not be read");
+    return { byMessage, error: `The accounts@ tags couldn't be read just now (${error instanceof Error ? error.message : "Microsoft 365 error"}).` };
+  }
+  const byId = new Map(mails.filter((mail) => mail.internetMessageId).map((mail) => [mail.internetMessageId!, mail]));
+  for (const row of rows) {
+    const mail = byId.get(row.internetMessageId);
+    if (!mail) continue; // older than the window or deleted: shown as unknown
+    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink });
+  }
+  return { byMessage, error: null };
+}
+
 // After a Telleroo file is downloaded: tag each bill's validated email Telleroo,
 // as Michelle does after uploading. Returns how many emails were tagged.
 export async function tagUploaded(trackers: BillTracker[]): Promise<number> {
@@ -120,7 +174,7 @@ export async function tagUploaded(trackers: BillTracker[]): Promise<number> {
       }
     }
   }
-  if (tagged) cache.clear();
+  if (tagged) { cache.clear(); inboxCache = null; }
   return tagged;
 }
 

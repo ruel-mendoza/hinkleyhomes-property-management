@@ -7,6 +7,7 @@
  */
 import type { IntakeAliasFix } from './intakeAliasFix';
 import type { IntakeFile } from './intakeFile';
+import type { IntakeTracker } from './intakeTracker';
 
 export interface IntakeCheck {
   id: string;
@@ -40,4 +41,10 @@ export interface IntakeCheck {
   aliasFixes: IntakeAliasFix[];
   /** A bounce whose every problem is now covered by an alias */
   fixedByAlias: boolean;
+  tracker: IntakeTracker;
+  /**
+     * Opens the email in Outlook on the web (accounts@), when found
+     * @nullable
+     */
+  emailLink: string | null;
 }

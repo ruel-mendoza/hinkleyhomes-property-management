@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, FileText, Link2, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import {
   getGetIntakeFallbackStatusQueryKey,
   getListIntakeChecksQueryKey,
@@ -12,6 +12,7 @@ import {
   type IntakeAliasFix,
   type IntakeCheckFilter,
   type IntakeFile,
+  type IntakeTracker,
 } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
@@ -34,6 +35,15 @@ const VERDICT: Record<string, [string, string]> = {
   review: ["For review", "pending"],
   not_invoice: ["Not an invoice", "na"],
 };
+// Where the invoice has got to, from the accounts team's tags on its email in accounts@.
+const TRACKER: Record<IntakeTracker, [string, string]> = {
+  not_validated: ["Not validated", "upcoming"],
+  validated: ["Validated", "confirmed"],
+  telleroo: ["In Telleroo", "in-progress"],
+  paid: ["Paid", "paid"],
+  unknown: ["Tags not read", "na"],
+};
+const TRACKER_FILTERS: IntakeTracker[] = ["not_validated", "validated", "telleroo", "paid"];
 const ACTION: Record<string, string> = {
   shadow_proposed: "Shadow mode: you were sent the request instead",
   draft_created: "Reply drafted in accounts@",
@@ -72,11 +82,15 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
     void queryClient.invalidateQueries({ queryKey: getListIntakeChecksQueryKey() });
     flash(message);
   };
-  const items = useMemo(() => {
+  const tag = (TRACKER_FILTERS as string[]).includes(get("tag")) ? (get("tag") as IntakeTracker) : null;
+  const showTracker = verdict !== "not_invoice";
+  const searched = useMemo(() => {
     const needle = term.trim().toLowerCase();
     const rows = query.data?.items ?? [];
     return needle ? rows.filter((row) => [row.senderEmail, row.subject, row.supplierName, row.invoiceNumber, row.billTo].some((value) => value?.toLowerCase().includes(needle))) : rows;
   }, [query.data, term]);
+  const items = tag && showTracker ? searched.filter((row) => row.tracker === tag) : searched;
+  const tagCount = (key: IntakeTracker) => searched.filter((row) => row.tracker === key).length;
   const countFor = (key: IntakeCheckFilter) => (!counts ? null : key === "invoices" ? counts.pass + counts.bounce + counts.fixed + counts.review : key === "all" ? null : counts[key]);
 
   return (
@@ -96,6 +110,12 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
           <input value={term} onChange={(event) => setParams({ q: event.target.value })} placeholder="Search sender, subject, supplier, invoice or bill-to" aria-label="Search" />
           {term && <button type="button" className="icon-btn" onClick={() => setParams({ q: "" })} aria-label="Clear search"><X size={13} /></button>}
         </div>
+        {showTracker && query.data && (
+          <select className="hh-intake-tag" value={tag ?? ""} onChange={(event) => setParams({ tag: event.target.value })} aria-label="Filter by accounts@ tag" data-testid="select-intake-tag">
+            <option value="">Any accounts@ tag</option>
+            {TRACKER_FILTERS.map((key) => <option key={key} value={key}>{TRACKER[key][0]} ({tagCount(key)})</option>)}
+          </select>
+        )}
         {verdict === "not_invoice" && !!counts?.not_invoice && <button type="button" className="button" onClick={() => setClearing(true)} data-testid="button-clear-not-invoices"><Trash2 size={14} /> Clear all</button>}
       </div>
 
@@ -103,12 +123,13 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
 
       {query.isLoading && <section className="panel hh-fin-note">Loading the inbox log…</section>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> The inbox log could not be loaded: {errorText(query.error)}</p>}
+      {showTracker && query.data?.trackerError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> {query.data.trackerError}</p>}
 
       {query.data && (
         <section className="panel table-panel">
           <div className="table-wrap">
             <table className="hh-fin-table">
-              <thead><tr><th>Email</th><th>Invoice</th><th className="num">Total</th><th>Result</th><th>Open</th></tr></thead>
+              <thead><tr><th>Email</th><th>Invoice</th><th className="num">Total</th><th>Result</th>{showTracker && <th>Accounts</th>}<th>Open</th></tr></thead>
               <tbody>
                 {items.map((row) => {
                   const result = VERDICT[row.fixedByAlias ? "fixed" : row.verdict] ?? [row.verdict, "na"];
@@ -131,18 +152,27 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
                         {row.issueCodes && <small className="hh-fin-sub">{row.issueCodes.replace(/_/g, " ")}</small>}
                         <AliasFixes fixes={row.aliasFixes} onAdd={setAddingAlias} />
                       </td>
-                      <td>{row.files.length ? <InvoiceFileLinks files={row.files} /> : <small className="hh-fin-sub">—</small>}</td>
+                      {showTracker && (
+                        <td>{row.verdict === "not_invoice" ? <small className="hh-fin-sub">—</small> : <span className={`status ${TRACKER[row.tracker][1]}`}>{TRACKER[row.tracker][0]}</span>}</td>
+                      )}
+                      <td>
+                        <span className="hh-intake-files">
+                          {row.files.length > 0 && <InvoiceFileLinks files={row.files} />}
+                          {row.emailLink && <a className="icon-btn" href={row.emailLink} target="_blank" rel="noreferrer noopener" title="Open the email in accounts@" aria-label="Open the email in accounts@"><Mail size={15} aria-hidden="true" /></a>}
+                          {!row.files.length && !row.emailLink && <small className="hh-fin-sub">—</small>}
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}
-                {!items.length && <tr><td colSpan={5}><div className="empty-state"><h3>Nothing here</h3><p>{term ? "No emails match this search." : "The intake check hasn't logged any emails with this result yet."}</p></div></td></tr>}
+                {!items.length && <tr><td colSpan={showTracker ? 6 : 5}><div className="empty-state"><h3>Nothing here</h3><p>{term || tag ? "No emails match this search or tag." : "The intake check hasn't logged any emails with this result yet."}</p></div></td></tr>}
               </tbody>
             </table>
           </div>
         </section>
       )}
       <p className="hh-fin-foot">
-        Every email to accounts@ the intake check has looked at (the latest 500). Saved copies open in SharePoint with your Microsoft 365 login; invoice links open the supplier's invoice page, so check the address before paying anything from it.
+        Every email to accounts@ the intake check has looked at (the latest 500). Accounts shows the team's tags on the email in accounts@: Red is Validated, Telleroo is In Telleroo, Green or Already Paid is Paid. Saved copies open in SharePoint with your Microsoft 365 login; invoice links open the supplier's invoice page, so check the address before paying anything from it.
       </p>
 
       {addingAlias?.kind === "company" && <CompanyAliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}

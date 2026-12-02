@@ -146,6 +146,7 @@ export * from './intakeReviewOutcome';
 export * from './intakeReviewReason';
 export * from './intakeReviewResolve';
 export * from './intakeReviewResolved';
+export * from './intakeTracker';
 export * from './invoiceActionKind';
 export * from './invoiceActionRequest';
 export * from './invoiceActionResult';
