@@ -197,6 +197,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         steps: [
           "Open each one and read the reason it was held.",
           "Fix it (for example, add the bill in Xero), then resolve it here.",
+          "\"Payment request\" means a supplier wants paying by bank transfer before they invoice (a pro-forma). Check it, pay it if agreed, and add the invoice in Xero when it comes.",
         ],
       },
       coding: {

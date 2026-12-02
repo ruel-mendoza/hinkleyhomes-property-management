@@ -336,6 +336,28 @@ function linkInvoice(source: Source, docs: ReadDocument[]): { invoice_number: st
   return { invoice_number: x.invoice_number || (numM ? numM[1] : ""), total: x.total_gross != null ? x.total_gross : totM ? totM[1].replace(/\s/g, "") : "", platform: platform || "" };
 }
 
+// A supplier asking to be paid by bank transfer before they invoice, in the
+// email itself (e.g. AO Business "Your pending BACS order": "This is not a Tax
+// invoice"). Michelle pays these through Telleroo with no Xero bill, so they go
+// to review instead of "not an invoice" (2 Dec 2026). Same rule as n8n "Check invoice".
+const PAY_REQUEST = /pro[\s-]?forma|pending\s+(bacs|bank\s+transfer|payment)\s+order|confirm\s+(your\s+order\s+)?by\s+transferring|(awaiting|requires?|required)\s+(your\s+)?payment|please\s+(make|transfer|send)\s+(the\s+|your\s+)?payment|payment\s+(is\s+)?(due|required)\s+(before|prior\s+to)\s+(dispatch|delivery|despatch)|pay\s+by\s+(bacs|bank\s+transfer)/i;
+const BANK_SIGN = /sort\s*code|account\s*(no\b|number)|\bbacs\b|bank\s+transfer|\biban\b/i;
+
+function paymentRequest(source: Source, docs: ReadDocument[]): { reference: string; total: number | null } | null {
+  const subject = String(source.subject || "");
+  let body = "";
+  for (const d of docs) if (d.source.source_type === "email_body" && d.base64) body += `\n${Buffer.from(d.base64, "base64").toString("utf8")}`;
+  body = body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/[ \t]+/g, " ");
+  if (NOT_A_BILL.test(subject)) return null;
+  const senderName = String(source.from || "").replace(/<[^>]*>/, "").trim().toLowerCase();
+  if (OWN_NAMES.some((o) => senderName.includes(o))) return null;
+  const text = `${subject}\n${body}`;
+  if (!PAY_REQUEST.test(text) || !BANK_SIGN.test(text)) return null;
+  const refM = text.match(/\b(?:order|reference|ref|pro[\s-]?forma)\s*(?:no\.?|number|#)?\s*[:#]?\s*((?=[A-Z0-9\-/]*\d)[A-Z0-9][A-Z0-9\-/]{3,})/i);
+  const totM = body.match(/(?:total|amount)[^£\d\n]{0,30}£\s?([\d,]+(?:\.\d{2})?)/i) || body.match(/£\s?([\d,]+\.\d{2})/);
+  return { reference: refM ? refM[1] : "", total: totM ? num(totM[1].replace(/,/g, "")) : null };
+}
+
 // Who an "addressed to" name means: one of the five companies, or a name kept in
 // Property aliases > Company names. Longest (most specific) match wins. Same
 // rule as the n8n "Check invoice" step.
@@ -387,6 +409,7 @@ export function checkEmail(input: {
   let total: number | null = null;
   let bounceKey = "";
   let linkOnly = false;
+  let keepUnread = false;
   let currency = "GBP";
 
   if (!invoices.length) {
@@ -396,7 +419,14 @@ export function checkEmail(input: {
       invNo = String(li.invoice_number || ""); sup = senderName;
       reviewReasons.push({ code: "invoice_link_only", message: `The invoice${invNo ? ` ${invNo}` : ""}${li.total !== "" ? ` (total ${li.total})` : ""} is a download link in the email, not an attachment${li.platform ? ` (sent via ${li.platform})` : ""}. Open the link in the email and download the PDF.` });
     } else {
-      verdict = "not_invoice";
+      const pr = paymentRequest(s, docs);
+      if (pr) {
+        verdict = "review"; keepUnread = true;
+        invNo = pr.reference; sup = senderName; total = pr.total;
+        reviewReasons.push({ code: "payment_request", message: `This asks for payment by bank transfer${pr.reference ? ` for ${pr.reference}` : ""}${pr.total !== null ? ` (${money(pr.total, "GBP")})` : ""} before an invoice, so there's no bill in Xero for it. Check it, pay it if agreed, and enter the invoice in Xero when it arrives.` });
+      } else {
+        verdict = "not_invoice";
+      }
     }
   } else {
     const docIssues: DocIssues[] = [];
@@ -504,7 +534,7 @@ export function checkEmail(input: {
   return {
     verdict, action, source: s, senderEmail, senderName, supplierName: sup, invoiceNumber: invNo, invoiceDate: invDate, totalGross: total, billTo, billToCompany,
     issues, reviewReasons, issueCodes: allIssues.map((i) => i.code).join(", "), bounceKey, linkOnly, currency,
-    categories: verdict === "bounce" || linkOnly ? { categories: cats, isRead: false } : verdict === "not_invoice" ? { categories: cats, isRead: true } : { categories: cats },
+    categories: verdict === "bounce" || linkOnly || keepUnread ? { categories: cats, isRead: false } : verdict === "not_invoice" ? { categories: cats, isRead: true } : { categories: cats },
     bounce,
   };
 }
