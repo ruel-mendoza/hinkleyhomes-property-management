@@ -58,7 +58,8 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Check the WhatsApp and Smoobu guests panels for new messages.",
       "Click a conversation to see the latest message.",
-      "Reply in WhatsApp or Smoobu itself. The app shows messages but doesn't send them.",
+      "Each WhatsApp chat says whether it came in on the main number or Ed's number.",
+      "Reply in WhatsApp or Smoobu itself, from the same number the chat came in on. The app shows messages but doesn't send them.",
     ],
   },
   "/leads": {

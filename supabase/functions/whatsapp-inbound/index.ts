@@ -1,7 +1,8 @@
 // Supabase Edge Function: whatsapp-inbound
 //
-// Receives a copy of every message on the main WhatsApp Business number,
-// forwarded by Ed's server (360dialog, WhatsApp Cloud API format), and saves it
+// Receives a copy of every message on our WhatsApp Business numbers (the main
+// number and, from 2 Dec 2026, Ed's business number), forwarded by Ed's server
+// (360dialog, WhatsApp Cloud API format), and saves it
 // to public.whatsapp_messages. It runs on Supabase, so it is always on (the app
 // server sleeps) and uses no n8n executions. It only adds rows: it never sends
 // WhatsApp messages and holds no WhatsApp token.
@@ -44,6 +45,7 @@ type Row = {
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
+const digitsOnly = (value: unknown): string | null => str(value)?.replace(/\D/g, "") || null;
 const at = (value: unknown, ...path: string[]): unknown => path.reduce<unknown>((node, key) => (isObject(node) ? node[key] : undefined), value);
 
 function sameKey(given: string, expected: string): boolean {
@@ -87,7 +89,8 @@ function valuesOf(payload: unknown): Json[] {
 }
 
 function rowsOf(value: Json): Row[] {
-  const businessNumber = str(at(value, "metadata", "display_phone_number"));
+  // Which of our numbers (main 447418605601 or Ed's 447732727119), digits only.
+  const businessNumber = digitsOnly(at(value, "metadata", "display_phone_number"));
   const names = new Map<string, string>();
   for (const contact of list(value.contacts)) {
     const number = str(at(contact, "wa_id"));
@@ -123,7 +126,7 @@ function rowsOf(value: Json): Row[] {
       direction: "out",
       contact_number: to,
       contact_name: names.get(to) ?? null,
-      business_number: businessNumber ?? str(message.from),
+      business_number: businessNumber ?? digitsOnly(message.from),
       message_type: str(message.type) ?? "unknown",
       body: bodyOf(message),
       sent_at: sentAt(message),

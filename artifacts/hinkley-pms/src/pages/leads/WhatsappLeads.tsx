@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, MessageCircle, RefreshCw, UserPlus, X } from "lucide-react";
 import { getGetWhatsappLeadsQueryKey, useCheckWhatsappLeads, useDismissWhatsappLead, useGetWhatsappLeads, type WhatsappLead, type WhatsappLeads } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
+import { WHATSAPP_LINE_LABELS } from "@/lib/whatsapp-lines";
 
 // Leads > Possible leads from WhatsApp: contacts the AI thinks are new business,
 // best first. Staff add them as a lead (the form opens filled in) or mark them
@@ -46,7 +47,7 @@ export function WhatsappLeadsPanel({ onAdd }: { onAdd: (lead: WhatsappLead) => v
                       <li key={lead.id}>
                         <div>
                           <strong>{lead.name ?? "WhatsApp contact"}</strong>
-                          <small>{lead.interest} · Number ending {lead.numberEnding} · {lead.messages === 1 ? "1 message" : `${lead.messages} messages`}, last {when(lead.lastMessageAt)}</small>
+                          <small>{lead.interest} · {WHATSAPP_LINE_LABELS[lead.line]} · Number ending {lead.numberEnding} · {lead.messages === 1 ? "1 message" : `${lead.messages} messages`}, last {when(lead.lastMessageAt)}</small>
                           <p>{lead.summary}</p>
                           <small className="hh-ld-wa-reason">{lead.reason}</small>
                         </div>

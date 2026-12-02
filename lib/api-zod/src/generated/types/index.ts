@@ -297,5 +297,6 @@ export * from './whatsappConversationLastDirection';
 export * from './whatsappInbox';
 export * from './whatsappLead';
 export * from './whatsappLeads';
+export * from './whatsappLine';
 export * from './xeroHistoryEntry';
 export * from './xeroInvoiceActivity';

@@ -6,13 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WhatsappConversationLastDirection } from './whatsappConversationLastDirection';
+import type { WhatsappLine } from './whatsappLine';
 
 /**
  * One contact's WhatsApp conversation. The full phone number is never sent to the browser.
  */
 export interface WhatsappConversation {
-  /** Opaque key for the contact */
+  /** Opaque key for the contact and our number */
   id: string;
+  line: WhatsappLine;
   /**
      * WhatsApp profile name, if the contact has one
      * @nullable

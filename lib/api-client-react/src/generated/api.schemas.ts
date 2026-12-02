@@ -146,11 +146,24 @@ export const WhatsappConversationLastDirection = {
 } as const;
 
 /**
+ * Which of our WhatsApp numbers the conversation is on (main number, Ed's business number, or another)
+ */
+export type WhatsappLine = typeof WhatsappLine[keyof typeof WhatsappLine];
+
+
+export const WhatsappLine = {
+  main: 'main',
+  ed: 'ed',
+  other: 'other',
+} as const;
+
+/**
  * One contact's WhatsApp conversation. The full phone number is never sent to the browser.
  */
 export interface WhatsappConversation {
-  /** Opaque key for the contact */
+  /** Opaque key for the contact and our number */
   id: string;
+  line: WhatsappLine;
   /**
      * WhatsApp profile name, if the contact has one
      * @nullable
@@ -3149,6 +3162,7 @@ export interface WhatsappLead {
      */
   name: string | null;
   numberEnding: string;
+  line: WhatsappLine;
   /** 0 to 100, how likely this is new business worth following up */
   score: number;
   kind: LeadKind;

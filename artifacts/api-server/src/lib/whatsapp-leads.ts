@@ -2,9 +2,12 @@ import { and, desc, eq, like, sql } from "drizzle-orm";
 import { auditLogTable, getDb, integrationSyncRunsTable, leadsTable, whatsappLeadRatingsTable } from "@workspace/db";
 import { readLeadRatingEnv } from "./integrations-env";
 import { logger } from "./logger";
+import { lineNumberSql, lineOf } from "./whatsapp-lines";
 
 // Possible leads from WhatsApp (/leads). Every WhatsApp contact who has written
-// to the main number in the last 30 days, and isn't already a lead, is rated by
+// to the main number or Ed's number in the last 30 days, and isn't already a
+// lead, is rated once per contact (both numbers together), and the page shows
+// which number they last wrote to. Rated by
 // OpenAI: is this new business, how promising (0-100), and what are they after.
 // Staff then add the good ones as leads with one click, or mark them "Not a
 // lead" so they aren't suggested again. Nothing is added automatically.
@@ -31,7 +34,7 @@ const INTERESTS = [
   "Existing tenant", "Existing guest", "Supplier or contractor", "Staff or personal", "Spam", "Other",
 ] as const;
 
-const INSTRUCTIONS = `You help Hinkley Homes Group, a UK property company, spot new business in WhatsApp messages sent to its main number.
+const INSTRUCTIONS = `You help Hinkley Homes Group, a UK property company, spot new business in WhatsApp messages sent to its business numbers.
 Hinkley Homes lets rooms in shared houses (HMOs), runs serviced accommodation (Hinkley Homes Stays, short and corporate stays), manages property for landlords, and offers property services to investors (Done-For-You, Simply Setup).
 
 You get one contact's recent conversation ("Them" is the contact, "Us" is Hinkley Homes). Decide whether the contact is a NEW business opportunity worth following up:
@@ -61,7 +64,7 @@ const SCHEMA = {
 };
 
 type Rating = { is_lead: boolean; score: number; kind: "enquiry" | "lead" | "partner"; interest: string; summary: string; reason: string; name: string };
-type Contact = { contact_number: string; contact_name: string | null; last_in: Date | string; first_in: Date | string; messages: number | string };
+type Contact = { contact_number: string; contact_name: string | null; last_line: string | null; last_in: Date | string; first_in: Date | string; messages: number | string };
 type MessageRow = { direction: "in" | "out"; body: string | null; message_type: string; sent_at: Date | string };
 
 const iso = (value: Date | string) => new Date(value).toISOString();
@@ -80,6 +83,7 @@ async function recentContacts(): Promise<Contact[]> {
   return (await getDb().execute(sql`
     select contact_number,
       (select m.contact_name from whatsapp_messages m where m.contact_number = w.contact_number and m.contact_name is not null order by m.sent_at desc limit 1) as contact_name,
+      (array_agg(${lineNumberSql()} order by sent_at desc))[1] as last_line,
       max(sent_at) as last_in, min(sent_at) as first_in, count(*) as messages
     from whatsapp_messages w
     where direction = 'in' and sent_at > now() - make_interval(days => ${WINDOW_DAYS})
@@ -226,7 +230,7 @@ export async function whatsappLeads() {
     .map((rating) => {
       const contact = recent.get(rating.contactNumber)!;
       return {
-        id: rating.id, name: rating.statedName ?? contact.contact_name ?? rating.contactName, numberEnding: rating.contactNumber.slice(-4),
+        id: rating.id, name: rating.statedName ?? contact.contact_name ?? rating.contactName, numberEnding: rating.contactNumber.slice(-4), line: lineOf(contact.last_line),
         score: rating.score, kind: rating.kind as Rating["kind"], interest: rating.interest, summary: rating.summary, reason: rating.reason,
         messages: Number(contact.messages), firstMessageAt: iso(contact.first_in), lastMessageAt: iso(contact.last_in),
       };

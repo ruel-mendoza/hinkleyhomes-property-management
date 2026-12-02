@@ -3,10 +3,12 @@ import { Link } from "wouter";
 import { Clock, ExternalLink, MessageCircle, MessageSquare, PlugZap } from "lucide-react";
 import { getGetMessagesQueryKey, useGetMessages, type Messages, type WhatsappConversation } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
+import { WHATSAPP_LINE_LABELS } from "@/lib/whatsapp-lines";
 import "./messages.css";
 
-// Messages: WhatsApp conversations from the main number (forwarded by Ed's
-// server to our Supabase receiver) and the newest Smoobu guest threads, in one
+// Messages: WhatsApp conversations on the main number and Ed's number, kept
+// apart by number (forwarded by Ed's server to our Supabase receiver) and the
+// newest Smoobu guest threads, in one
 // place. Read-only: staff reply in the WhatsApp Business app and in Smoobu.
 
 const WHATSAPP_URL = "https://web.whatsapp.com";
@@ -71,7 +73,7 @@ function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
       <div className="panel-head">
         <div>
           <div className="panel-title">WhatsApp</div>
-          <div className="panel-caption">Main number, last 30 days, newest first{inbox.receiving && !inbox.repliesTracked ? ". Replies sent from the phone aren't forwarded yet, so answered conversations aren't marked." : ""}</div>
+          <div className="panel-caption">Main number and Ed's number, last 30 days, newest first{inbox.receiving && !inbox.repliesTracked ? ". Replies sent from the phone aren't forwarded yet, so answered conversations aren't marked." : ""}</div>
         </div>
         <a className="button" href={WHATSAPP_URL} target="_blank" rel="noreferrer">Reply in WhatsApp <ExternalLink size={13} /></a>
       </div>
@@ -89,7 +91,7 @@ function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappC
     <li>
       <div>
         <strong>{conversation.name ?? "WhatsApp contact"}</strong>
-        <small>Number ending {conversation.numberEnding} · {when(conversation.lastMessageAt)}</small>
+        <small>{WHATSAPP_LINE_LABELS[conversation.line]} · Number ending {conversation.numberEnding} · {when(conversation.lastMessageAt)}</small>
         <p>{conversation.lastDirection === "out" && <span className="hh-msg-you">We replied: </span>}{preview}</p>
       </div>
       <div className="hh-msg-end">

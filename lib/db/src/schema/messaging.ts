@@ -4,8 +4,8 @@ import { id, timestamps } from "./columns";
 import { leadsTable } from "./operations";
 import { whatsappInboundWriterRole } from "./roles";
 
-// Every message on the main WhatsApp Business number, as forwarded by Ed's
-// server (the number's one webhook belongs to it; we never hold the token).
+// Every message on our WhatsApp Business numbers (main and Ed's), as forwarded
+// by Ed's server (each number's one webhook belongs to it; we never hold the token).
 // Saved by the Supabase Edge Function supabase/functions/whatsapp-inbound,
 // which is always on, so nothing is lost while the app sleeps and no n8n
 // execution is used. "in" is from a guest or tenant; "out" is a reply sent
@@ -20,7 +20,8 @@ export const whatsappMessagesTable = pgTable(
     // The guest's or tenant's number (digits, no +), whichever way the message went.
     contactNumber: text("contact_number").notNull(),
     contactName: text("contact_name"),
-    // Our number that received or sent it.
+    // Our number that received or sent it, digits only: 447418605601 (main) or
+    // 447732727119 (Ed's). Conversations on different numbers are kept apart.
     businessNumber: text("business_number"),
     messageType: text("message_type").notNull(),
     // Text, caption, button title or file name; null for stickers and the like.

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LeadKind } from './leadKind';
+import type { WhatsappLine } from './whatsappLine';
 
 export interface WhatsappLead {
   id: string;
@@ -15,6 +16,7 @@ export interface WhatsappLead {
      */
   name: string | null;
   numberEnding: string;
+  line: WhatsappLine;
   /** 0 to 100, how likely this is new business worth following up */
   score: number;
   kind: LeadKind;
