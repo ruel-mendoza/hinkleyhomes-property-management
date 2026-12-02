@@ -93,7 +93,9 @@ async function listFor(staffEmail: string | null) {
     if (bill.amountDue <= 0) blocks.push("Nothing to pay on this bill.");
     if (!bill.contactName || bill.contactName === "Unknown supplier") blocks.push("The bill has no supplier in Xero.");
     if (limit !== null && bill.amountDue > limit) blocks.push(`Over the ${pounds.format(limit)} limit: approve it in Xero.`);
-    if (held.has(key)) blocks.push("Bill coding is waiting for an answer (Supplier bills › Bill coding).");
+    // A warning, not a block: bill coding is still in test mode and nobody answers it yet,
+    // so blocking on it would stop every draft being approved (seen 2 Dec 2026).
+    if (held.has(key)) warnings.push("Bill coding couldn't place every line on a property (Supplier bills › Bill coding). Check the property in Xero.");
     if (verdicts.get(normNumber(bill.number)) === "bounce") blocks.push("The inbox check asked the supplier to reissue this invoice.");
     for (const check of checks) (check.startsWith("The invoice total is") ? blocks : warnings).push(check);
     warnings.push(...companyMismatch(bill, track, companiesOf));
