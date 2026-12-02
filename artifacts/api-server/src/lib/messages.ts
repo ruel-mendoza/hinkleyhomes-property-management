@@ -14,6 +14,7 @@ import { lineNumberSql, lineOf } from "./whatsapp-lines";
 
 const WINDOW_DAYS = 30;
 const MAX_CONVERSATIONS = 40;
+const THREAD_SIZE = 8;
 
 type ConversationRow = {
   contact_number: string;
@@ -70,6 +71,30 @@ export async function whatsappInbox() {
     order by l.sent_at desc
   `)).rows as ConversationRow[];
 
+  // The last few messages of each listed chat, so a reply can be read with what it answered.
+  const shown = rows.slice(0, MAX_CONVERSATIONS);
+  const threads = new Map<string, { direction: "in" | "out"; at: string; preview: string | null; messageType: string }[]>();
+  if (shown.length) {
+    const recent = (await db.execute(sql`
+      select contact_number, line_number, direction, body, message_type, sent_at from (
+        select contact_number, ${lineNumberSql()} as line_number, direction, body, message_type, sent_at,
+          row_number() over (partition by contact_number, ${lineNumberSql()} order by sent_at desc) as rn
+        from whatsapp_messages
+        where sent_at > now() - make_interval(days => ${WINDOW_DAYS})
+          and contact_number in (${sql.join(shown.map((row) => sql`${row.contact_number}`), sql`, `)})
+      ) m
+      where rn <= ${THREAD_SIZE}
+      order by sent_at asc
+    `)).rows as { contact_number: string; line_number: string; direction: "in" | "out"; body: string | null; message_type: string; sent_at: Date | string }[];
+    for (const message of recent) {
+      const thread = `${message.contact_number}|${message.line_number}`;
+      threads.set(thread, [...(threads.get(thread) ?? []), {
+        direction: message.direction, at: iso(message.sent_at), messageType: message.message_type,
+        preview: message.body ? message.body.replace(/\s+/g, " ").trim().slice(0, 400) : null,
+      }]);
+    }
+  }
+
   const today = ukToday();
   const ukDay = (value: Date | string) => new Date(value).toLocaleDateString("en-CA", { timeZone: "Europe/London" });
   return {
@@ -78,7 +103,7 @@ export async function whatsappInbox() {
     lastReceivedAt: totals?.last_received_at ? iso(totals.last_received_at) : null,
     waiting: rows.filter((row) => row.direction === "in").length,
     today: rows.filter((row) => ukDay(row.sent_at) === today).length,
-    conversations: rows.slice(0, MAX_CONVERSATIONS).map((row) => ({
+    conversations: shown.map((row) => ({
       id: contactKey(row.contact_number, row.line_number),
       line: lineOf(row.line_number),
       name: row.contact_name,
@@ -89,6 +114,7 @@ export async function whatsappInbox() {
       messageType: row.message_type,
       unanswered: Number(row.unanswered),
       waitingSince: row.direction === "in" && row.waiting_since ? iso(row.waiting_since) : null,
+      recent: threads.get(`${row.contact_number}|${row.line_number}`) ?? [],
     })),
   };
 }

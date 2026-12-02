@@ -157,6 +157,25 @@ export const WhatsappLine = {
   other: 'other',
 } as const;
 
+export type WhatsappMessagePreviewDirection = typeof WhatsappMessagePreviewDirection[keyof typeof WhatsappMessagePreviewDirection];
+
+
+export const WhatsappMessagePreviewDirection = {
+  in: 'in',
+  out: 'out',
+} as const;
+
+export interface WhatsappMessagePreview {
+  direction: WhatsappMessagePreviewDirection;
+  at: string;
+  /**
+     * The text, caption or file name, up to 400 characters; null for stickers and the like
+     * @nullable
+     */
+  preview: string | null;
+  messageType: string;
+}
+
 /**
  * One contact's WhatsApp conversation. The full phone number is never sent to the browser.
  */
@@ -183,6 +202,8 @@ export interface WhatsappConversation {
      * @nullable
      */
   waitingSince: string | null;
+  /** The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered */
+  recent: WhatsappMessagePreview[];
 }
 
 export interface WhatsappInbox {

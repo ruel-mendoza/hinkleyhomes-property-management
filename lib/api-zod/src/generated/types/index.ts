@@ -313,5 +313,7 @@ export * from './whatsappInbox';
 export * from './whatsappLead';
 export * from './whatsappLeads';
 export * from './whatsappLine';
+export * from './whatsappMessagePreview';
+export * from './whatsappMessagePreviewDirection';
 export * from './xeroHistoryEntry';
 export * from './xeroInvoiceActivity';

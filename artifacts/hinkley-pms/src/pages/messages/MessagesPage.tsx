@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Clock, ExternalLink, MessageCircle, MessageSquare, PlugZap } from "lucide-react";
 import { getGetMessagesQueryKey, useGetMessages, type Messages, type WhatsappConversation } from "@workspace/api-client-react";
@@ -84,15 +84,37 @@ function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
   );
 }
 
+const textOf = (message: { preview: string | null; messageType: string }) => message.preview ?? TYPE_LABELS[message.messageType] ?? "Message";
+
+// Their latest message first, then our reply if it came after, so a reply is
+// always read with what it answered. "Show conversation" opens the last few messages.
 function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappConversation; repliesTracked: boolean }) {
-  const preview = conversation.preview ?? TYPE_LABELS[conversation.messageType] ?? "Message";
+  const [open, setOpen] = useState(false);
   const waiting = repliesTracked && conversation.lastDirection === "in" && conversation.waitingSince;
+  const lastIn = [...conversation.recent].reverse().find((message) => message.direction === "in");
+  const lastOut = conversation.lastDirection === "out" ? conversation.recent[conversation.recent.length - 1] : undefined;
+  const fallback = { preview: conversation.preview, messageType: conversation.messageType };
   return (
     <li>
       <div>
         <div className="hh-msg-who"><strong>{conversation.name ?? "WhatsApp contact"}</strong><span className={`hh-msg-line ${conversation.line}`} title="The Hinkley Homes number this chat is on">{WHATSAPP_LINE_LABELS[conversation.line]}</span></div>
         <small>Their number ends {conversation.numberEnding} · {when(conversation.lastMessageAt)}</small>
-        <p>{conversation.lastDirection === "out" && <span className="hh-msg-you">We replied: </span>}{preview}</p>
+        {lastIn && <p><span className="hh-msg-them">They wrote{lastOut ? ` (${when(lastIn.at)})` : ""}: </span>{textOf(lastIn)}</p>}
+        {lastOut ? <p className="hh-msg-reply"><span className="hh-msg-you">{lastIn ? "We replied" : "We wrote"}: </span>{textOf(lastOut)}</p>
+          : !lastIn && <p>{conversation.lastDirection === "out" && <span className="hh-msg-you">We wrote: </span>}{textOf(fallback)}</p>}
+        {conversation.recent.length > 2 && (
+          <button type="button" className="hh-msg-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide conversation" : `Show conversation (last ${conversation.recent.length})`}</button>
+        )}
+        {open && (
+          <ol className="hh-msg-thread">
+            {conversation.recent.map((message, index) => (
+              <li key={`${message.at}-${index}`} className={message.direction}>
+                <small>{message.direction === "in" ? "They wrote" : "We replied"} · {when(message.at)}</small>
+                <span>{textOf(message)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
       <div className="hh-msg-end">
         {waiting ? <span className="status pending" title={`Waiting since ${when(conversation.waitingSince!)}`}>Waiting {waitedFor(conversation.waitingSince!)}</span>

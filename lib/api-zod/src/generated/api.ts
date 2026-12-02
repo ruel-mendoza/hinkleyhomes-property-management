@@ -2585,7 +2585,13 @@ export const GetMessagesResponse = zod.object({
   "preview": zod.string().nullable(),
   "messageType": zod.string(),
   "unanswered": zod.number().int().describe('Messages from the contact since our last reply (all of them if we haven\'t replied)'),
-  "waitingSince": zod.coerce.date().nullable().describe('When the oldest unanswered message arrived')
+  "waitingSince": zod.coerce.date().nullable().describe('When the oldest unanswered message arrived'),
+  "recent": zod.array(zod.object({
+  "direction": zod.enum(['in', 'out']),
+  "at": zod.coerce.date(),
+  "preview": zod.string().nullable().describe('The text, caption or file name, up to 400 characters; null for stickers and the like'),
+  "messageType": zod.string()
+})).describe('The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered')
 }).describe('One contact\'s WhatsApp conversation. The full phone number is never sent to the browser.'))
 }),
   "smoobu": zod.object({

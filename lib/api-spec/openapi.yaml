@@ -2289,7 +2289,27 @@ components:
           description: When the oldest unanswered message arrived
           type: ["string", "null"]
           format: date-time
-      required: [id, line, name, numberEnding, lastMessageAt, lastDirection, preview, messageType, unanswered, waitingSince]
+        recent:
+          description: The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered
+          type: array
+          items:
+            $ref: "#/components/schemas/WhatsappMessagePreview"
+      required: [id, line, name, numberEnding, lastMessageAt, lastDirection, preview, messageType, unanswered, waitingSince, recent]
+    WhatsappMessagePreview:
+      type: object
+      properties:
+        direction:
+          type: string
+          enum: [in, out]
+        at:
+          type: string
+          format: date-time
+        preview:
+          description: The text, caption or file name, up to 400 characters; null for stickers and the like
+          type: ["string", "null"]
+        messageType:
+          type: string
+      required: [direction, at, preview, messageType]
     WhatsappLine:
       description: Which of our WhatsApp numbers the conversation is on (main number, Ed's business number, or another)
       type: string

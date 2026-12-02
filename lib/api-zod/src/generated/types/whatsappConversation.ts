@@ -7,6 +7,7 @@
  */
 import type { WhatsappConversationLastDirection } from './whatsappConversationLastDirection';
 import type { WhatsappLine } from './whatsappLine';
+import type { WhatsappMessagePreview } from './whatsappMessagePreview';
 
 /**
  * One contact's WhatsApp conversation. The full phone number is never sent to the browser.
@@ -34,4 +35,6 @@ export interface WhatsappConversation {
      * @nullable
      */
   waitingSince: Date | null;
+  /** The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered */
+  recent: WhatsappMessagePreview[];
 }

@@ -20,6 +20,14 @@
 .hh-msg-list small{display:block;margin-top:2px;font-size:12px;color:#95a2b5}
 .hh-msg-list p{margin:6px 0 0;font-size:13px;color:#c0cad8;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .hh-msg-you{color:#79cdb0}
+.hh-msg-them{color:#9cc3f2}
+.hh-msg-list p.hh-msg-reply{margin-top:3px;color:#a9b6c7}
+.hh-msg-more{margin-top:6px;padding:0;border:0;background:none;color:#79cdb0;font:inherit;font-size:12px;cursor:pointer}
+.hh-msg-more:hover{text-decoration:underline}
+.hh-msg-thread{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hh-msg-thread li{display:block;max-width:85%;padding:6px 10px;border-radius:8px;border:0;background:#1f2d42;font-size:13px;color:#c0cad8;line-height:1.45;overflow-wrap:anywhere}
+.hh-msg-thread li.out{align-self:flex-end;background:#1d3a35}
+.hh-msg-thread li small{display:block;margin:0 0 2px;font-size:12px;color:#95a2b5}
 .hh-msg-who{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .hh-msg-line{font-size:12px;line-height:1;padding:4px 8px;border-radius:999px;border:1px solid #33445c;color:#c0cad8;white-space:nowrap}
 .hh-msg-line.ed{border-color:#3987e5;color:#9cc3f2;background:rgba(57,135,229,.12)}
