@@ -2580,7 +2580,63 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PayRunCandidate"
-      required: [asOf, complete, trackerError, bills]
+        toApprove:
+          description: Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can't be paid yet
+          type: array
+          items:
+            $ref: "#/components/schemas/PayRunToApprove"
+        notInXero:
+          description: Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number
+          type: array
+          items:
+            $ref: "#/components/schemas/PayRunNotInXero"
+      required: [asOf, complete, trackerError, bills, toApprove, notInXero]
+    PayRunToApprove:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        billId:
+          type: string
+        company:
+          type: string
+        supplier:
+          type: string
+        number:
+          type: ["string", "null"]
+        dueDate:
+          type: ["string", "null"]
+        amount:
+          type: number
+        status:
+          description: Xero status, DRAFT or SUBMITTED (awaiting approval)
+          type: string
+          enum: [DRAFT, SUBMITTED]
+        xeroUrl:
+          type: string
+        emailLink:
+          type: ["string", "null"]
+      required: [tenantId, billId, company, supplier, number, dueDate, amount, status, xeroUrl, emailLink]
+    PayRunNotInXero:
+      type: object
+      properties:
+        id:
+          description: The intake check's id for the email
+          type: string
+        receivedAt:
+          type: string
+        supplier:
+          type: ["string", "null"]
+        number:
+          type: ["string", "null"]
+        total:
+          type: ["number", "null"]
+        companyTag:
+          description: The blue company tag on the email, if any
+          type: ["string", "null"]
+        emailLink:
+          type: ["string", "null"]
+      required: [id, receivedAt, supplier, number, total, companyTag, emailLink]
     PayRunCandidate:
       type: object
       properties:

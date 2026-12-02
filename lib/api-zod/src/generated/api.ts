@@ -90,7 +90,28 @@ export const GetPayRunCandidatesResponse = zod.object({
   "checks": zod.array(zod.string()).describe('Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying'),
   "bankMatchesInvoice": zod.boolean().describe('The bank details being paid are the ones printed on the invoice'),
   "emailLink": zod.string().nullable().describe('Outlook link to the invoice email in accounts@')
-}))
+})),
+  "toApprove": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "dueDate": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['DRAFT', 'SUBMITTED']).describe('Xero status, DRAFT or SUBMITTED (awaiting approval)'),
+  "xeroUrl": zod.string(),
+  "emailLink": zod.string().nullable()
+})).describe('Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can\'t be paid yet'),
+  "notInXero": zod.array(zod.object({
+  "id": zod.string().describe('The intake check\'s id for the email'),
+  "receivedAt": zod.string(),
+  "supplier": zod.string().nullable(),
+  "number": zod.string().nullable(),
+  "total": zod.number().nullable(),
+  "companyTag": zod.string().nullable().describe('The blue company tag on the email, if any'),
+  "emailLink": zod.string().nullable()
+})).describe('Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number')
 })
 
 

@@ -564,6 +564,53 @@ export interface PayRunCandidate {
   emailLink: string | null;
 }
 
+/**
+ * Xero status, DRAFT or SUBMITTED (awaiting approval)
+ */
+export type PayRunToApproveStatus = typeof PayRunToApproveStatus[keyof typeof PayRunToApproveStatus];
+
+
+export const PayRunToApproveStatus = {
+  DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
+} as const;
+
+export interface PayRunToApprove {
+  tenantId: string;
+  billId: string;
+  company: string;
+  supplier: string;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  dueDate: string | null;
+  amount: number;
+  /** Xero status, DRAFT or SUBMITTED (awaiting approval) */
+  status: PayRunToApproveStatus;
+  xeroUrl: string;
+  /** @nullable */
+  emailLink: string | null;
+}
+
+export interface PayRunNotInXero {
+  /** The intake check's id for the email */
+  id: string;
+  receivedAt: string;
+  /** @nullable */
+  supplier: string | null;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  total: number | null;
+  /**
+     * The blue company tag on the email, if any
+     * @nullable
+     */
+  companyTag: string | null;
+  /** @nullable */
+  emailLink: string | null;
+}
+
 export interface PayRunCandidates {
   /** When the bills were read from Xero */
   asOf: string;
@@ -575,6 +622,10 @@ export interface PayRunCandidates {
      */
   trackerError: string | null;
   bills: PayRunCandidate[];
+  /** Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can't be paid yet */
+  toApprove: PayRunToApprove[];
+  /** Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number */
+  notInXero: PayRunNotInXero[];
 }
 
 export interface OwnerStatements {

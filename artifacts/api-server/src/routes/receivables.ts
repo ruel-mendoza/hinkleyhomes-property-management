@@ -102,7 +102,9 @@ async function loadXero() {
       try {
         const [sales, bills] = await Promise.all([
           xeroPages(company.tenantId, 'Type=="ACCREC"&&AmountDue>0', "AUTHORISED"),
-          xeroPages(company.tenantId, 'Type=="ACCPAY"&&AmountDue>0', "AUTHORISED,SUBMITTED"),
+          // Drafts come in the same read (no extra n8n execution) and are kept apart
+          // as `drafts`, so To pay, the daily checks and the totals are unchanged.
+          xeroPages(company.tenantId, 'Type=="ACCPAY"&&AmountDue>0', "AUTHORISED,SUBMITTED,DRAFT"),
         ]);
         return { company, sales, bills, error: null as string | null };
       } catch (error) {
@@ -141,7 +143,7 @@ async function loadXero() {
       };
     }),
   );
-  const bills = results.flatMap(({ company, bills: items }) =>
+  const allBills = results.flatMap(({ company, bills: items }) =>
     items.map((bill) => {
       const dueDate = xeroDay(bill.DueDate);
       return {
@@ -161,6 +163,8 @@ async function loadXero() {
       };
     }),
   );
+  const bills = allBills.filter((bill) => bill.status !== "DRAFT");
+  const drafts = allBills.filter((bill) => bill.status === "DRAFT");
   const companies = results.map(({ company, error }) => {
     const owed = invoices.filter((invoice) => invoice.tenantId === company.tenantId);
     const overdue = owed.filter((invoice) => invoice.daysOverdue > 0);
@@ -185,6 +189,8 @@ async function loadXero() {
     // Newest invoice first; ISO dates compare as strings.
     invoices: invoices.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || (b.number ?? "").localeCompare(a.number ?? "", undefined, { numeric: true })),
     bills: bills.sort((a, b) => (b.dueDate ?? "").localeCompare(a.dueDate ?? "") || (b.number ?? "").localeCompare(a.number ?? "", undefined, { numeric: true })),
+    // Draft supplier bills, for New pay run's "approve in Xero" list only.
+    drafts,
   };
 }
 

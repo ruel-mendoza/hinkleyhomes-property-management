@@ -1,10 +1,10 @@
-import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
-import { exceptionQueueTable, getDb, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
+import { and, desc, eq, gte, inArray, isNotNull, ne } from "drizzle-orm";
+import { exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
 import { VERIFIABLE_CODES } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
-import { companyTagLookup, invoiceChecks, invoiceReadings, tagUploaded, trackBills, type CompanyTag, type TrackerState } from "./pay-run-tracker";
+import { companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, tagUploaded, trackBills, type CompanyTag, type TrackerState } from "./pay-run-tracker";
 import { payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
 
@@ -176,8 +176,23 @@ const payable = (state: TrackerState) => state === "validated" || state === "unk
 export async function payRunCandidates() {
   const snapshot = await receivablesSnapshot();
   const bills = snapshot.bills.filter((bill) => bill.status === "AUTHORISED");
+  // Draft or awaiting approval: listed when validated, but can't be paid until approved in Xero.
+  const pending = [...snapshot.bills.filter((bill) => bill.status === "SUBMITTED"), ...(snapshot.drafts ?? [])];
   const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [ctx, readings, tracker, companiesOf] = await Promise.all([payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), companyTagLookup()]);
+  const pendingKeyed = pending.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
+  const [ctx, readings, tracker, companiesOf, notInXero] = await Promise.all([
+    payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills([...keyed, ...pendingKeyed]), companyTagLookup(),
+    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]),
+  ]);
+  const toApprove = pending
+    .filter((bill) => tracker.byKey.get(billKey(bill.tenantId, bill.billId))?.state === "validated")
+    .map((bill) => ({
+      tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, amount: bill.amountDue,
+      status: (bill.status === "SUBMITTED" ? "SUBMITTED" : "DRAFT") as "SUBMITTED" | "DRAFT",
+      xeroUrl: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.billId}`,
+      emailLink: tracker.byKey.get(billKey(bill.tenantId, bill.billId))?.link ?? null,
+    }))
+    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.supplier.localeCompare(b.supplier));
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
   return {
     asOf: new Date(snapshot.at).toISOString(),
@@ -195,7 +210,47 @@ export async function payRunCandidates() {
         };
       })
       .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),
+    toApprove,
+    notInXero,
   };
+}
+
+// Invoices the intake check caught in the last 60 days whose email is validated
+// (Red, not yet in Telleroo or paid) but with no unpaid Xero bill (approved,
+// awaiting approval or draft) that has the same invoice number. Without a number
+// read, a bill from the same supplier for the same total counts as a match.
+const NOT_IN_XERO_DAYS = 60;
+async function validatedNotInXero(xeroBills: { number: string | null; contactName: string; total: number }[]) {
+  const t = invoiceIntakeChecksTable;
+  const rows = await getDb()
+    .select({ id: t.id, internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, totalGross: t.totalGross })
+    .from(t)
+    .where(and(gte(t.processedAt, new Date(Date.now() - NOT_IN_XERO_DAYS * 86_400_000)), ne(t.verdict, "not_invoice")))
+    .orderBy(desc(t.processedAt));
+  const trackers = await intakeTrackers(rows);
+  const numbers = new Set(xeroBills.map((bill) => normNumber(bill.number)).filter((number) => number.length >= 3));
+  const firstWord = (name: string | null) => supplierKey(name ?? "").split(" ").find((word) => word.length >= 3) ?? null;
+  const seen = new Set<string>();
+  const out = [];
+  for (const row of rows) {
+    const info = trackers.byMessage.get(row.internetMessageId);
+    if (info?.state !== "validated") continue;
+    const number = normNumber(row.invoiceNumber);
+    const total = row.totalGross === null ? null : Number(row.totalGross);
+    const word = firstWord(row.supplierName);
+    const inXero = number.length >= 3
+      ? numbers.has(number)
+      : total !== null && xeroBills.some((bill) => Math.abs(bill.total - total) < 0.01 && !!word && supplierKey(bill.contactName).includes(word));
+    if (inXero) continue;
+    const dedupe = number.length >= 3 ? number : row.id;
+    if (seen.has(dedupe)) continue; // the same invoice emailed twice: keep the newest
+    seen.add(dedupe);
+    out.push({
+      id: row.id, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total,
+      companyTag: info.companies.map((company) => company.name).join(" and ") || null, emailLink: info.link,
+    });
+  }
+  return out;
 }
 
 export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; includeRepeats?: boolean; staffEmail: string | null }) {

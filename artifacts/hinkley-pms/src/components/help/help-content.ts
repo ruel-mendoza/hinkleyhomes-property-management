@@ -231,6 +231,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "The app tags the invoice emails Telleroo for you. The pay run shows in the list below until it's paid.",
         ],
         tips: [
+          "Validated invoices that can't be paid yet are listed under the bills: approve the draft in Xero, or enter the bill in Xero if it isn't there.",
           "Nothing is paid until someone approves the pay run in Telleroo.",
           "Bank details that match the invoice don't need a phone call. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
           "Bills already tagged Telleroo, Green or Already Paid are hidden. Click Show them to see why a bill is missing.",

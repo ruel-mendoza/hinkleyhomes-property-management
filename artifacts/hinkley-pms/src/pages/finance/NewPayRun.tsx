@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Download, Mail, ShieldCheck, X } from "lucide-react";
-import { getGetPayRunCandidatesQueryKey, useGetPayRunCandidates, type PayRunCandidate, type TellerooBalance } from "@workspace/api-client-react";
+import { getGetPayRunCandidatesQueryKey, useGetPayRunCandidates, type PayRunCandidate, type PayRunNotInXero, type PayRunToApprove, type TellerooBalance } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { formatDate } from "@/services/properties";
 import { VerifyBankModal } from "./FinanceChecks";
@@ -117,6 +117,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
           <button type="button" className="hh-npr-more" onClick={() => setShowOthers(!showOthers)}>{showOthers ? "Hide them" : "Show them"}</button>
         </p>
       )}
+      {query.data && <ValidatedWaiting toApprove={query.data.toApprove} notInXero={query.data.notInXero} />}
 
       <div className="hh-npr-step">
         <span>
@@ -147,5 +148,59 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
         />
       )}
     </section>
+  );
+}
+
+// Validated (Red) in accounts@ but not payable yet: the Xero bill is still a
+// draft or awaiting approval, or there's no unpaid bill in Xero for it at all.
+function ValidatedWaiting({ toApprove, notInXero }: { toApprove: PayRunToApprove[]; notInXero: PayRunNotInXero[] }) {
+  if (!toApprove.length && !notInXero.length) return null;
+  return (
+    <div className="hh-npr-waiting">
+      <div className="hh-npr-step"><span><strong>Validated, can't be paid yet</strong> · tagged Red in accounts@, but Xero isn't ready</span></div>
+      {toApprove.length > 0 && (
+        <>
+          <p className="hh-npr-note">Approve in Xero to pay ({toApprove.length}). They move into the list above once approved.</p>
+          <div className="table-wrap">
+            <table className="hh-fin-table">
+              <thead><tr><th>Supplier</th><th>Bill</th><th className="num">Amount</th><th>In Xero</th></tr></thead>
+              <tbody>
+                {toApprove.map((bill) => (
+                  <tr key={`${bill.tenantId}|${bill.billId}`}>
+                    <td className="hh-chk-summary"><strong>{bill.supplier}</strong><small className="hh-fin-sub">{bill.company}</small>{bill.emailLink && <a className="hh-npr-email" href={bill.emailLink} target="_blank" rel="noreferrer"><Mail size={12} /> Invoice email</a>}</td>
+                    <td className="hh-chk-summary">{bill.number ?? "No number"}<small className="hh-fin-sub">{bill.dueDate ? `Due ${formatDate(bill.dueDate)}` : "No due date"}</small></td>
+                    <td className="num">{pounds.format(bill.amount)}</td>
+                    <td className="hh-chk-summary">
+                      <span className="status pending">{bill.status === "SUBMITTED" ? "Awaiting approval" : "Draft"}</span>
+                      <a className="hh-npr-email" href={bill.xeroUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={12} /> Open in Xero</a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {notInXero.length > 0 && (
+        <>
+          <p className="hh-npr-note">Not in Xero yet ({notInXero.length}): no unpaid bill with this invoice number. Enter the bill in Xero, or check it isn't already paid.</p>
+          <div className="table-wrap">
+            <table className="hh-fin-table">
+              <thead><tr><th>Supplier</th><th>Invoice</th><th className="num">Total</th><th>Email</th></tr></thead>
+              <tbody>
+                {notInXero.map((invoice) => (
+                  <tr key={invoice.id}>
+                    <td className="hh-chk-summary"><strong>{invoice.supplier ?? "Supplier not read"}</strong>{invoice.companyTag && <small className="hh-fin-sub">For {invoice.companyTag}</small>}</td>
+                    <td className="hh-chk-summary">{invoice.number ?? "No number read"}<small className="hh-fin-sub">Received {formatDate(invoice.receivedAt.slice(0, 10))}</small></td>
+                    <td className="num">{invoice.total !== null ? pounds.format(invoice.total) : "—"}</td>
+                    <td>{invoice.emailLink ? <a className="hh-npr-email" href={invoice.emailLink} target="_blank" rel="noreferrer"><Mail size={12} /> Invoice email</a> : <small className="hh-fin-sub">—</small>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
