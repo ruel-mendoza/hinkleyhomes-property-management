@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { getListFinanceAlertsQueryKey, useGetBillApprovals, useGetPayRuns, useGetReceivables, useListFinanceAlerts, useListIntakeReviews } from "@workspace/api-client-react";
 import { ToApproveTab, billApprovalsQueryOptions } from "./ToApproveTab";
+import { XeroFreshness } from "./XeroFreshness";
 import { AlertsTab, ChecksRunButton, RunStatus } from "./FinanceChecks";
 import { BillCodingTab } from "./BillCodingTab";
 import { IntakeChecksTab } from "./IntakeChecksTab";
@@ -60,7 +61,7 @@ export default function SupplierBillsPage() {
           <h1 className="page-title">Supplier bills</h1>
           <p className="page-sub">{SUBTITLE[tab]}</p>
         </div>
-        <div className="head-actions hh-chk-head"><ChecksRunButton flash={flash} /></div>
+        <div className="head-actions hh-chk-head"><XeroFreshness flash={flash} /><ChecksRunButton flash={flash} /></div>
       </div>
 
       <RunStatus />

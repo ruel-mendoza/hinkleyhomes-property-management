@@ -3,6 +3,7 @@ import { auditLogTable, billApprovalSettingsTable, billApprovalsTable, billCodin
 import { forgetReceivablesSnapshot, receivablesSnapshot } from "../routes/receivables";
 import { readApproveWebhookEnv, readBillApprovers } from "./integrations-env";
 import { logger } from "./logger";
+import { markBillsApproved } from "./xero-snapshot";
 import { companyMismatch, companyTagLookup, invoiceChecks, invoiceReadings, normNumber, tagValidated, trackBills } from "./pay-run-tracker";
 
 // Supplier bills > To approve (docs/bill-approval-plan.md). Bills that are a
@@ -113,7 +114,7 @@ async function listFor(staffEmail: string | null) {
   return {
     mode: current.mode as Mode, amountLimit: limit, canApprove: isApprover(staffEmail), approvers: readBillApprovers(),
     webhookConfigured: readApproveWebhookEnv().status === "configured",
-    asOf: new Date(snapshot.at).toISOString(), complete: snapshot.complete, trackerError: tracker.error,
+    asOf: new Date(snapshot.xeroAt).toISOString(), complete: snapshot.complete, trackerError: tracker.error,
     bills, recent: records.map(recordView),
   };
 }
@@ -211,7 +212,11 @@ export async function approveBills(chosen: { tenantId: string; billId: string }[
       requestId: request.requestId, ipAddress: request.ipAddress,
     });
   }
-  if (approved) forgetReceivablesSnapshot();
+  if (approved) {
+    // Show it straight away rather than after the next Xero snapshot run.
+    await markBillsApproved(ready.filter((bill) => byResult.get(billKey(bill.tenantId, bill.billId))?.status === "approved"));
+    forgetReceivablesSnapshot();
+  }
   const message = [
     approved ? `${approved} ${approved === 1 ? "bill" : "bills"} approved in Xero` : null,
     failed ? `${failed} not approved (see each bill)` : null,

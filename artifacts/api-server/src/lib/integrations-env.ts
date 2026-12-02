@@ -160,6 +160,20 @@ export function readApproveWebhookEnv(): ReminderWebhookEnvResult {
   return { status: "configured", url, key: gateway.key };
 }
 
+// The "PMS: refresh now" webhook of the n8n Xero snapshot workflow
+// (n8n/Hinkley PMS – Xero snapshot (every 30 min).json). It shares the gateway's key.
+export function readXeroSnapshotWebhookEnv(): ReminderWebhookEnvResult {
+  const url = read("N8N_XERO_SNAPSHOT_WEBHOOK_URL");
+  const gateway = readXeroGatewayEnv();
+  if (!url || gateway.status !== "configured") return { status: "unconfigured" };
+  try {
+    if (new URL(url).protocol !== "https:") return { status: "unconfigured" };
+  } catch {
+    return { status: "unconfigured" };
+  }
+  return { status: "configured", url, key: gateway.key };
+}
+
 // Who may approve supplier bills from the app: a comma-separated list of staff
 // emails in the BILL_APPROVERS secret. Empty means nobody can.
 export function readBillApprovers(): string[] {

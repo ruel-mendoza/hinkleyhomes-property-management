@@ -650,6 +650,61 @@ export interface PayRunCandidates {
 }
 
 /**
+ * snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up)
+ */
+export type XeroSnapshotStatusSource = typeof XeroSnapshotStatusSource[keyof typeof XeroSnapshotStatusSource];
+
+
+export const XeroSnapshotStatusSource = {
+  snapshot: 'snapshot',
+  live: 'live',
+  none: 'none',
+} as const;
+
+export type XeroSnapshotStatusErrorsItem = {
+  company: string;
+  dataset: string;
+  error: string;
+};
+
+export interface XeroSnapshotStatus {
+  /** snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up) */
+  source: XeroSnapshotStatusSource;
+  /**
+     * When the oldest saved figures in use were read from Xero
+     * @nullable
+     */
+  fetchedAt: string | null;
+  /**
+     * When the workflow last ran
+     * @nullable
+     */
+  checkedAt: string | null;
+  /** True when the figures are older than expected for the time of day, so the workflow may not be running */
+  stale: boolean;
+  /** Datasets whose last read failed (the last good figures are still shown) */
+  errors: XeroSnapshotStatusErrorsItem[];
+  /** Whether the Refresh from Xero button can be used (N8N_XERO_SNAPSHOT_WEBHOOK_URL is set) */
+  refreshConfigured: boolean;
+  /**
+     * When a refresh was last asked for
+     * @nullable
+     */
+  refreshRequestedAt: string | null;
+  /**
+     * When the next refresh can be asked for; null if now
+     * @nullable
+     */
+  refreshAvailableAt: string | null;
+}
+
+export interface XeroSnapshotRefreshResult {
+  started: boolean;
+  message: string;
+  status: XeroSnapshotStatus;
+}
+
+/**
  * shadow (test mode, approvals are only recorded) or live (approved in Xero)
  */
 export type BillApprovalsMode = typeof BillApprovalsMode[keyof typeof BillApprovalsMode];

@@ -317,3 +317,7 @@ export * from './whatsappMessagePreview';
 export * from './whatsappMessagePreviewDirection';
 export * from './xeroHistoryEntry';
 export * from './xeroInvoiceActivity';
+export * from './xeroSnapshotRefreshResult';
+export * from './xeroSnapshotStatus';
+export * from './xeroSnapshotStatusErrorsItem';
+export * from './xeroSnapshotStatusSource';

@@ -116,6 +116,48 @@ export const GetPayRunCandidatesResponse = zod.object({
 
 
 /**
+ * @summary How fresh the saved Xero figures are (read by the n8n Xero snapshot workflow every 30 minutes, 7am to 8pm UK, plus overnight), and whether a refresh can be asked for now
+ */
+export const GetXeroSnapshotStatusResponse = zod.object({
+  "source": zod.enum(['snapshot', 'live', 'none']).describe('snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up)'),
+  "fetchedAt": zod.string().nullable().describe('When the oldest saved figures in use were read from Xero'),
+  "checkedAt": zod.string().nullable().describe('When the workflow last ran'),
+  "stale": zod.boolean().describe('True when the figures are older than expected for the time of day, so the workflow may not be running'),
+  "errors": zod.array(zod.object({
+  "company": zod.string(),
+  "dataset": zod.string(),
+  "error": zod.string()
+})).describe('Datasets whose last read failed (the last good figures are still shown)'),
+  "refreshConfigured": zod.boolean().describe('Whether the Refresh from Xero button can be used (N8N_XERO_SNAPSHOT_WEBHOOK_URL is set)'),
+  "refreshRequestedAt": zod.string().nullable().describe('When a refresh was last asked for'),
+  "refreshAvailableAt": zod.string().nullable().describe('When the next refresh can be asked for; null if now')
+})
+
+
+/**
+ * @summary Asks the n8n Xero snapshot workflow to read Xero now (one n8n execution). At most once every 5 minutes for all staff. Logged.
+ */
+export const RefreshXeroSnapshotResponse = zod.object({
+  "started": zod.boolean(),
+  "message": zod.string(),
+  "status": zod.object({
+  "source": zod.enum(['snapshot', 'live', 'none']).describe('snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up)'),
+  "fetchedAt": zod.string().nullable().describe('When the oldest saved figures in use were read from Xero'),
+  "checkedAt": zod.string().nullable().describe('When the workflow last ran'),
+  "stale": zod.boolean().describe('True when the figures are older than expected for the time of day, so the workflow may not be running'),
+  "errors": zod.array(zod.object({
+  "company": zod.string(),
+  "dataset": zod.string(),
+  "error": zod.string()
+})).describe('Datasets whose last read failed (the last good figures are still shown)'),
+  "refreshConfigured": zod.boolean().describe('Whether the Refresh from Xero button can be used (N8N_XERO_SNAPSHOT_WEBHOOK_URL is set)'),
+  "refreshRequestedAt": zod.string().nullable().describe('When a refresh was last asked for'),
+  "refreshAvailableAt": zod.string().nullable().describe('When the next refresh can be asked for; null if now')
+})
+})
+
+
+/**
  * @summary Supplier bills that are a draft or awaiting approval in Xero, with the checks before approving each, plus recent approvals made in the app
  */
 export const GetBillApprovalsResponse = zod.object({

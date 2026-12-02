@@ -55,6 +55,32 @@ paths:
                 $ref: "#/components/schemas/PayRunCandidates"
         "503":
           description: The database or the Xero connection is not configured
+  /xero/snapshot:
+    get:
+      operationId: getXeroSnapshotStatus
+      tags: [xero]
+      summary: How fresh the saved Xero figures are (read by the n8n Xero snapshot workflow every 30 minutes, 7am to 8pm UK, plus overnight), and whether a refresh can be asked for now
+      responses:
+        "200":
+          description: Snapshot status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/XeroSnapshotStatus"
+  /xero/snapshot/refresh:
+    post:
+      operationId: refreshXeroSnapshot
+      tags: [xero]
+      summary: Asks the n8n Xero snapshot workflow to read Xero now (one n8n execution). At most once every 5 minutes for all staff. Logged.
+      responses:
+        "200":
+          description: Whether a refresh was started, and the status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/XeroSnapshotRefreshResult"
+        "503":
+          description: The snapshot workflow is not set up
   /bill-approvals:
     get:
       operationId: getBillApprovals
@@ -2670,6 +2696,55 @@ components:
           items:
             $ref: "#/components/schemas/PayRunNotInXero"
       required: [asOf, complete, trackerError, bills, toApprove, notInXero]
+    XeroSnapshotStatus:
+      type: object
+      properties:
+        source:
+          description: snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up)
+          type: string
+          enum: [snapshot, live, none]
+        fetchedAt:
+          description: When the oldest saved figures in use were read from Xero
+          type: ["string", "null"]
+        checkedAt:
+          description: When the workflow last ran
+          type: ["string", "null"]
+        stale:
+          description: True when the figures are older than expected for the time of day, so the workflow may not be running
+          type: boolean
+        errors:
+          description: Datasets whose last read failed (the last good figures are still shown)
+          type: array
+          items:
+            type: object
+            properties:
+              company:
+                type: string
+              dataset:
+                type: string
+              error:
+                type: string
+            required: [company, dataset, error]
+        refreshConfigured:
+          description: Whether the Refresh from Xero button can be used (N8N_XERO_SNAPSHOT_WEBHOOK_URL is set)
+          type: boolean
+        refreshRequestedAt:
+          description: When a refresh was last asked for
+          type: ["string", "null"]
+        refreshAvailableAt:
+          description: When the next refresh can be asked for; null if now
+          type: ["string", "null"]
+      required: [source, fetchedAt, checkedAt, stale, errors, refreshConfigured, refreshRequestedAt, refreshAvailableAt]
+    XeroSnapshotRefreshResult:
+      type: object
+      properties:
+        started:
+          type: boolean
+        message:
+          type: string
+        status:
+          $ref: "#/components/schemas/XeroSnapshotStatus"
+      required: [started, message, status]
     BillApprovals:
       type: object
       properties:

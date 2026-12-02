@@ -142,7 +142,9 @@ import type {
   TellerooFile,
   TellerooFileRequest,
   TrackingOptions,
-  WhatsappLeads
+  WhatsappLeads,
+  XeroSnapshotRefreshResult,
+  XeroSnapshotStatus
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -325,6 +327,157 @@ export function useGetPayRunCandidates<TData = Awaited<ReturnType<typeof getPayR
 
 
 
+
+export const getGetXeroSnapshotStatusUrl = () => {
+
+
+
+
+  return `/api/xero/snapshot`
+}
+
+/**
+ * @summary How fresh the saved Xero figures are (read by the n8n Xero snapshot workflow every 30 minutes, 7am to 8pm UK, plus overnight), and whether a refresh can be asked for now
+ */
+export const getXeroSnapshotStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<XeroSnapshotStatus> => {
+
+  return customFetch<XeroSnapshotStatus>(getGetXeroSnapshotStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetXeroSnapshotStatusQueryKey = () => {
+    return [
+    `/api/xero/snapshot`
+    ] as const;
+    }
+
+
+export const getGetXeroSnapshotStatusQueryOptions = <TData = Awaited<ReturnType<typeof getXeroSnapshotStatus>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getXeroSnapshotStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetXeroSnapshotStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getXeroSnapshotStatus>>> = ({ signal }) => getXeroSnapshotStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getXeroSnapshotStatus>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetXeroSnapshotStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getXeroSnapshotStatus>>>
+export type GetXeroSnapshotStatusQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary How fresh the saved Xero figures are (read by the n8n Xero snapshot workflow every 30 minutes, 7am to 8pm UK, plus overnight), and whether a refresh can be asked for now
+ */
+
+export function useGetXeroSnapshotStatus<TData = Awaited<ReturnType<typeof getXeroSnapshotStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getXeroSnapshotStatus>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetXeroSnapshotStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRefreshXeroSnapshotUrl = () => {
+
+
+
+
+  return `/api/xero/snapshot/refresh`
+}
+
+/**
+ * @summary Asks the n8n Xero snapshot workflow to read Xero now (one n8n execution). At most once every 5 minutes for all staff. Logged.
+ */
+export const refreshXeroSnapshot = async ( options?: Parameters<typeof customFetch>[1]): Promise<XeroSnapshotRefreshResult> => {
+
+  return customFetch<XeroSnapshotRefreshResult>(getRefreshXeroSnapshotUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRefreshXeroSnapshotMutationKey = () => ['refreshXeroSnapshot'] as const;
+
+export const getRefreshXeroSnapshotMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshXeroSnapshot>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof refreshXeroSnapshot>>, TError,void, TContext> => {
+
+const mutationKey = getRefreshXeroSnapshotMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof refreshXeroSnapshot>>, void> = () => {
+
+
+          return  refreshXeroSnapshot(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RefreshXeroSnapshotMutationResult = NonNullable<Awaited<ReturnType<typeof refreshXeroSnapshot>>>
+
+    export type RefreshXeroSnapshotMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Asks the n8n Xero snapshot workflow to read Xero now (one n8n execution). At most once every 5 minutes for all staff. Logged.
+ */
+export const useRefreshXeroSnapshot = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshXeroSnapshot>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof refreshXeroSnapshot>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRefreshXeroSnapshotMutationOptions(options));
+    }
 
 export const getGetBillApprovalsUrl = () => {
 

@@ -450,6 +450,39 @@ export const billApprovalSettingsTable = pgTable(
   (t) => [check("bill_approval_settings_mode_check", sql`${t.mode} in ('shadow', 'live')`)],
 ).enableRLS();
 
+// --- Xero snapshot (n8n "Xero snapshot", every 30 min 7am–8pm UK + overnight) ---
+// One n8n execution reads everything the pages need from Xero for all five
+// companies and saves it here, so the number of n8n executions doesn't grow with
+// the number of staff using the app. One row per company and dataset:
+//   sales_open, bills_open (incl. drafts), bank_transactions, payments,
+//   bank_accounts, bank_summary, profit_and_loss.
+// `data` is Xero's list (or report) as returned; `fetched_at` is when that data
+// was read. A failed read keeps the last good data and records the error.
+export const xeroSnapshotTable = pgTable(
+  "xero_snapshot",
+  {
+    tenantId: text("tenant_id").notNull(),
+    dataset: text("dataset").notNull(),
+    data: jsonb("data").notNull(),
+    // What was asked of Xero (e.g. the report dates), so the app can tell if it fits.
+    params: jsonb("params").$type<Record<string, unknown>>().notNull().default({}),
+    itemCount: integer("item_count"),
+    ok: boolean("ok").notNull(),
+    error: text("error"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    // Last attempt, successful or not.
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("xero_snapshot_tenant_dataset_uq").on(t.tenantId, t.dataset),
+    pgPolicy("xero_snapshot_n8n_read", { for: "select", to: n8nIntakeWriterRole, using: sql`true` }),
+    pgPolicy("xero_snapshot_n8n_insert", { for: "insert", to: n8nIntakeWriterRole, withCheck: sql`true` }),
+    pgPolicy("xero_snapshot_n8n_update", { for: "update", to: n8nIntakeWriterRole, using: sql`true`, withCheck: sql`true` }),
+  ],
+).enableRLS();
+
+export type XeroSnapshotRow = typeof xeroSnapshotTable.$inferSelect;
+
 export type BillApproval = typeof billApprovalsTable.$inferSelect;
 export type BillApprovalSettings = typeof billApprovalSettingsTable.$inferSelect;
 

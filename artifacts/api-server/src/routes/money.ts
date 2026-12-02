@@ -3,6 +3,7 @@ import { GetMoneyOverviewResponse, GetRevenueTrendResponse } from "@workspace/ap
 import { cohoApiKey, readXeroGatewayEnv } from "../lib/integrations-env";
 import { cohoGet } from "../lib/coho-api";
 import { parseXeroDate, xeroGatewayRequest } from "../lib/xero-gateway";
+import { snapshotData } from "../lib/xero-snapshot";
 import { rentMatchingData, suggestPayments, type BankLine } from "../lib/rent-matching";
 
 // Money section of the Operations overview.
@@ -273,19 +274,29 @@ async function companyBanking(company: (typeof COMPANIES)[number]) {
     notices: [] as string[],
   };
   const today = ukDate.format(new Date());
+  const monthStart = `${today.slice(0, 8)}01`;
+  // The saved Xero snapshot (lib/xero-snapshot.ts) where it has the data; a live
+  // gateway read only for what it doesn't (or a bank summary from last month).
+  const [txSaved, paymentsSaved, summarySaved, accountsSaved] = await Promise.all([
+    snapshotData(company.tenantId, "bank_transactions"), snapshotData(company.tenantId, "payments"),
+    snapshotData(company.tenantId, "bank_summary"), snapshotData(company.tenantId, "bank_accounts"),
+  ]);
+  const summaryFits = !!summarySaved && summarySaved.params.fromDate === monthStart;
+  if (!txSaved || !paymentsSaved || !summaryFits || !accountsSaved) bankingLive.add(company.tenantId);
   const [entries, summary, accounts] = await Promise.all([
     // Spend/receive money and transfers come from BankTransactions; invoice and
     // bill payments are only on Payments, so both are read.
     Promise.all([
-      readAllPages(company.tenantId, "bankTransactions", 'IsReconciled==false&&Status=="AUTHORISED"', "BankTransactions"),
+      txSaved ? Promise.resolve(list(txSaved.data)) : readAllPages(company.tenantId, "bankTransactions", 'IsReconciled==false&&Status=="AUTHORISED"', "BankTransactions"),
       // If Payments can't be read, the count falls back to BankTransactions alone, with a note.
-      readAllPages(company.tenantId, "payments", 'IsReconciled==false&&Status=="AUTHORISED"', "Payments").catch((error: unknown) => error as Error),
+      (paymentsSaved ? Promise.resolve(list(paymentsSaved.data)) : readAllPages(company.tenantId, "payments", 'IsReconciled==false&&Status=="AUTHORISED"', "Payments")).catch((error: unknown) => error as Error),
     ]).catch((error: unknown) => error as Error),
-    xeroGatewayRequest({ tenantId: company.tenantId, resource: "bankSummary", query: { fromDate: `${today.slice(0, 8)}01`, toDate: today } }).catch(
-      (error: unknown) => error as Error,
-    ),
+    (summaryFits
+      ? Promise.resolve({ ok: true, status: 200, data: summarySaved!.data } as Awaited<ReturnType<typeof xeroGatewayRequest>>)
+      : xeroGatewayRequest({ tenantId: company.tenantId, resource: "bankSummary", query: { fromDate: monthStart, toDate: today } })
+    ).catch((error: unknown) => error as Error),
     // Only needed to spot credit cards; without it every account counts as a bank account.
-    xeroGatewayRequest({ tenantId: company.tenantId, resource: "accounts", query: { where: 'Type=="BANK"' } })
+    (accountsSaved ? Promise.resolve({ data: { Accounts: list(accountsSaved.data) } as unknown }) : xeroGatewayRequest({ tenantId: company.tenantId, resource: "accounts", query: { where: 'Type=="BANK"' } }))
       .then((response) => new Map(list(asRecord(response.data).Accounts).map((account) => [str(account.AccountID), str(account.BankAccountType)])))
       .catch(() => new Map<string | null, string | null>()),
   ]);
@@ -295,7 +306,6 @@ async function companyBanking(company: (typeof COMPANIES)[number]) {
   if (entries instanceof Error) {
     base.error = entries.message;
   } else {
-    const monthStart = `${today.slice(0, 8)}01`;
     const [transactions, payments] = entries;
     for (const entry of unmatchedEntries(transactions, payments instanceof Error ? [] : payments, accounts)) {
       if (entry.moneyIn) base.unreconciledIn += entry.amount;
@@ -403,11 +413,16 @@ async function companyTrend(company: (typeof COMPANIES)[number], months: string[
   const [year, month] = last.split("-").map(Number);
   const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   try {
-    const response = await xeroGatewayRequest({
-      tenantId: company.tenantId,
-      resource: "profitAndLoss",
-      query: { fromDate: `${last}-01`, toDate: monthEnd, periods: months.length - 1, timeframe: "MONTH" },
-    });
+    // The saved snapshot when it covers the same months; otherwise a live read.
+    const saved = await snapshotData(company.tenantId, "profit_and_loss");
+    const fits = !!saved && saved.params.fromDate === `${last}-01` && Number(saved.params.periods) === months.length - 1;
+    const response = fits
+      ? ({ ok: true, status: 200, data: saved!.data } as Awaited<ReturnType<typeof xeroGatewayRequest>>)
+      : await xeroGatewayRequest({
+        tenantId: company.tenantId,
+        resource: "profitAndLoss",
+        query: { fromDate: `${last}-01`, toDate: monthEnd, periods: months.length - 1, timeframe: "MONTH" },
+      });
     if (!response.ok) {
       base.error =
         response.status === 429
@@ -441,13 +456,27 @@ let cache: { at: number; body: unknown } | null = null;
 // after 2 minutes rather than on every page load.
 const XERO_CACHE_MS = 30 * 60_000;
 const XERO_RETRY_MS = 2 * 60_000;
-let xeroCache: { at: number; ttl: number; body: { error: string | null; companies: Awaited<ReturnType<typeof companyBanking>>[] } } | null = null;
-async function xeroBanking(refresh: boolean) {
+const SAVED_CACHE_MS = 60_000;
+// Companies whose banking was read live (not from the snapshot) in the current load.
+const bankingLive = new Set<string>();
+type XeroBanking = { error: string | null; companies: Awaited<ReturnType<typeof companyBanking>>[] };
+let xeroCache: { at: number; ttl: number; body: XeroBanking } | null = null;
+// Requests that arrive while a read is running share it, rather than each starting ~20 gateway calls.
+let xeroLoading: Promise<XeroBanking> | null = null;
+async function xeroBanking(refresh: boolean): Promise<XeroBanking> {
   if (!refresh && xeroCache && Date.now() - xeroCache.at < xeroCache.ttl) return xeroCache.body;
-  const companies = await Promise.all(COMPANIES.map(companyBanking));
-  const body = { error: null, companies };
-  xeroCache = { at: Date.now(), ttl: companies.some((company) => company.error) ? XERO_RETRY_MS : XERO_CACHE_MS, body };
-  return body;
+  if (xeroLoading) return xeroLoading;
+  bankingLive.clear();
+  xeroLoading = Promise.all(COMPANIES.map(companyBanking))
+    .then((companies) => {
+      const body = { error: null, companies };
+      // From the saved snapshot it costs nothing to re-read, so keep it only a minute.
+      const ttl = companies.some((company) => company.error) ? XERO_RETRY_MS : bankingLive.size ? XERO_CACHE_MS : SAVED_CACHE_MS;
+      xeroCache = { at: Date.now(), ttl, body };
+      return body;
+    })
+    .finally(() => { xeroLoading = null; });
+  return xeroLoading;
 }
 
 const moneyRouter: IRouter = Router();
@@ -484,19 +513,25 @@ moneyRouter.get("/overview/money", async (req, res): Promise<void> => {
 // P&L moves slowly and costs one Xero report call per company, so it is kept longer.
 const TREND_CACHE_MS = 30 * 60_000;
 let trendCache: { at: number; body: unknown } | null = null;
+let trendLoading: Promise<unknown> | null = null;
 
 moneyRouter.get("/overview/revenue-trend", async (req, res): Promise<void> => {
   if (trendCache && Date.now() - trendCache.at < TREND_CACHE_MS && req.query.refresh !== "1") {
     res.json(trendCache.body);
     return;
   }
-  const months = trendMonths();
-  const gateway = readXeroGatewayEnv();
-  const companies = gateway.status === "configured" ? await Promise.all(COMPANIES.map((company) => companyTrend(company, months))) : [];
-  const error = gateway.status === "configured" ? null : gatewaySetupError(gateway);
-  const body = GetRevenueTrendResponse.parse({ asOf: new Date().toISOString(), months, error, companies });
-  trendCache = error || companies.some((company) => company.error) ? null : { at: Date.now(), body };
-  res.json(body);
+  // Shared while running, and a failed read is kept 2 minutes, so page loads don't each start 5+ gateway calls.
+  trendLoading ??= (async () => {
+    const months = trendMonths();
+    const gateway = readXeroGatewayEnv();
+    const companies = gateway.status === "configured" ? await Promise.all(COMPANIES.map((company) => companyTrend(company, months))) : [];
+    const error = gateway.status === "configured" ? null : gatewaySetupError(gateway);
+    const body = GetRevenueTrendResponse.parse({ asOf: new Date().toISOString(), months, error, companies });
+    const failed = Boolean(error || companies.some((company) => company.error));
+    trendCache = { at: failed ? Date.now() - TREND_CACHE_MS + XERO_RETRY_MS : Date.now(), body };
+    return body;
+  })().finally(() => { trendLoading = null; });
+  res.json(await trendLoading);
 });
 
 export default moneyRouter;

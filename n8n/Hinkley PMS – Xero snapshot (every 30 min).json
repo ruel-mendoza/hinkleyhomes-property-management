@@ -1,0 +1,486 @@
+{
+  "name": "Hinkley PMS – Xero snapshot (every 30 min)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0,30 7-19 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 3 * * *"
+            }
+          ]
+        }
+      },
+      "id": "14010e25-254c-46a9-a7d0-b9ac1feeada4",
+      "name": "Every 30 min, 7am-8pm UK",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Every 30 minutes from 7:00 to 19:30, at 20:00, and once at 03:00 (UK time; the workflow's time zone is Europe/London). About 28 runs a day."
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hinkley-xero-snapshot",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "46d3d0f1-7bfd-4bb1-8c72-8c74d94fdb53",
+      "name": "PMS: refresh now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ],
+      "webhookId": "79996613-c421-48f0-ad53-66551d1d58a6",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "7HiiUrr55bZW7aib",
+          "name": "Telleroo webhook token"
+        }
+      },
+      "notes": "The PMS Refresh from Xero button (at most once every 5 minutes). Answers straight away; the figures are saved about a minute later. Header Auth: the same credential as the Xero gateway webhook. Put this node's production URL in the PMS secret N8N_XERO_SNAPSHOT_WEBHOOK_URL."
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per Xero request: every dataset the PMS pages need, for all five companies.\n// Dates are UK dates, the same way the PMS works them out (lib/xero-snapshot.ts, routes/money.ts).\nconst COMPANIES = [\n  '47f65b32-d0d7-4417-bb5c-89ff2d93651e', // Hinkley Homes Lettings\n  '3ae8a283-c7e0-4287-9bcd-4c2561295890', // Hinkley Homes Holdings\n  '9d1fee42-4203-47d8-87aa-6fa8e8ac0fef', // Hinkley Homes Ltd\n  '0a290129-b001-4bfb-903d-d27a8ac55738', // Hinkley Homes Management\n  '4c807578-e0a7-49ad-9644-8e705aec0c2a', // Hinkley Homes Stays\n];\nconst today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date()); // YYYY-MM-DD\nconst [y, m] = today.split('-').map(Number);\nconst monthStart = today.slice(0, 8) + '01';\nconst monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);\nconst TREND_MONTHS = 6; // routes/money.ts: the current month and the 5 before it\nconst unreconciled = 'IsReconciled==false&&Status==\"AUTHORISED\"';\nconst items = [];\nfor (const tenantId of COMPANIES) {\n  items.push(\n    { tenantId, dataset: 'sales_open', route: 'paged', path: 'Invoices', listKey: 'Invoices', query: { where: 'Type==\"ACCREC\"&&AmountDue>0', Statuses: 'AUTHORISED' } },\n    { tenantId, dataset: 'bills_open', route: 'paged', path: 'Invoices', listKey: 'Invoices', query: { where: 'Type==\"ACCPAY\"&&AmountDue>0', Statuses: 'AUTHORISED,SUBMITTED,DRAFT' } },\n    { tenantId, dataset: 'bank_transactions', route: 'paged', path: 'BankTransactions', listKey: 'BankTransactions', query: { where: unreconciled } },\n    { tenantId, dataset: 'payments', route: 'paged', path: 'Payments', listKey: 'Payments', query: { where: unreconciled } },\n    { tenantId, dataset: 'bank_accounts', route: 'single', path: 'Accounts', listKey: 'Accounts', query: { where: 'Type==\"BANK\"' } },\n    { tenantId, dataset: 'bank_summary', route: 'report', path: 'Reports/BankSummary', query: { fromDate: monthStart, toDate: today } },\n    { tenantId, dataset: 'profit_and_loss', route: 'report', path: 'Reports/ProfitAndLoss', query: { fromDate: monthStart, toDate: monthEnd, periods: TREND_MONTHS - 1, timeframe: 'MONTH' } },\n  );\n}\nreturn items.map((json) => ({ json }));"
+      },
+      "id": "cc13da9a-85ac-48df-921b-890ccefa847c",
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "paged",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Lists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "single",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Accounts"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "report",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Reports"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0f52ffde-1988-461f-a26b-52ef95587645",
+      "name": "Route by request",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.xero.com/api.xro/2.0/' + $json.path }}",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify($json.query) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xero-tenant-id",
+              "value": "={{ $json.tenantId }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "xeroOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "timeout": 60000,
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "page",
+                    "value": "={{ $pageCount + 1 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ (($response.body.Invoices || $response.body.BankTransactions || $response.body.Payments || []).length) < 100 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 10,
+              "requestInterval": 250
+            }
+          }
+        }
+      },
+      "id": "1c59769a-e313-4e15-93d0-6df10400af19",
+      "name": "Read lists (paged)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -80
+      ],
+      "credentials": {
+        "xeroOAuth2Api": {
+          "id": "GmvU6JDduIJTlUjR",
+          "name": "Xero account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "notes": "Invoices, bills (incl. drafts), unreconciled bank transactions and payments; up to 10 pages of 100."
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.xero.com/api.xro/2.0/' + $json.path }}",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify($json.query) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xero-tenant-id",
+              "value": "={{ $json.tenantId }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "xeroOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "21406fc1-cb9d-4f31-bb24-134ad4102c47",
+      "name": "Read bank accounts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        100
+      ],
+      "credentials": {
+        "xeroOAuth2Api": {
+          "id": "GmvU6JDduIJTlUjR",
+          "name": "Xero account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.xero.com/api.xro/2.0/' + $json.path }}",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "={{ JSON.stringify($json.query) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xero-tenant-id",
+              "value": "={{ $json.tenantId }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "oAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 250
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "b5cbfd8e-351e-4c8e-a87d-d555a5381b4e",
+      "name": "Read reports",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        280
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "eIi8w95wO3qNohzO",
+          "name": "Hinkley Homes Stays Ltd"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "notes": "Bank summary (this month) and profit and loss (6 months). Same credential as the Xero gateway's reports node."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Groups the replies (several pages per list) back into one row per company and dataset.\n// A failed read is saved with ok = false; the database keeps the last good data.\nconst groups = new Map();\n$input.all().forEach((item, i) => {\n  const plan = $('Plan').itemMatching(i).json;\n  const key = plan.tenantId + '|' + plan.dataset;\n  const g = groups.get(key) || { plan, list: [], report: null, error: null };\n  const body = item.json || {};\n  if (body.error) {\n    const e = body.error;\n    g.error = String((e && (e.message || e.description)) || JSON.stringify(e)).slice(0, 300);\n  } else if (plan.route === 'report') {\n    g.report = body;\n  } else {\n    for (const record of (body[plan.listKey] || [])) g.list.push(record);\n  }\n  groups.set(key, g);\n});\nconst rows = [...groups.values()].map((g) => ({\n  tenant_id: g.plan.tenantId,\n  dataset: g.plan.dataset,\n  data: g.plan.route === 'report' ? (g.report || {}) : g.list,\n  params: g.plan.query,\n  item_count: g.plan.route === 'report' ? null : g.list.length,\n  ok: !g.error,\n  error: g.error,\n}));\nreturn [{ json: { rows } }];"
+      },
+      "id": "2018a2b1-ec4c-4060-a05e-322f750541a0",
+      "name": "Collect",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into public.xero_snapshot (tenant_id, dataset, data, params, item_count, ok, error, fetched_at, checked_at)\nselect tenant_id, dataset, coalesce(data, '[]'::jsonb), coalesce(params, '{}'::jsonb), item_count, ok, error,\n  case when ok then now() else 'epoch'::timestamptz end, now()\nfrom jsonb_to_recordset($1::jsonb) as r(tenant_id text, dataset text, data jsonb, params jsonb, item_count integer, ok boolean, error text)\nwhere coalesce(tenant_id, '') <> '' and coalesce(dataset, '') <> ''\non conflict (tenant_id, dataset) do update set\n  data = case when excluded.ok then excluded.data else xero_snapshot.data end,\n  params = case when excluded.ok then excluded.params else xero_snapshot.params end,\n  item_count = case when excluded.ok then excluded.item_count else xero_snapshot.item_count end,\n  fetched_at = case when excluded.ok then excluded.fetched_at else xero_snapshot.fetched_at end,\n  ok = excluded.ok,\n  error = excluded.error,\n  checked_at = excluded.checked_at;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.rows)] }}"
+        }
+      },
+      "id": "83dc86f6-c28f-4a68-b3bc-c526c9b972f6",
+      "name": "Save to Supabase",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "QPuP1e7L0W14B3HS",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Xero snapshot (PMS)\nOne execution reads everything the PMS pages need from Xero for all five companies (open invoices, open bills incl. drafts, unreconciled bank transactions and payments, bank accounts, bank summary, profit and loss) and saves it to **public.xero_snapshot** in Supabase. The PMS reads from there, so n8n executions don't grow with the number of staff.\n\nRuns every 30 min 7am-8pm UK + 03:00 (about 850 executions a month), and when the PMS Refresh from Xero button is used (at most every 5 minutes).\n\nA failed read keeps the last good figures and records the error. Postgres: the intake check's credential; run lib/db/sql/xero-snapshot-writer.sql once.",
+        "height": 360,
+        "width": 560
+      },
+      "id": "378e920e-f513-4aa2-a36d-2fc0b4192216",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -440
+      ]
+    }
+  ],
+  "connections": {
+    "Every 30 min, 7am-8pm UK": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PMS: refresh now": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Route by request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by request": {
+      "main": [
+        [
+          {
+            "node": "Read lists (paged)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read bank accounts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lists (paged)": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read bank accounts": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read reports": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect": {
+      "main": [
+        [
+          {
+            "node": "Save to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "pinData": {}
+}

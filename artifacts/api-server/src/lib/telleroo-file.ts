@@ -187,7 +187,7 @@ export async function payRunCandidates() {
     .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.supplier.localeCompare(b.supplier));
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
   return {
-    asOf: new Date(snapshot.at).toISOString(),
+    asOf: new Date(snapshot.xeroAt).toISOString(),
     complete: snapshot.complete,
     trackerError: tracker.error,
     bills: bills

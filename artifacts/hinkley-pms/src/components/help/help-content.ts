@@ -180,6 +180,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Bill coding: say which property a bill is for when the app can't tell.",
       "To pay and Pay runs: choose which approved bills to pay through Telleroo.",
       "Alerts: price, bank-detail and spending changes to check.",
+      "The Xero figures update every 30 minutes in the working day; the top of the page says when. Click Refresh from Xero if you've just changed something in Xero.",
     ],
     tabs: {
       inbox: {
@@ -269,7 +270,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Work through the Month-end checklist from top to bottom.",
       "Use the Company scorecard to see which company is behind.",
-      "Reconcile any bank lines it lists in Xero, then come back to check.",
+      "Reconcile any bank lines it lists in Xero, then come back to check. Click Refresh from Xero at the top to see your changes sooner (the figures otherwise update every 30 minutes).",
     ],
   },
   "/owner-statements": {

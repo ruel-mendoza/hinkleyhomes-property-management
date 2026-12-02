@@ -13,6 +13,7 @@ import {
 import { monthLabel } from "@/components/charts/MonthlyBars";
 import { formatDate } from "@/services/properties";
 import { CompanyTag, receivablesQueryOptions } from "@/pages/finance/XeroLedger";
+import { XeroFreshness } from "@/pages/finance/XeroFreshness";
 import "./accounts.css";
 
 // Accounts: a month-end view of the five Xero companies for the bookkeepers.
@@ -128,7 +129,7 @@ export default function AccountsPage() {
           <h1 className="page-title">Accounts</h1>
           <p className="page-sub">Month-end view of the five Xero companies: what still needs reconciling, clearing or fixing before {formatDate(view.monthEnd)} can be closed.</p>
         </div>
-        <div className="head-actions"><a className="button" href="https://go.xero.com/" target="_blank" rel="noreferrer">Open Xero <ExternalLink size={13} /></a></div>
+        <div className="head-actions"><XeroFreshness /><a className="button" href="https://go.xero.com/" target="_blank" rel="noreferrer">Open Xero <ExternalLink size={13} /></a></div>
       </div>
 
       {xeroError && <div className="ac-banner"><AlertTriangle size={14} /> {xeroError}</div>}

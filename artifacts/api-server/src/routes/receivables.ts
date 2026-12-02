@@ -24,6 +24,7 @@ import {
 import { cohoApiKey, readReminderWebhookEnv, readXeroGatewayEnv } from "../lib/integrations-env";
 import { cohoGet } from "../lib/coho-api";
 import { parseXeroDate, xeroGatewayRequest } from "../lib/xero-gateway";
+import { forgetXeroSnapshot, snapshotData } from "../lib/xero-snapshot";
 import {
   AUTOMATIC_AUTHOR,
   contactEmail,
@@ -97,14 +98,21 @@ export type SnapshotInvoice = Snapshot["invoices"][number];
 async function loadXero() {
   const today = ukToday();
   const properties = await cohoPropertyKeys().catch(() => [] as Awaited<ReturnType<typeof cohoPropertyKeys>>);
+  // The saved Xero snapshot (lib/xero-snapshot.ts) when there is one; a live
+  // gateway read only for a company or list the snapshot doesn't have yet.
+  const fetched: number[] = [];
+  let live = false;
   const results = await Promise.all(
     COMPANIES.map(async (company) => {
       try {
+        const [salesSaved, billsSaved] = await Promise.all([snapshotData(company.tenantId, "sales_open"), snapshotData(company.tenantId, "bills_open")]);
+        for (const saved of [salesSaved, billsSaved]) if (saved) fetched.push(saved.fetchedAt.getTime());
+        if (!salesSaved || !billsSaved) live = true;
         const [sales, bills] = await Promise.all([
-          xeroPages(company.tenantId, 'Type=="ACCREC"&&AmountDue>0', "AUTHORISED"),
+          salesSaved ? list(salesSaved.data) : xeroPages(company.tenantId, 'Type=="ACCREC"&&AmountDue>0', "AUTHORISED"),
           // Drafts come in the same read (no extra n8n execution) and are kept apart
           // as `drafts`, so To pay, the daily checks and the totals are unchanged.
-          xeroPages(company.tenantId, 'Type=="ACCPAY"&&AmountDue>0', "AUTHORISED,SUBMITTED,DRAFT"),
+          billsSaved ? list(billsSaved.data) : xeroPages(company.tenantId, 'Type=="ACCPAY"&&AmountDue>0', "AUTHORISED,SUBMITTED,DRAFT"),
         ]);
         return { company, sales, bills, error: null as string | null };
       } catch (error) {
@@ -183,6 +191,9 @@ async function loadXero() {
   });
   return {
     at: Date.now(),
+    // When the Xero figures were read: the oldest saved list used, or now for a live read.
+    xeroAt: live || !fetched.length ? Date.now() : Math.min(...fetched),
+    live,
     complete: results.every((result) => !result.error),
     asOf: today,
     companies,
@@ -194,21 +205,34 @@ async function loadXero() {
   };
 }
 
+// Built from the saved Xero snapshot, so a load normally costs no n8n execution
+// and is kept 1 minute. Without a snapshot it's about 10 live gateway reads (one
+// execution each), so it's kept 10 minutes; an incomplete one 2 minutes. Requests
+// that arrive while a load is running share it.
+const SAVED_CACHE_MS = 60_000;
 const CACHE_MS = 10 * 60_000;
+const RETRY_MS = 2 * 60_000;
 let cache: Snapshot | null = null;
+let loading: Promise<Snapshot> | null = null;
 
 export async function receivablesSnapshot(refresh = false, log?: Request["log"]): Promise<Snapshot> {
-  if (!refresh && cache && Date.now() - cache.at < CACHE_MS) return cache;
-  const snapshot = await loadXero();
-  // Only complete reads are cached, so a Xero blip is retried on the next load.
-  cache = snapshot.complete ? snapshot : null;
-  if (!snapshot.complete) log?.warn({ errors: snapshot.companies.filter((company) => company.error) }, "Some Xero companies could not be read for receivables");
-  return snapshot;
+  const ttl = cache ? (!cache.complete ? RETRY_MS : cache.live ? CACHE_MS : SAVED_CACHE_MS) : 0;
+  if (!refresh && cache && Date.now() - cache.at < ttl) return cache;
+  if (loading) return loading;
+  loading = loadXero()
+    .then((snapshot) => {
+      cache = snapshot;
+      if (!snapshot.complete) log?.warn({ errors: snapshot.companies.filter((company) => company.error) }, "Some Xero companies could not be read for receivables");
+      return snapshot;
+    })
+    .finally(() => { loading = null; });
+  return loading;
 }
 
 // After the app changes bills in Xero (e.g. approves them), so the next read is fresh.
 export function forgetReceivablesSnapshot(): void {
   cache = null;
+  forgetXeroSnapshot();
 }
 
 // --- Follow-ups ------------------------------------------------------------------
