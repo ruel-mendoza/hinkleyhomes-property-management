@@ -10,8 +10,8 @@ import { graphGet, graphSend } from "./ms-graph";
 // The invoice tracker the accounts team keeps in the accounts@ inbox (Ed, 1 Dec
 // 2026): Michelle tags each invoice email Red once it is validated and
 // Telleroo (purple) once it is uploaded to Telleroo. Green and "Already Paid"
-// mark it paid (seen on almost every Telleroo invoice; to confirm with
-// Michelle). Blue tags (HH Ltd, EDJ Investments) say which company the invoice
+// mark it paid (Green = paid confirmed by Ed's Invoice_Automation_Spec in
+// SharePoint, 2 Dec 2026). Blue tags (HH Ltd, EDJ Investments) say which company the invoice
 // is for; the pay run warns when the bill is in another Xero company (companyTagLookup).
 //
 // New pay run only offers bills whose invoice email is validated and not yet in

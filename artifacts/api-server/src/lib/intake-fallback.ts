@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, gte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, gte, sql } from "drizzle-orm";
 import {
   companyAliasesTable,
   documentReadingsTable,
@@ -32,6 +32,7 @@ import {
   type GraphAttachment,
   type GraphMessage,
   type IntakeHistoryRow,
+  type PastInvoice,
   type Mode,
   type ReadDocument,
 } from "./intake-rules";
@@ -108,8 +109,9 @@ async function run(trigger: "schedule" | "manual"): Promise<IntakeFallbackRun> {
       runId = row?.id ?? null;
       const aliases = await loadAliases();
       const history = await loadHistory();
+      const pastInvoices = await loadPastInvoices();
       for (const message of waiting.slice(0, MAX_PER_RUN)) {
-        const outcome = await checkOne(message, { mode, apiKey: env.openAiKey!, model: env.model, aliases, history, warnings: result.warnings });
+        const outcome = await checkOne(message, { mode, apiKey: env.openAiKey!, model: env.model, aliases, history, pastInvoices, warnings: result.warnings });
         if (!outcome) continue;
         if (outcome === "nothing_to_read") {
           result.checked += 1;
@@ -213,7 +215,17 @@ async function loadHistory(): Promise<IntakeHistoryRow[]> {
   return getDb().select({ processedAt: t.processedAt, senderEmail: t.senderEmail, bounceKey: t.bounceKey, action: t.action }).from(t).where(inArray(t.action, SENT_ACTIONS));
 }
 
-type Context = { mode: Mode; apiKey: string; model: string; aliases: { alias: string; organisation: string }[] | null; history: IntakeHistoryRow[]; warnings: string[] };
+// Invoices checked in the last 12 months, for reused invoice numbers and duplicates.
+async function loadPastInvoices(): Promise<PastInvoice[]> {
+  const t = invoiceIntakeChecksTable;
+  const rows = await getDb()
+    .select({ internetMessageId: t.internetMessageId, senderEmail: t.senderEmail, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, total: t.totalGross, processedAt: t.processedAt })
+    .from(t)
+    .where(and(isNotNull(t.invoiceNumber), isNotNull(t.totalGross), gte(t.processedAt, new Date(Date.now() - 365 * 86_400_000))));
+  return rows.map((row) => ({ ...row, invoiceNumber: row.invoiceNumber!, total: Number(row.total) }));
+}
+
+type Context = { mode: Mode; apiKey: string; model: string; aliases: { alias: string; organisation: string }[] | null; history: IntakeHistoryRow[]; pastInvoices: PastInvoice[]; warnings: string[] };
 
 async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult["verdict"] | "nothing_to_read" | null> {
   const base = `/users/${upn()}/messages/${encodeURIComponent(listed.id)}`;
@@ -252,7 +264,7 @@ async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult
     read.push({ source: p.doc, ...normaliseExtraction(extraction), extractionError, docHash: p.docHash, base64: p.base64 });
   }
 
-  const result = checkEmail({ source: docs[0], categories: message.categories ?? [], docs: read, mode: ctx.mode, aliases: ctx.aliases, history: ctx.history });
+  const result = checkEmail({ source: docs[0], categories: message.categories ?? [], docs: read, mode: ctx.mode, aliases: ctx.aliases, history: ctx.history, pastInvoices: ctx.pastInvoices });
   const processedAt = new Date();
   const internetMessageId = message.internetMessageId!;
 
@@ -279,6 +291,8 @@ async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult
   }).onConflictDoNothing().returning({ id: t.id });
   if (!claimed.length) return null;
   if (result.action !== "none") ctx.history.push({ processedAt, senderEmail: result.senderEmail, bounceKey: result.bounceKey, action: result.action });
+  const checkedTotal = amount(result.totalGross);
+  if (result.invoiceNumber && checkedTotal !== null) ctx.pastInvoices.push({ internetMessageId, senderEmail: result.senderEmail || null, supplierName: result.supplierName || null, invoiceNumber: result.invoiceNumber, total: checkedTotal, processedAt });
 
   const warn = (what: string, error: unknown) => {
     const message = `${what} (${result.senderEmail || "unknown sender"}): ${error instanceof Error ? error.message : String(error)}`;

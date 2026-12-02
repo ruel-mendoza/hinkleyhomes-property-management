@@ -9,7 +9,13 @@ import { inflateRawSync } from "node:zlib";
 export const INTAKE_CONFIG = {
   reviewerEmail: "ruel@hinkleyhomes.co.uk",
   accountsMailbox: "accounts@hinkleyhomes.co.uk",
-  companyNames: ["Hinkley Homes Management", "Hinkley Homes Stays Ltd", "Hinkley Homes Lettings Ltd", "Hinkley Homes Ltd", "Hinkley Homes Holdings"],
+  // The group companies an invoice may be addressed to. Group Ltd, Development
+  // Consultancy and its trading name Simply Setup have no Xero company here but
+  // are in the group (Invoice_Automation_Spec, 2 Dec 2026), so they aren't sent back.
+  companyNames: ["Hinkley Homes Management", "Hinkley Homes Stays Ltd", "Hinkley Homes Lettings Ltd", "Hinkley Homes Ltd", "Hinkley Homes Holdings", "Hinkley Homes Group Ltd", "Hinkley Homes Development Consultancy Ltd", "Simply Setup"],
+  // Company-overhead suppliers (e.g. 258 Accounts, each company's own accounts) may
+  // address VAT invoices to any group company (Invoice_Automation_Spec decision 10).
+  overheadSuppliers: "258 accounts",
   companyCostWords: "subscription,licence,license,software,xero,quickbooks,sage,accountancy,accounts fee,bookkeeping,payroll,year end,year-end,tax return,corporation tax,vat return,companies house,confirmation statement,insurance,bank charge,hosting,domain",
   internalDomain: "hinkleyhomes.co.uk",
   blockedSenderPatterns: "noreply,no-reply,donotreply,do-not-reply,mailer-daemon,postmaster",
@@ -272,6 +278,8 @@ export function normaliseExtraction(extraction: Extraction | null): { extraction
 
 export type ReadDocument = { source: IntakeDocument; extraction: Extraction | null; extractionError: string | null; docHash: string; base64: string; bodyText?: string };
 export type IntakeHistoryRow = { processedAt: Date; senderEmail: string | null; bounceKey: string | null; action: string | null };
+// Invoices already checked (last 12 months), for reused numbers and duplicates.
+export type PastInvoice = { internetMessageId: string; senderEmail: string | null; supplierName: string | null; invoiceNumber: string; total: number; processedAt: Date };
 export type Issue = { code: string; message: string; lines?: { text: string; amount: number | null; reference?: string }[] };
 export type DocIssues = { filename: string; invoice_number: string; supplier: string; currency: string; issues: Issue[] };
 
@@ -336,6 +344,18 @@ function linkInvoice(source: Source, docs: ReadDocument[]): { invoice_number: st
   return { invoice_number: x.invoice_number || (numM ? numM[1] : ""), total: x.total_gross != null ? x.total_gross : totM ? totM[1].replace(/\s/g, "") : "", platform: platform || "" };
 }
 
+// "INV-00123" and "inv 123" are the same invoice number.
+const invoiceKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
+// How well the AI must have read an invoice before a totals mismatch is sent back.
+const CLEAR_READ_MIN = 0.9;
+// A sort code, 8-digit account number or IBAN written in the email.
+const BANK_IN_BODY = /sort\s*code\s*[:.-]?\s*\d{2}[\s-]?\d{2}[\s-]?\d{2}|account\s*(?:no\.?|number)\s*[:.-]?\s*\d{8}\b|\biban\s*[:.-]?\s*[A-Z]{2}\d{2}/i;
+function emailBodyText(docs: ReadDocument[]): string {
+  let body = "";
+  for (const d of docs) if (d.source.source_type === "email_body" && d.base64) body += `\n${Buffer.from(d.base64, "base64").toString("utf8")}`;
+  return body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ");
+}
+
 // A supplier asking to be paid by bank transfer before they invoice, in the
 // email itself (e.g. AO Business "Your pending BACS order": "This is not a Tax
 // invoice"). Michelle pays these through Telleroo with no Xero bill, so they go
@@ -382,6 +402,7 @@ export function checkEmail(input: {
   mode: Mode;
   aliases: { alias: string; organisation: string }[] | null;
   history: IntakeHistoryRow[];
+  pastInvoices?: PastInvoice[];
   now?: number;
 }): CheckResult {
   const cfg = INTAKE_CONFIG;
@@ -398,6 +419,8 @@ export function checkEmail(input: {
     return companyCostWords.some((wd) => t.includes(` ${wd.replace(/[^a-z0-9]+/g, " ").trim()} `));
   };
   const sentActions = ["bounce_sent", "draft_created", "shadow_proposed"];
+  const overheadSuppliers = cfg.overheadSuppliers.toLowerCase().split(",").map((x) => normName(x)).filter(Boolean);
+  const past = input.pastInvoices ?? [];
 
   const invoices = docs.filter((d) => d.extraction && d.extraction.is_invoice === true);
   const senderEmail = String(s.from_email || "").toLowerCase();
@@ -453,6 +476,26 @@ export function checkEmail(input: {
         else if (!matchCompany(bt) && !aliasFileOk) reviewReasons.push({ code: "alias_file_unreadable", message: `Addressed to "${(x.addressed_to || {}).name}", which is not on the company list, and the company aliases could not be read, so it was not bounced.` });
         else if (!matchCompany(bt)) di.push({ code: "bill_to_wrong", message: `The invoice is addressed to "${(x.addressed_to || {}).name}", which is not one of our companies.` });
       }
+      // VAT (Invoice_Automation_Spec decision 10 and 5.2): a VAT invoice shows a VAT number
+      // and is addressed to Hinkley Homes Ltd or EDJ Investments Ltd, unless it's from a
+      // company-overhead supplier (or every line is a company cost such as accountancy).
+      const vatCharged = (num((x.totals || {}).vat) ?? 0) > 0.009 || lines.some((l) => (num(l.vat) ?? 0) > 0.009);
+      if (vatCharged) {
+        if (!String(supplier.vat_number || "").replace(/[^A-Za-z0-9]/g, "")) di.push({ code: "vat_no_number", message: "VAT is charged, but the invoice doesn't show your VAT number." });
+        const bt = normName((x.addressed_to || {}).name);
+        const overhead = overheadSuppliers.some((o) => ` ${normName(name)} `.includes(` ${o} `)) || (lines.length > 0 && lines.every(isCompanyCost));
+        const vatOk = matchCompany(bt) === "Hinkley Homes Ltd" || ` ${bt} `.includes(" edj investments ");
+        if (bt && matchCompany(bt) && !vatOk && !overhead) di.push({ code: "vat_bill_to", message: `VAT is charged, so the invoice must be addressed to Hinkley Homes Ltd (or EDJ Investments Ltd for EDJ's development work), not "${(x.addressed_to || {}).name}".` });
+      }
+      // Reused invoice numbers (5.2, added 11 Nov 2026) and copies of an invoice already received.
+      if (x.invoice_number && x.document_type !== "credit_note" && totalGross !== null) {
+        const key = invoiceKey(x.invoice_number);
+        const sameSupplier = (p: PastInvoice) => (!!p.senderEmail && p.senderEmail.toLowerCase() === senderEmail) || (!!name && !!p.supplierName && normName(p.supplierName) === normName(name));
+        const earlier = key ? past.filter((p) => p.internetMessageId !== s.message_id && invoiceKey(p.invoiceNumber) === key && sameSupplier(p)) : [];
+        const differs = earlier.find((p) => Math.abs(p.total - totalGross) > 0.01);
+        if (differs) di.push({ code: "invoice_number_reused", message: `Invoice number ${x.invoice_number} was already used on an invoice for ${money(differs.total, cur)}. Please reissue this invoice with a new invoice number.` });
+        else if (earlier.length) reviewReasons.push({ code: "possible_duplicate", message: `Looks like a copy of invoice ${x.invoice_number} already received on ${new Date(earlier[0].processedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Check it isn't paid twice.` });
+      }
       if (x.document_type !== "credit_note" && lines.length) {
         const amounts = lines.map((l) => {
           const gross = num(l.gross); if (gross !== null) return gross;
@@ -471,11 +514,18 @@ export function checkEmail(input: {
         if (missing.length) di.push({ code: "property_missing", message: "These lines do not say which property they are for.", lines: missing });
         if (incomplete.length) di.push({ code: "property_incomplete", message: "These lines give only part of a property address (for example a number with no street or name).", lines: incomplete });
         const sum = r2(amounts.reduce<number>((a, b) => a + (b || 0), 0));
-        if (totalGross !== null && !amounts.some((a) => a === null) && Math.abs(sum - totalGross) > 0.02) reviewReasons.push({ code: "totals_mismatch", message: `Lines add up to ${money(sum, cur)} but the total is ${money(totalGross, cur)}.` });
+        // Lines that don't add up go back to the supplier (5.2) only when the invoice read
+        // cleanly; otherwise a person checks, as the AI sometimes misses a line (Cole 012).
+        if (totalGross !== null && !amounts.some((a) => a === null) && Math.abs(sum - totalGross) > 0.02) {
+          const clearRead = !p.extractionError && (num(x.legibility_confidence) ?? 0) >= CLEAR_READ_MIN && !(Array.isArray(x.extraction_notes) && x.extraction_notes.length);
+          (clearRead ? di : reviewReasons).push({ code: "totals_mismatch", message: `The lines add up to ${money(sum, cur)}, but the invoice total is ${money(totalGross, cur)}.` });
+        }
       }
       if (di.length) docIssues.push({ filename: p.source.filename || "", invoice_number: x.invoice_number || "", supplier: name, currency: cur, issues: di });
     }
     issues = docIssues;
+    // Bank details in the email itself are always checked by a person, never passed (5.1).
+    if (BANK_IN_BODY.test(emailBodyText(docs))) reviewReasons.push({ code: "bank_details_in_email", message: "The email itself gives bank details. Check them against the invoice and the supplier's usual details before paying." });
     const flat = docIssues.flatMap((d) => d.issues);
     if (!flat.length && !reviewReasons.length) verdict = "pass";
     else if (!flat.length) verdict = "review";
