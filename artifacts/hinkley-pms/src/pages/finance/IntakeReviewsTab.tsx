@@ -81,7 +81,7 @@ export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }
         </section>
       )}
       <p className="hh-fin-foot">
-        Sent here by the accounts inbox intake check when it can't be sure it read an invoice right, or when asking the supplier to reissue it would be unsafe. The supplier hasn't been contacted. Once marked done or dismissed, or once the invoice is in Xero (same invoice number with the same supplier or total), it is removed from this list.
+        Sent here by the accounts inbox intake check when it can't be sure it read an invoice right, or when asking the supplier to reissue it would be unsafe. The supplier hasn't been contacted. Once marked done or dismissed, once the invoice is in Xero (same invoice number with the same supplier or total), or once its email is tagged Red, Telleroo or paid in accounts@, it is removed from this list.
       </p>
 
       {acting && <ReviewModal review={acting.review} outcome={acting.outcome} onClose={() => setActing(null)} onDone={(message) => { setActing(null); flash(message); }} />}

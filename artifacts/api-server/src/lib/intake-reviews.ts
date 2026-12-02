@@ -10,6 +10,7 @@ import {
 } from "@workspace/db";
 import { supplierKey } from "./bill-checks";
 import { logger } from "./logger";
+import { intakeTrackers } from "./pay-run-tracker";
 
 // Inbox intake check (n8n "Hinkley Intake check"): emails to accounts@ it sent
 // for review are posted here and listed on the Invoices page ("For review").
@@ -256,14 +257,36 @@ async function clearReviews(): Promise<number> {
     const after = { outcome: row.status, note: row.resolution, resolvedAt: row.resolvedAt?.toISOString() ?? null };
     if (await removeIntakeReview(row, `intake_review.${row.status}`, after, { email: row.resolvedBy })) cleared += 1;
   }
-  const open = rows.filter((item) => item.status === "open" && item.invoiceNumber && invoiceKey(item.invoiceNumber));
-  if (!open.length) return cleared;
-  const bills = await xeroBillsNumbered([...new Set(open.map((item) => invoiceKey(item.invoiceNumber!)))]);
-  for (const row of open) {
-    const bill = findXeroBill(row, bills);
-    if (bill && (await removeIntakeReview(row, "intake_review.in_xero", { inXero: bill }, { email: null }))) cleared += 1;
+  const numbered = rows.filter((item) => item.status === "open" && item.invoiceNumber && invoiceKey(item.invoiceNumber));
+  const inXero = new Set<string>();
+  if (numbered.length) {
+    const bills = await xeroBillsNumbered([...new Set(numbered.map((item) => invoiceKey(item.invoiceNumber!)))]);
+    for (const row of numbered) {
+      const bill = findXeroBill(row, bills);
+      if (bill && (await removeIntakeReview(row, "intake_review.in_xero", { inXero: bill }, { email: null }))) { cleared += 1; inXero.add(row.id); }
+    }
   }
+  cleared += await clearTaggedInAccounts(rows.filter((item) => item.status === "open" && !inXero.has(item.id)));
   if (cleared) logger.info({ cleared }, "Intake reviews cleared");
+  return cleared;
+}
+
+// Reviews whose email the accounts team has already tagged Red (validated),
+// Telleroo or paid in accounts@: a person has checked the invoice, which is what
+// For review asks for (2 Dec 2026: 37 of 50 open reviews were tagged but never
+// ticked off, many of them card purchases that never become a Xero bill).
+// If accounts@ can't be read, nothing is cleared this time.
+const DEALT_WITH: Record<string, string> = { validated: "Red (validated)", telleroo: "Telleroo", paid: "paid" };
+async function clearTaggedInAccounts(open: InvoiceIntakeReview[]): Promise<number> {
+  if (!open.length) return 0;
+  const trackers = await intakeTrackers(open.map((row) => ({ internetMessageId: row.internetMessageId, processedAt: row.receivedAt ?? row.createdAt })));
+  if (trackers.error) return 0;
+  let cleared = 0;
+  for (const row of open) {
+    const state = trackers.byMessage.get(row.internetMessageId)?.state;
+    const tag = state ? DEALT_WITH[state] : undefined;
+    if (tag && (await removeIntakeReview(row, "intake_review.tagged_in_accounts", { taggedInAccounts: tag }, { email: null }))) cleared += 1;
+  }
   return cleared;
 }
 
