@@ -258,6 +258,14 @@ export function planBill(
     if (!target) {
       m = ref ? matchText(ref, props, ctx.aliases) : { kind: "none" };
       if (m.kind === "none") m = matchText(desc, props, ctx.aliases);
+      // The same property is in several companies' Property lists (e.g. "31 Lyndale Avenue"
+      // in Lettings and Holdings, "HMO - 31 Lyndale Avenue" in Ltd): use the one in the company
+      // the bill is in, else the company it's addressed to. On 2 Dec 2026 this held 34 of 39
+      // "ambiguous" lines whose bill company had the property, so no bill was ever planned.
+      if (m.kind === "ambiguous") {
+        const own = m.candidates.find((c) => c.tenantId === xr.tenantId) ?? (billedTo ? m.candidates.find((c) => c.tenantId === billedTo.tenantId) : undefined);
+        if (own) m = { kind: "match", target: own, via: "name" };
+      }
       if (m.kind === "match") { target = m.target; via = m.via; }
     }
     const base: PlanLine = { index: li, description: String(l.description ?? ""), serviceDate: ymd(l.service_date), amount, category: String(l.suggested_category ?? ""), jobType: String(l.suggested_job_type ?? "") };
