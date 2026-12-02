@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ExternalLink, MessageSquareReply, Settings } from "lucide-react";
+import { AlertTriangle, ExternalLink, Mail, MessageSquareReply, Settings } from "lucide-react";
 import {
   getGetBillCodingSettingsQueryKey,
   getGetTrackingOptionsQueryKey,
   getListBillReviewsQueryKey,
+  getListBillsInXeroQueryKey,
   useAnswerBillReview,
   useGetBillCodingSettings,
   useGetTrackingOptions,
   useListBillReviews,
+  useListBillsInXero,
   useUpdateBillCodingSettings,
   type BillCodingSettings,
+  type BillsInXero,
   type BillReview,
   type BillReviewStatus,
   type BillReviewView,
@@ -40,7 +43,10 @@ const STATUS: Record<BillReviewStatus, [string, string]> = {
   updated_draft: ["Property added in Xero", "completed"],
   not_invoice: ["Not an invoice", "na"],
 };
-const VIEWS: [BillReviewView, string][] = [["action", "Needs action"], ["planned", "Planned"], ["done", "Written to Xero"], ["ignored", "Not invoices"], ["all", "All"]];
+// "done" shows every caught invoice found in Xero (InXeroList), not only bills the app wrote.
+const VIEWS: [BillReviewView, string][] = [["action", "Needs action"], ["planned", "Planned"], ["done", "In Xero"], ["ignored", "Not invoices"], ["all", "All"]];
+const XERO_STATUS: Record<string, [string, string]> = { DRAFT: ["Draft", "pending"], SUBMITTED: ["Awaiting approval", "pending"], AUTHORISED: ["Approved", "confirmed"], PAID: ["Paid", "paid"] };
+const VERDICT: Record<string, string> = { pass: "Passed the inbox check", bounce: "Sent back by the inbox check", review: "For review" };
 const NEED_REASON: Record<string, string> = {
   no_property_text: "No property written on this line",
   no_match: "The property written doesn't match a Xero property",
@@ -52,9 +58,11 @@ const OVERHEAD = "__overhead__";
 export function BillCodingTab({ get, setParams, flash }: { get: (key: string) => string; setParams: (change: Record<string, string>) => void; flash: (message: string) => void }) {
   const view = (VIEWS.some(([key]) => key === get("view")) ? get("view") : "action") as BillReviewView;
   const query = useListBillReviews({ view }, { query: { queryKey: getListBillReviewsQueryKey({ view }), staleTime: 60_000 } });
+  const inXero = useListBillsInXero({ query: { queryKey: getListBillsInXeroQueryKey(), staleTime: 60_000 } });
   const [answering, setAnswering] = useState<BillReview | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const data = query.data;
+  const countFor = (key: BillReviewView): number | undefined => (key === "all" ? undefined : key === "done" ? inXero.data?.inXeroCount : data?.counts[key]);
 
   return (
     <>
@@ -76,15 +84,16 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
         {VIEWS.map(([key, label]) => (
           <button key={key} type="button" className={`hh-inv-company ${view === key ? "active" : ""} ${key === "action" && data?.counts.action ? "has" : ""}`} aria-pressed={view === key} onClick={() => setParams({ view: key === "action" ? "" : key })}>
             <span>{label}</span>
-            {data && key !== "all" && <strong>{data.counts[key]}</strong>}
+            {key !== "all" && countFor(key) !== undefined && <strong>{countFor(key)}</strong>}
           </button>
         ))}
       </div>
 
-      {query.isLoading && <section className="panel hh-fin-note">Loading bills…</section>}
-      {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bill coding could not be loaded: {errorText(query.error)}</p>}
+      {view === "done" && <InXeroList query={inXero} />}
+      {view !== "done" && query.isLoading && <section className="panel hh-fin-note">Loading bills…</section>}
+      {view !== "done" && query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bill coding could not be loaded: {errorText(query.error)}</p>}
 
-      {data && (
+      {view !== "done" && data && (
         <section className="panel table-panel">
           <div className="table-wrap">
             <table className="hh-fin-table">
@@ -132,6 +141,55 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
       {answering && <AnswerModal review={answering} onClose={() => setAnswering(null)} onDone={(message) => { setAnswering(null); flash(message); }} />}
       {settingsOpen && <CodingSettingsModal onClose={() => setSettingsOpen(false)} onSaved={(message) => { setSettingsOpen(false); flash(message); }} />}
     </>
+  );
+}
+
+// In Xero: every invoice caught in accounts@ (last 90 days) checked against Xero's
+// bills (same invoice number with the same supplier or total), with the bill's
+// company and status. "Not found" lists the caught invoices with no bill in Xero yet.
+function InXeroList({ query }: { query: { data?: BillsInXero; isLoading: boolean; isError: boolean; error: unknown } }) {
+  const [showMissing, setShowMissing] = useState(false);
+  const data = query.data;
+  const rows = (data?.items ?? []).filter((item) => item.inXero !== showMissing);
+  if (query.isLoading) return <section className="panel hh-fin-note">Checking invoices against Xero…</section>;
+  if (query.isError || !data) return <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Invoices couldn't be checked against Xero: {errorText(query.error)}</p>;
+  return (
+    <section className="panel table-panel">
+      <div className="panel-head">
+        <div>
+          <div className="panel-title">{showMissing ? "Not found in Xero" : "Invoices in Xero"}</div>
+          <div className="panel-caption">Invoices caught in accounts@ in the last 90 days, matched to Xero's bills by invoice number and supplier or total. Xero as of {when(data.asOf)}.</div>
+        </div>
+        <button type="button" className="button" onClick={() => setShowMissing(!showMissing)}>{showMissing ? `Show in Xero (${data.inXeroCount})` : `Show not found (${data.notFoundCount})`}</button>
+      </div>
+      <div className="table-wrap">
+        <table className="hh-fin-table">
+          <thead><tr><th>Invoice</th><th className="num">Total</th><th>{showMissing ? "Inbox check" : "In Xero"}</th><th aria-label="Open" /></tr></thead>
+          <tbody>
+            {rows.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <span className="hh-inv-head"><strong className="hh-nowrap">{item.number ?? "—"}</strong></span>
+                  <span className="hh-inv-contact">{item.supplier ?? "Unknown supplier"}</span>
+                  <small className="hh-fin-sub">Received {when(item.receivedAt)}</small>
+                </td>
+                <td className="num">{item.total === null ? "—" : pence.format(item.total)}</td>
+                <td className="hh-chk-summary">
+                  {item.inXero && item.xeroStatus ? <span className={`status ${XERO_STATUS[item.xeroStatus][1]}`}>{XERO_STATUS[item.xeroStatus][0]}</span> : <span className="status na">Not in Xero yet</span>}
+                  {item.company && <small className="hh-fin-sub">{item.company}{item.writtenByApp ? " · written by the app" : ""}</small>}
+                  {!item.inXero && <small className="hh-fin-sub">{VERDICT[item.verdict] ?? item.verdict}</small>}
+                </td>
+                <td className="hh-inv-actions">
+                  {item.emailLink && <a className="icon-btn" href={item.emailLink} target="_blank" rel="noreferrer" title="Open the email in accounts@" aria-label="Open the email in accounts@"><Mail size={15} /></a>}
+                  {item.xeroUrl && <a className="icon-btn" href={item.xeroUrl} target="_blank" rel="noreferrer" title="Open the bill in Xero" aria-label="Open the bill in Xero"><ExternalLink size={15} /></a>}
+                </td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={4}><div className="empty-state"><h3>Nothing here</h3><p>{showMissing ? "Every caught invoice is in Xero." : "None of the caught invoices were found in Xero yet."}</p></div></td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

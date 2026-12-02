@@ -30,6 +30,7 @@ import type {
   BillCodingSettingsUpdate,
   BillReviewAnswers,
   BillReviewList,
+  BillsInXero,
   BuildingCreate,
   BuildingSummary,
   CheckRun,
@@ -7432,6 +7433,83 @@ export const useRunChecksNow = <TError = ErrorType<void>,
       > => {
       return useMutation(getRunChecksNowMutationOptions(options));
     }
+
+export const getListBillsInXeroUrl = () => {
+
+
+
+
+  return `/api/bill-coding/in-xero`
+}
+
+/**
+ * @summary Invoices caught in accounts@ in the last 90 days, each checked against Xero's bills (same invoice number with the same supplier or total), with the bill's company and status when found
+ */
+export const listBillsInXero = async ( options?: Parameters<typeof customFetch>[1]): Promise<BillsInXero> => {
+
+  return customFetch<BillsInXero>(getListBillsInXeroUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBillsInXeroQueryKey = () => {
+    return [
+    `/api/bill-coding/in-xero`
+    ] as const;
+    }
+
+
+export const getListBillsInXeroQueryOptions = <TData = Awaited<ReturnType<typeof listBillsInXero>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBillsInXero>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBillsInXeroQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBillsInXero>>> = ({ signal }) => listBillsInXero({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBillsInXero>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListBillsInXeroQueryResult = NonNullable<Awaited<ReturnType<typeof listBillsInXero>>>
+export type ListBillsInXeroQueryError = ErrorType<void>
+
+
+/**
+ * @summary Invoices caught in accounts@ in the last 90 days, each checked against Xero's bills (same invoice number with the same supplier or total), with the bill's company and status when found
+ */
+
+export function useListBillsInXero<TData = Awaited<ReturnType<typeof listBillsInXero>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listBillsInXero>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListBillsInXeroQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListBillReviewsUrl = (params?: ListBillReviewsParams,) => {
   const normalizedParams = new URLSearchParams();

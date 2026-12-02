@@ -1854,6 +1854,20 @@ paths:
           description: A run is already in progress
         "503":
           description: Database or Xero gateway is not configured
+  /bill-coding/in-xero:
+    get:
+      operationId: listBillsInXero
+      tags: [xero]
+      summary: Invoices caught in accounts@ in the last 90 days, each checked against Xero's bills (same invoice number with the same supplier or total), with the bill's company and status when found
+      responses:
+        "200":
+          description: Caught invoices, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillsInXero"
+        "503":
+          description: The database is not configured
   /bill-coding/reviews:
     get:
       operationId: listBillReviews
@@ -2696,6 +2710,57 @@ components:
           items:
             $ref: "#/components/schemas/PayRunNotInXero"
       required: [asOf, complete, trackerError, bills, toApprove, notInXero]
+    BillsInXero:
+      type: object
+      properties:
+        asOf:
+          description: When the open bills were read from Xero
+          type: string
+        inXeroCount:
+          type: integer
+        notFoundCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillInXero"
+      required: [asOf, inXeroCount, notFoundCount, items]
+    BillInXero:
+      type: object
+      properties:
+        id:
+          description: The intake check's id for the email
+          type: string
+        receivedAt:
+          type: string
+        supplier:
+          type: ["string", "null"]
+        number:
+          type: ["string", "null"]
+        total:
+          type: ["number", "null"]
+        verdict:
+          description: What the inbox check made of it (pass, bounce, review)
+          type: string
+        inXero:
+          type: boolean
+        company:
+          description: The Xero company the bill is in, when found
+          type: ["string", "null"]
+        xeroStatus:
+          description: The bill's status in Xero, when found
+          oneOf:
+            - type: string
+              enum: [DRAFT, SUBMITTED, AUTHORISED, PAID]
+            - type: "null"
+        xeroUrl:
+          type: ["string", "null"]
+        writtenByApp:
+          description: The app's bill coding wrote or updated this bill in Xero
+          type: boolean
+        emailLink:
+          type: ["string", "null"]
+      required: [id, receivedAt, supplier, number, total, verdict, inXero, company, xeroStatus, xeroUrl, writtenByApp, emailLink]
     XeroSnapshotStatus:
       type: object
       properties:

@@ -3194,6 +3194,30 @@ export const RunChecksNowResponse = zod.object({
 
 
 /**
+ * @summary Invoices caught in accounts@ in the last 90 days, each checked against Xero's bills (same invoice number with the same supplier or total), with the bill's company and status when found
+ */
+export const ListBillsInXeroResponse = zod.object({
+  "asOf": zod.string().describe('When the open bills were read from Xero'),
+  "inXeroCount": zod.number().int(),
+  "notFoundCount": zod.number().int(),
+  "items": zod.array(zod.object({
+  "id": zod.string().describe('The intake check\'s id for the email'),
+  "receivedAt": zod.string(),
+  "supplier": zod.string().nullable(),
+  "number": zod.string().nullable(),
+  "total": zod.number().nullable(),
+  "verdict": zod.string().describe('What the inbox check made of it (pass, bounce, review)'),
+  "inXero": zod.boolean(),
+  "company": zod.string().nullable().describe('The Xero company the bill is in, when found'),
+  "xeroStatus": zod.union([zod.enum(['DRAFT', 'SUBMITTED', 'AUTHORISED', 'PAID']),zod.null()]).describe('The bill\'s status in Xero, when found'),
+  "xeroUrl": zod.string().nullable(),
+  "writtenByApp": zod.boolean().describe('The app\'s bill coding wrote or updated this bill in Xero'),
+  "emailLink": zod.string().nullable()
+}))
+})
+
+
+/**
  * @summary Supplier bills the bill coding workflow has read, latest review per bill
  */
 export const ListBillReviewsQueryParams = zod.object({

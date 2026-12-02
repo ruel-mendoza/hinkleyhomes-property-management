@@ -225,6 +225,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Look at bills waiting for an answer.",
           "Pick the property (or overhead) each held line is for.",
           "Your answer is remembered, so the same line is coded automatically next time.",
+          "In Xero lists the invoices from accounts@ that are already in Xero, with their company and status (draft, awaiting approval, approved or paid). Click Show not found for the ones still to enter.",
         ],
       },
       pay: {

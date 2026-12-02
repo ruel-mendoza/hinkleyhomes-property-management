@@ -650,6 +650,55 @@ export interface PayRunCandidates {
 }
 
 /**
+ * The bill's status in Xero, when found
+ */
+export type BillInXeroXeroStatus = typeof BillInXeroXeroStatus[keyof typeof BillInXeroXeroStatus] | null;
+
+
+export const BillInXeroXeroStatus = {
+  DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
+  AUTHORISED: 'AUTHORISED',
+  PAID: 'PAID',
+} as const;
+
+export interface BillInXero {
+  /** The intake check's id for the email */
+  id: string;
+  receivedAt: string;
+  /** @nullable */
+  supplier: string | null;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  total: number | null;
+  /** What the inbox check made of it (pass, bounce, review) */
+  verdict: string;
+  inXero: boolean;
+  /**
+     * The Xero company the bill is in, when found
+     * @nullable
+     */
+  company: string | null;
+  /** The bill's status in Xero, when found */
+  xeroStatus: BillInXeroXeroStatus;
+  /** @nullable */
+  xeroUrl: string | null;
+  /** The app's bill coding wrote or updated this bill in Xero */
+  writtenByApp: boolean;
+  /** @nullable */
+  emailLink: string | null;
+}
+
+export interface BillsInXero {
+  /** When the open bills were read from Xero */
+  asOf: string;
+  inXeroCount: number;
+  notFoundCount: number;
+  items: BillInXero[];
+}
+
+/**
  * snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up)
  */
 export type XeroSnapshotStatusSource = typeof XeroSnapshotStatusSource[keyof typeof XeroSnapshotStatusSource];

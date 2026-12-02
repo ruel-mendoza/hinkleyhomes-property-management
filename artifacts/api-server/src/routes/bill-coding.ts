@@ -29,6 +29,7 @@ import {
   GetTrackingOptionsResponse,
   ListBillReviewsQueryParams,
   ListBillReviewsResponse,
+  ListBillsInXeroResponse,
   ListPropertyAliasesResponse,
   UpdateBillCodingSettingsBody,
   UpdateBillCodingSettingsResponse,
@@ -37,6 +38,7 @@ import {
   UpdatePropertyAliasResponse,
 } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
+import { billsInXero } from "../lib/bills-in-xero";
 import { aliasKey, companyKey, companyName, getCodingSettings, latestReviews, saveAnswers, saveCodingSettings, trackingOptions } from "../lib/bill-coding";
 
 // Bill coding (Finance checks > Bill coding) and the Property aliases page.
@@ -110,6 +112,15 @@ function reviewView(row: BillCodingReview) {
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+// Bill coding > In Xero: caught invoices checked against Xero's bills (lib/bills-in-xero.ts).
+router.get("/bill-coding/in-xero", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  try { res.json(ListBillsInXeroResponse.parse(await billsInXero())); } catch (error) {
+    req.log.error({ err: error }, "Bills in Xero could not be listed");
+    res.status(503).json({ error: "Invoices couldn't be checked against Xero just now." });
+  }
+});
 
 router.get("/bill-coding/reviews", async (req, res): Promise<void> => {
   if (!isDatabaseConfigured()) {

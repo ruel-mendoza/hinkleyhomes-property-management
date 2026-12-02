@@ -205,10 +205,10 @@ export async function removeIntakeReview(row: InvoiceIntakeReview, action: strin
 }
 
 // "INV-00123" and "inv 123" are the same invoice number.
-const invoiceKey = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
+export const invoiceKey = (value: string): string => value.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+/, "");
 const invoiceKeySql = (column: AnyColumn) => sql<string>`ltrim(regexp_replace(upper(${column}), '[^A-Z0-9]', '', 'g'), '0')`;
 
-type XeroBill = { source: "xero_bill_history" | "bill_coding"; xeroBillId: string; company: string; supplierName: string | null; billNumber: string | null; total: number | null; status: string | null };
+export type XeroBill = { source: "xero_bill_history" | "bill_coding" | "snapshot"; xeroBillId: string; company: string; supplierName: string | null; billNumber: string | null; total: number | null; status: string | null };
 
 // Same invoice number, and the same supplier or the same total. A number on its
 // own is not enough: different suppliers reuse "INV-001".
@@ -227,7 +227,7 @@ export function findXeroBill(review: Pick<InvoiceIntakeReview, "invoiceNumber" |
 // Bills Xero has with these invoice numbers: those the daily checks stored
 // (submitted, approved or paid) and drafts bill coding has read or written.
 // Bills since voided or deleted in Xero don't count.
-async function xeroBillsNumbered(keys: string[]): Promise<XeroBill[]> {
+export async function xeroBillsNumbered(keys: string[]): Promise<XeroBill[]> {
   const h = xeroBillHistoryTable;
   const b = billCodingReviewsTable;
   const [history, coded] = await Promise.all([
