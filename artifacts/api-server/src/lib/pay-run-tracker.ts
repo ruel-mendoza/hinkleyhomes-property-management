@@ -1,8 +1,9 @@
 import { inArray, sql } from "drizzle-orm";
-import { getDb, invoiceIntakeChecksTable } from "@workspace/db";
+import { companyAliasesTable, getDb, invoiceIntakeChecksTable } from "@workspace/db";
+import { COMPANIES } from "../routes/money";
 import { supplierKey } from "./bill-checks";
 import { readMicrosoftGraphEnv } from "./integrations-env";
-import { INTAKE_CONFIG } from "./intake-rules";
+import { INTAKE_CONFIG, XERO_ORGANISATION_NAMES } from "./intake-rules";
 import { logger } from "./logger";
 import { graphGet, graphSend } from "./ms-graph";
 
@@ -10,8 +11,8 @@ import { graphGet, graphSend } from "./ms-graph";
 // 2026): Michelle tags each invoice email Red once it is validated and
 // Telleroo (purple) once it is uploaded to Telleroo. Green and "Already Paid"
 // mark it paid (seen on almost every Telleroo invoice; to confirm with
-// Michelle). HH Ltd / EDJ Investments say which company the cost is for, not who
-// pays, so they aren't checked against the Xero company.
+// Michelle). Blue tags (HH Ltd, EDJ Investments) say which company the invoice
+// is for; the pay run warns when the bill is in another Xero company (companyTagLookup).
 //
 // New pay run only offers bills whose invoice email is validated and not yet in
 // Telleroo or paid. Each bill is found by searching accounts@ for its invoice
@@ -104,6 +105,48 @@ export async function trackBills(bills: TrackerBill[]): Promise<{ byKey: Map<str
   return { byKey, error: null };
 }
 
+// ---- blue tags: which company the invoice is for --------------------------
+//
+// Michelle tags each validated invoice with the company it's for (Ed, 1 Dec
+// 2026: "BLUE for the relevant company"), e.g. "HH Ltd" or "EDJ Investments".
+// A tag counts as a company when its name exactly matches one of the five
+// companies, a Company names alias (with or without "Ltd"), or a built-in short
+// name. The pay run warns when a bill is in a different Xero company.
+
+const LTD_TENANT = "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef";
+const BUILT_IN_COMPANY_TAGS: Record<string, string> = { "hh ltd": LTD_TENANT, "hhl": LTD_TENANT };
+const normTag = (value: string) => value.toLowerCase().replace(/hinckley/g, "hinkley").replace(/\blimited\b/g, "ltd").replace(/[^a-z0-9]+/g, " ").trim();
+export type CompanyTag = { tenantId: string; name: string };
+let companyTagCache: { at: number; byTag: Map<string, string> } | null = null;
+
+export async function companyTagLookup(): Promise<(categories: string[]) => CompanyTag[]> {
+  if (!companyTagCache || Date.now() - companyTagCache.at > CACHE_MS) {
+    const byTag = new Map<string, string>(Object.entries(BUILT_IN_COMPANY_TAGS));
+    const add = (name: string, tenantId: string) => {
+      const n = normTag(name);
+      if (!n) return;
+      if (!byTag.has(n)) byTag.set(n, tenantId);
+      const short = n.replace(/ ltd$/, "");
+      if (short !== n && !byTag.has(short)) byTag.set(short, tenantId);
+    };
+    for (const company of COMPANIES) add(company.name, company.tenantId);
+    for (const [tenantId, name] of Object.entries(XERO_ORGANISATION_NAMES)) add(name, tenantId);
+    const aliases = await getDb().select({ alias: companyAliasesTable.alias, tenantId: companyAliasesTable.xeroTenantId }).from(companyAliasesTable).catch(() => []);
+    for (const row of aliases) add(row.alias, row.tenantId);
+    companyTagCache = { at: Date.now(), byTag };
+  }
+  const byTag = companyTagCache.byTag;
+  return (categories) => {
+    const found = new Map<string, CompanyTag>();
+    for (const tag of categories) {
+      const tenantId = byTag.get(normTag(tag));
+      const company = tenantId ? COMPANIES.find((item) => item.tenantId === tenantId) : undefined;
+      if (company) found.set(company.tenantId, { tenantId: company.tenantId, name: company.name });
+    }
+    return [...found.values()];
+  };
+}
+
 // ---- the Inbox tab: tracker state of each email the intake check logged ----
 //
 // One paged read of accounts@ (every folder) for the window the rows cover,
@@ -135,8 +178,10 @@ async function taggedMailSince(since: Date): Promise<TaggedMail[]> {
 
 const tagState = (categories: string[]): TrackerState => stateOf([{ categories } as Email]);
 
-export async function intakeTrackers(rows: { internetMessageId: string; processedAt: Date }[]): Promise<{ byMessage: Map<string, { state: TrackerState; link: string | null }>; error: string | null }> {
-  const byMessage = new Map<string, { state: TrackerState; link: string | null }>();
+export type IntakeTrackerInfo = { state: TrackerState; link: string | null; companies: CompanyTag[] };
+
+export async function intakeTrackers(rows: { internetMessageId: string; processedAt: Date }[]): Promise<{ byMessage: Map<string, IntakeTrackerInfo>; error: string | null }> {
+  const byMessage = new Map<string, IntakeTrackerInfo>();
   if (!rows.length) return { byMessage, error: null };
   if (!readMicrosoftGraphEnv()) return { byMessage, error: "Microsoft 365 isn't set up, so the accounts@ tags can't be read." };
   const oldest = Math.min(...rows.map((row) => row.processedAt.getTime()));
@@ -149,11 +194,12 @@ export async function intakeTrackers(rows: { internetMessageId: string; processe
     logger.warn({ err: error }, "Inbox tab: accounts@ tags could not be read");
     return { byMessage, error: `The accounts@ tags couldn't be read just now (${error instanceof Error ? error.message : "Microsoft 365 error"}).` };
   }
+  const companiesOf = await companyTagLookup();
   const byId = new Map(mails.filter((mail) => mail.internetMessageId).map((mail) => [mail.internetMessageId!, mail]));
   for (const row of rows) {
     const mail = byId.get(row.internetMessageId);
     if (!mail) continue; // older than the window or deleted: shown as unknown
-    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink });
+    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink, companies: companiesOf(mail.categories) });
   }
   return { byMessage, error: null };
 }

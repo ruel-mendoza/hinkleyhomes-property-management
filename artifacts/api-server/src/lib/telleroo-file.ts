@@ -4,7 +4,7 @@ import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
 import { VERIFIABLE_CODES } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
-import { invoiceChecks, invoiceReadings, tagUploaded, trackBills, type TrackerState } from "./pay-run-tracker";
+import { companyTagLookup, invoiceChecks, invoiceReadings, tagUploaded, trackBills, type CompanyTag, type TrackerState } from "./pay-run-tracker";
 import { payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
 
@@ -158,6 +158,14 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
 }
 
 const billKey = (tenantId: string, billId: string) => `${tenantId}|${billId.toLowerCase()}`;
+
+// The blue company tag on the bill's invoice email(s) in accounts@, against the
+// Xero company the bill is in. A warning, not a block: staff decide.
+function companyCheck(bill: { tenantId: string; company: string }, track: { emails?: { categories: string[] }[] }, companiesOf: (categories: string[]) => CompanyTag[]): string[] {
+  const tagged = companiesOf((track.emails ?? []).flatMap((email) => email.categories));
+  if (!tagged.length || tagged.some((company) => company.tenantId === bill.tenantId)) return [];
+  return [`The invoice email is tagged for ${tagged.map((company) => company.name).join(" and ")} in accounts@, but this bill is in ${bill.company}'s Xero. Check it's in the right company.`];
+}
 // Bills that can go in a file: validated in the accounts@ tracker, or any bill if the tags can't be read.
 const payable = (state: TrackerState) => state === "validated" || state === "unknown";
 
@@ -169,7 +177,7 @@ export async function payRunCandidates() {
   const snapshot = await receivablesSnapshot();
   const bills = snapshot.bills.filter((bill) => bill.status === "AUTHORISED");
   const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [ctx, readings, tracker] = await Promise.all([payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed)]);
+  const [ctx, readings, tracker, companiesOf] = await Promise.all([payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), companyTagLookup()]);
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
   return {
     asOf: new Date(snapshot.at).toISOString(),
@@ -179,11 +187,11 @@ export async function payRunCandidates() {
       .map((bill, index) => {
         const key = keyed[index].key;
         const reading = readings.get(key);
-        const track = tracker.byKey.get(key) ?? { state: "unknown" as const, link: null };
+        const track = tracker.byKey.get(key) ?? { state: "unknown" as const, link: null, emails: [] };
         const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, invoiceBank: reading?.bank }, false);
         return {
           tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue,
-          ...check, tracker: track.state, checks: invoiceChecks(keyed[index], reading, keyed), emailLink: track.link,
+          ...check, tracker: track.state, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyCheck(bill, track, companiesOf)], emailLink: track.link,
         };
       })
       .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),

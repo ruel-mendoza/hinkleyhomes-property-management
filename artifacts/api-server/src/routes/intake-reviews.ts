@@ -93,6 +93,7 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
         fixedByAlias,
         tracker: trackers.byMessage.get(row.internetMessageId)?.state ?? "unknown",
         emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
+        companyTag: trackers.byMessage.get(row.internetMessageId)?.companies.map((company) => company.name).join(" and ") || null,
       })),
       counts,
       trackerError: trackers.error,

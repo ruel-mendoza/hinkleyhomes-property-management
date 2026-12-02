@@ -153,7 +153,10 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
                         <AliasFixes fixes={row.aliasFixes} onAdd={setAddingAlias} />
                       </td>
                       {showTracker && (
-                        <td>{row.verdict === "not_invoice" ? <small className="hh-fin-sub">—</small> : <span className={`status ${TRACKER[row.tracker][1]}`}>{TRACKER[row.tracker][0]}</span>}</td>
+                        <td className="hh-chk-summary">
+                          {row.verdict === "not_invoice" ? <small className="hh-fin-sub">—</small> : <span className={`status ${TRACKER[row.tracker][1]}`}>{TRACKER[row.tracker][0]}</span>}
+                          {row.verdict !== "not_invoice" && row.companyTag && <small className="hh-fin-sub" title="The company tag on the email in accounts@">For {row.companyTag}</small>}
+                        </td>
                       )}
                       <td>
                         <span className="hh-intake-files">
@@ -172,7 +175,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
         </section>
       )}
       <p className="hh-fin-foot">
-        Every email to accounts@ the intake check has looked at (the latest 500). Accounts shows the team's tags on the email in accounts@: Red is Validated, Telleroo is In Telleroo, Green or Already Paid is Paid. Saved copies open in SharePoint with your Microsoft 365 login; invoice links open the supplier's invoice page, so check the address before paying anything from it.
+        Every email to accounts@ the intake check has looked at (the latest 500). Accounts shows the team's tags on the email in accounts@: Red is Validated, Telleroo is In Telleroo, Green or Already Paid is Paid, and a company tag such as HH Ltd or EDJ Investments shows as "For …". Saved copies open in SharePoint with your Microsoft 365 login; invoice links open the supplier's invoice page, so check the address before paying anything from it.
       </p>
 
       {addingAlias?.kind === "company" && <CompanyAliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}

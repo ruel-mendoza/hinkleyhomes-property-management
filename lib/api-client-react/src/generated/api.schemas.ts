@@ -2931,6 +2931,11 @@ export interface IntakeCheck {
      * @nullable
      */
   emailLink: string | null;
+  /**
+     * The company the accounts team tagged the email for (blue tag, e.g. HH Ltd = Hinkley Homes Ltd, EDJ Investments = Hinkley Homes Holdings), or null
+     * @nullable
+     */
+  companyTag: string | null;
 }
 
 export type NoticeTone = typeof NoticeTone[keyof typeof NoticeTone];
