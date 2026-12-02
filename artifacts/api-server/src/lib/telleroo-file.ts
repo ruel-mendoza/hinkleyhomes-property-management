@@ -4,7 +4,7 @@ import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
 import { VERIFIABLE_CODES } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
-import { companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, tagUploaded, trackBills, type CompanyTag, type TrackerState } from "./pay-run-tracker";
+import { companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, tagUploaded, trackBills, type TrackerState } from "./pay-run-tracker";
 import { payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
 
@@ -158,14 +158,6 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
 }
 
 const billKey = (tenantId: string, billId: string) => `${tenantId}|${billId.toLowerCase()}`;
-
-// The blue company tag on the bill's invoice email(s) in accounts@, against the
-// Xero company the bill is in. A warning, not a block: staff decide.
-function companyCheck(bill: { tenantId: string; company: string }, track: { emails?: { categories: string[] }[] }, companiesOf: (categories: string[]) => CompanyTag[]): string[] {
-  const tagged = companiesOf((track.emails ?? []).flatMap((email) => email.categories));
-  if (!tagged.length || tagged.some((company) => company.tenantId === bill.tenantId)) return [];
-  return [`The invoice email is tagged for ${tagged.map((company) => company.name).join(" and ")} in accounts@, but this bill is in ${bill.company}'s Xero. Check it's in the right company.`];
-}
 // Bills that can go in a file: validated in the accounts@ tracker, or any bill if the tags can't be read.
 const payable = (state: TrackerState) => state === "validated" || state === "unknown";
 
@@ -206,7 +198,7 @@ export async function payRunCandidates() {
         const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, invoiceBank: reading?.bank }, false);
         return {
           tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue,
-          ...check, tracker: track.state, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyCheck(bill, track, companiesOf)], emailLink: track.link,
+          ...check, tracker: track.state, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyMismatch(bill, track, companiesOf)], emailLink: track.link,
         };
       })
       .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),

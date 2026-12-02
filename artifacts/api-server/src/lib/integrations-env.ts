@@ -146,6 +146,26 @@ export function readReminderWebhookEnv(): ReminderWebhookEnvResult {
   return { status: "configured", url, key: gateway.key };
 }
 
+// The n8n "Approve bills" workflow's webhook (n8n/Hinkley Approve bills (PMS-controlled).json),
+// which sets supplier bills to AUTHORISED in Xero. It shares the gateway's key.
+export function readApproveWebhookEnv(): ReminderWebhookEnvResult {
+  const url = read("N8N_APPROVE_WEBHOOK_URL");
+  const gateway = readXeroGatewayEnv();
+  if (!url || gateway.status !== "configured") return { status: "unconfigured" };
+  try {
+    if (new URL(url).protocol !== "https:") return { status: "unconfigured" };
+  } catch {
+    return { status: "unconfigured" };
+  }
+  return { status: "configured", url, key: gateway.key };
+}
+
+// Who may approve supplier bills from the app: a comma-separated list of staff
+// emails in the BILL_APPROVERS secret. Empty means nobody can.
+export function readBillApprovers(): string[] {
+  return (read("BILL_APPROVERS") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
+}
+
 export type XeroConfig = {
   clientId: string;
   clientSecret: string;

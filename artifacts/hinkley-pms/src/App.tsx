@@ -41,6 +41,7 @@ import { bankFeedQueryOptions } from '@/pages/finance/BankFeedPage';
 import { MoneyTrend } from '@/pages/finance/MoneyTrend';
 import { ReceivablesStrip } from '@/pages/finance/XeroLedger';
 import { PayRunsStrip } from '@/pages/finance/PayRunsTab';
+import { BillApprovalsStrip } from '@/pages/finance/ToApproveTab';
 import OwedToUsPage from '@/pages/finance/OwedToUsPage';
 import SupplierBillsPage from '@/pages/finance/SupplierBillsPage';
 import AccountsPage, { AccountsStrip } from '@/pages/accounts/AccountsPage';
@@ -210,6 +211,7 @@ function Overview({ profileName, configured, statusLoading, properties, properti
     <MoneyPanels data={moneyQuery.data} loading={moneyQuery.isLoading} failed={moneyQuery.isError} propertyReference={propertyReference} lead={<NeedsAttention money={moneyQuery.data} propertyReference={propertyReference} />} />
     <MoneyTrend side={<OccupancyCard propertyReference={propertyReference} />} />
     <ReceivablesStrip />
+    <BillApprovalsStrip />
     <PayRunsStrip />
     <AccountsStrip />
     <OwnerStatementsStrip />

@@ -202,6 +202,20 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "\"Payment request\" means a supplier wants paying by bank transfer before they invoice (a pro-forma). Check it, pay it if agreed, and add the invoice in Xero when it comes.",
         ],
       },
+      approve: {
+        title: "Supplier bills · To approve",
+        about: "Bills that are still a draft or awaiting approval in Xero, checked and approved from here.",
+        steps: [
+          "Read the checks on each bill. Red notes stop it being approved here; orange notes are worth a look.",
+          "Open the bill in Xero or the invoice email if anything looks wrong.",
+          "Tick the bills that are right and click Approve. Live, they're approved in Xero and the invoice email is tagged Red.",
+          "Approved bills move into New pay run on the Pay runs tab.",
+        ],
+        tips: [
+          "Only the people named as approvers can approve. In test mode nothing changes in Xero, so it's safe to try.",
+          "If a bill changed in Xero after you opened the page, it's skipped. Reload and check it again.",
+        ],
+      },
       coding: {
         title: "Supplier bills · Bill coding",
         about: "Bills read from Xero and coded to a property, or held for an answer.",

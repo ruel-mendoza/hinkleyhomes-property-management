@@ -398,6 +398,61 @@ export const billCodingSettingsTable = pgTable("bill_coding_settings", {
 export type BillCodingReview = typeof billCodingReviewsTable.$inferSelect;
 export type BillCodingSettings = typeof billCodingSettingsTable.$inferSelect;
 
+// --- Approving supplier bills from the app (docs/bill-approval-plan.md) --------
+// Staff named in BILL_APPROVERS approve a draft or awaiting-approval Xero bill
+// on Supplier bills > To approve. In test mode the approval is only recorded
+// ("shadow"); live, the app sends it to the n8n "Approve bills" workflow, which
+// sets the bill to AUTHORISED in that company's Xero and replies with the
+// result. One row per bill: a retry updates the same row.
+export const billApprovalsTable = pgTable(
+  "bill_approvals",
+  {
+    id: id(),
+    xeroTenantId: text("xero_tenant_id").notNull(),
+    xeroBillId: text("xero_bill_id").notNull(),
+    company: text("company").notNull(),
+    supplierName: text("supplier_name").notNull(),
+    billNumber: text("bill_number"),
+    amount: money("amount").notNull(),
+    // Xero status when approved in the app (DRAFT or SUBMITTED).
+    xeroStatusBefore: text("xero_status_before").notNull(),
+    // shadow (test mode) | sent (with n8n) | approved | failed | skipped (changed in Xero)
+    status: text("status").notNull(),
+    error: text("error"),
+    approvedBy: text("approved_by").notNull(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    // How many accounts@ emails were tagged Red once Xero approved it.
+    taggedEmails: integer("tagged_emails").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("bill_approvals_bill_uq").on(t.xeroTenantId, t.xeroBillId),
+    index("bill_approvals_status_idx").on(t.status, t.approvedAt),
+    check("bill_approvals_status_check", sql`${t.status} in ('shadow', 'sent', 'approved', 'failed', 'skipped')`),
+  ],
+).enableRLS();
+
+// One row (id "default"). Approvers themselves come from the BILL_APPROVERS
+// secret, so only people with access to the app's secrets can change who may approve.
+export const billApprovalSettingsTable = pgTable(
+  "bill_approval_settings",
+  {
+    id: text("id").primaryKey(),
+    // shadow: record only; live: approve in Xero.
+    mode: text("mode").notNull().default("shadow"),
+    // Bills over this amount (£) can only be approved in Xero; null = no limit.
+    amountLimit: money("amount_limit"),
+    updatedBy: text("updated_by"),
+    ...timestamps,
+  },
+  (t) => [check("bill_approval_settings_mode_check", sql`${t.mode} in ('shadow', 'live')`)],
+).enableRLS();
+
+export type BillApproval = typeof billApprovalsTable.$inferSelect;
+export type BillApprovalSettings = typeof billApprovalSettingsTable.$inferSelect;
+
 // --- Inbox intake check (n8n "Hinkley Intake check") ---------------------------
 // Emails to accounts@ the intake check could not pass or bounce on its own
 // (verdict "review"): a person looks at them on the Invoices page. One row per

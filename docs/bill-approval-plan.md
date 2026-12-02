@@ -1,6 +1,13 @@
 # Plan: approve supplier bills in the app, then update Xero
 
-**Status (2 Dec 2026):** planned, not started. Ruel decided not to ask Ed; the choices below are ours. Saved for later.
+**Status (2 Dec 2026):** Phases 1–3 built (test mode by default); Phase 4 (testing, then live) to do. Ruel decided not to ask Ed; the choices below are ours.
+
+**Built differently from the plan:**
+- Approvers come from the `BILL_APPROVERS` secret, not an in-app list, so only people with access to the app's secrets can change who approves. Mode and amount limit are in the app (approvers only, audit-logged).
+- n8n replies with the results in the same call (like payment reminders), so there's no `/integrations/bill-approvals/result` endpoint and no separate Send button: Approve sends straight away, one n8n execution per click.
+- Bills come from the cached To pay read (drafts included), so the list costs no extra n8n execution.
+- The daily retry (step 10) isn't built: a failed approval stays on the bill with the reason, and approving again is safe because n8n re-reads the bill first.
+- Account codes aren't checked in the app; Xero's own validation message is shown if it refuses.
 
 **What it does:** staff approve a draft bill on a new **Supplier bills › To approve** tab. The app saves the approval and asks n8n to set the bill to Approved in that company's Xero. It also tags the invoice email Red in accounts@. The bill then shows in New pay run without anyone tagging it by hand.
 

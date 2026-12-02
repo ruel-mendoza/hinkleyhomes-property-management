@@ -628,6 +628,159 @@ export interface PayRunCandidates {
   notInXero: PayRunNotInXero[];
 }
 
+/**
+ * shadow (test mode, approvals are only recorded) or live (approved in Xero)
+ */
+export type BillApprovalsMode = typeof BillApprovalsMode[keyof typeof BillApprovalsMode];
+
+
+export const BillApprovalsMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+export type BillToApproveXeroStatus = typeof BillToApproveXeroStatus[keyof typeof BillToApproveXeroStatus];
+
+
+export const BillToApproveXeroStatus = {
+  DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
+} as const;
+
+/**
+ * Where the invoice has got to, from the accounts team's tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn't be read)
+ */
+export type IntakeTracker = typeof IntakeTracker[keyof typeof IntakeTracker];
+
+
+export const IntakeTracker = {
+  validated: 'validated',
+  telleroo: 'telleroo',
+  paid: 'paid',
+  not_validated: 'not_validated',
+  unknown: 'unknown',
+} as const;
+
+/**
+ * shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)
+ */
+export type BillApprovalRecordStatus = typeof BillApprovalRecordStatus[keyof typeof BillApprovalRecordStatus];
+
+
+export const BillApprovalRecordStatus = {
+  shadow: 'shadow',
+  sent: 'sent',
+  approved: 'approved',
+  failed: 'failed',
+  skipped: 'skipped',
+} as const;
+
+export interface BillApprovalRecord {
+  id: string;
+  company: string;
+  supplier: string;
+  /** @nullable */
+  number: string | null;
+  amount: number;
+  /** shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero) */
+  status: BillApprovalRecordStatus;
+  /** @nullable */
+  error: string | null;
+  approvedBy: string;
+  approvedAt: string;
+  /** @nullable */
+  doneAt: string | null;
+  taggedEmails: number;
+  xeroUrl: string;
+}
+
+export interface BillToApprove {
+  tenantId: string;
+  billId: string;
+  company: string;
+  supplier: string;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  dueDate: string | null;
+  amount: number;
+  xeroStatus: BillToApproveXeroStatus;
+  xeroUrl: string;
+  tracker: IntakeTracker;
+  /** @nullable */
+  emailLink: string | null;
+  /** Reasons it can't be approved from the app */
+  blocks: string[];
+  /** Things to look at before approving */
+  warnings: string[];
+  /** The app's latest approval of this bill, if any (e.g. test mode, or failed) */
+  approval: BillApprovalRecord | null;
+}
+
+export interface BillApprovals {
+  /** shadow (test mode, approvals are only recorded) or live (approved in Xero) */
+  mode: BillApprovalsMode;
+  /**
+     * Bills over this amount can only be approved in Xero; null = no limit
+     * @nullable
+     */
+  amountLimit: number | null;
+  /** Whether the signed-in staff member is in BILL_APPROVERS */
+  canApprove: boolean;
+  approvers: string[];
+  /** Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL) */
+  webhookConfigured: boolean;
+  /** When the bills were read from Xero */
+  asOf: string;
+  /** False when a company couldn't be read from Xero */
+  complete: boolean;
+  /** @nullable */
+  trackerError: string | null;
+  bills: BillToApprove[];
+  /** Approvals made in the app in the last 30 days, newest first */
+  recent: BillApprovalRecord[];
+}
+
+export type BillApprovalRequestBillsItem = {
+  tenantId: string;
+  billId: string;
+};
+
+export interface BillApprovalRequest {
+  /**
+     * @minItems 1
+     * @maxItems 50
+     */
+  bills: BillApprovalRequestBillsItem[];
+}
+
+export interface BillApprovalResult {
+  /** One plain sentence on what happened */
+  message: string;
+  approved: number;
+  /** Approvals recorded in test mode */
+  recorded: number;
+  failed: number;
+  approvals: BillApprovals;
+}
+
+export type BillApprovalSettingsInputMode = typeof BillApprovalSettingsInputMode[keyof typeof BillApprovalSettingsInputMode];
+
+
+export const BillApprovalSettingsInputMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+export interface BillApprovalSettingsInput {
+  mode: BillApprovalSettingsInputMode;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  amountLimit: number | null;
+}
+
 export interface OwnerStatements {
   /** YYYY-MM */
   month: string;
@@ -2929,20 +3082,6 @@ export interface IntakeAliasFix {
      */
   means: string | null;
 }
-
-/**
- * Where the invoice has got to, from the accounts team's tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn't be read)
- */
-export type IntakeTracker = typeof IntakeTracker[keyof typeof IntakeTracker];
-
-
-export const IntakeTracker = {
-  validated: 'validated',
-  telleroo: 'telleroo',
-  paid: 'paid',
-  not_validated: 'not_validated',
-  unknown: 'unknown',
-} as const;
 
 export interface IntakeCheck {
   id: string;

@@ -204,24 +204,45 @@ export async function intakeTrackers(rows: { internetMessageId: string; processe
   return { byMessage, error: null };
 }
 
-// After a Telleroo file is downloaded: tag each bill's validated email Telleroo,
-// as Michelle does after uploading. Returns how many emails were tagged.
-export async function tagUploaded(trackers: BillTracker[]): Promise<number> {
+// Adds a tag to emails in accounts@, keeping the ones already there.
+async function addTag(emails: Email[], tag: string, what: string): Promise<number> {
   let tagged = 0;
-  for (const tracker of trackers) {
-    for (const email of tracker.emails.filter((item) => item.categories.includes(TRACKER_TAGS.validated) && !item.categories.includes(TRACKER_TAGS.telleroo))) {
-      try {
-        const categories = [...email.categories, TRACKER_TAGS.telleroo];
-        await graphSend("PATCH", `/users/${upn()}/messages/${encodeURIComponent(email.id)}`, { categories }, "The Telleroo tag could not be set");
-        email.categories = categories;
-        tagged += 1;
-      } catch (error) {
-        logger.warn({ err: error }, "Pay run tracker: Telleroo tag not set");
-      }
+  for (const email of emails) {
+    if (email.categories.includes(tag)) continue;
+    try {
+      const categories = [...email.categories, tag];
+      await graphSend("PATCH", `/users/${upn()}/messages/${encodeURIComponent(email.id)}`, { categories }, `The ${what} tag could not be set`);
+      email.categories = categories;
+      tagged += 1;
+    } catch (error) {
+      logger.warn({ err: error }, `Pay run tracker: ${what} tag not set`);
     }
   }
   if (tagged) { cache.clear(); inboxCache = null; }
   return tagged;
+}
+
+// After a Telleroo file is downloaded: tag each bill's validated email Telleroo,
+// as Michelle does after uploading. Returns how many emails were tagged.
+export async function tagUploaded(trackers: BillTracker[]): Promise<number> {
+  const emails = trackers.flatMap((tracker) => tracker.emails.filter((item) => item.categories.includes(TRACKER_TAGS.validated)));
+  return addTag(emails, TRACKER_TAGS.telleroo, "Telleroo");
+}
+
+// After a bill is approved in Xero from the app: tag its invoice email Red
+// (validated), as Michelle does. Only the newest matching email, so a
+// supplier's other emails aren't tagged. Returns how many were tagged (0 or 1).
+export async function tagValidated(tracker: BillTracker | undefined): Promise<number> {
+  const newest = [...(tracker?.emails ?? [])].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+  return newest ? addTag([newest], TRACKER_TAGS.validated, "Red") : 0;
+}
+
+// The blue company tag on a bill's invoice email(s), against the Xero company
+// the bill is in. A warning, not a block: staff decide.
+export function companyMismatch(bill: { tenantId: string; company: string }, tracker: { emails?: { categories: string[] }[] } | undefined, companiesOf: (categories: string[]) => CompanyTag[]): string[] {
+  const tagged = companiesOf((tracker?.emails ?? []).flatMap((email) => email.categories));
+  if (!tagged.length || tagged.some((company) => company.tenantId === bill.tenantId)) return [];
+  return [`The invoice email is tagged for ${tagged.map((company) => company.name).join(" and ")} in accounts@, but this bill is in ${bill.company}'s Xero. Check it's in the right company.`];
 }
 
 // ---- the invoice as the intake check read it ------------------------------

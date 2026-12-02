@@ -1,0 +1,241 @@
+{
+  "name": "Hinkley Approve bills (PMS-controlled)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hinkley-approve-bills",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "responseData": "allEntries",
+        "options": {}
+      },
+      "id": "9f4ac368-a064-400c-b7e8-4a32720508e1",
+      "name": "PMS: approve bills",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8e0e8421-4f09-4bf3-9a0b-c1182bdd1d34",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "7HiiUrr55bZW7aib",
+          "name": "Telleroo webhook token"
+        }
+      },
+      "notes": "Called by the PMS (Supplier bills > To approve) when an approver approves bills in live mode. Header Auth: the same credential as the Xero gateway webhook (X-Hinkley-Gateway-Key). Put this node's production URL in the PMS secret N8N_APPROVE_WEBHOOK_URL."
+    },
+    {
+      "parameters": {
+        "jsCode": "// The PMS posts { items: [{ tenantId, billId, expectedTotal, idempotencyKey }] }.\n// One item per bill, up to 50. Anything malformed is dropped (the PMS reports it as not answered).\nconst body = $input.first().json.body || {};\nconst list = Array.isArray(body.items) ? body.items.slice(0, 50) : [];\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nreturn list\n  .filter((b) => b && uuid.test(String(b.tenantId || '')) && uuid.test(String(b.billId || '')) && Number.isFinite(Number(b.expectedTotal)))\n  .map((b) => ({ json: { tenantId: String(b.tenantId), billId: String(b.billId), expectedTotal: Number(b.expectedTotal), idempotencyKey: String(b.idempotencyKey || ('approve-' + b.billId)).slice(0, 100) } }));"
+      },
+      "id": "626f025c-abb5-44a8-95e6-db1e9950c96d",
+      "name": "Bills to approve",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.xero.com/api.xro/2.0/Invoices/' + $json.billId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "xeroOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xero-tenant-id",
+              "value": "={{ $json.tenantId }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "d5f81455-06b6-4554-8335-c1184019a782",
+      "name": "Read bill from Xero",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "xeroOAuth2Api": {
+          "id": "GmvU6JDduIJTlUjR",
+          "name": "Xero account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Re-checks each bill as Xero has it now, so nothing that changed since the PMS listed it is approved.\n// action: approve | done (already approved) | skip (changed in Xero) | fail (couldn't read it)\nconst asked = $('Bills to approve').all();\nreturn $input.all().map((item, i) => {\n  const bill = asked[i].json;\n  const out = { tenantId: bill.tenantId, billId: bill.billId, idempotencyKey: bill.idempotencyKey, action: 'skip', reason: '', xeroStatus: null };\n  const res = item.json || {};\n  if (res.error) return { json: { ...out, action: 'fail', reason: 'Could not read the bill from Xero: ' + String(res.error.message || res.error).slice(0, 200) } };\n  const inv = (res.Invoices || [])[0];\n  if (!inv) return { json: { ...out, action: 'fail', reason: 'The bill was not found in Xero.' } };\n  out.xeroStatus = inv.Status || null;\n  if (inv.Type !== 'ACCPAY') return { json: { ...out, reason: 'This is not a supplier bill in Xero.' } };\n  if (inv.Status === 'AUTHORISED' || inv.Status === 'PAID') return { json: { ...out, action: 'done' } };\n  if (inv.Status !== 'DRAFT' && inv.Status !== 'SUBMITTED') return { json: { ...out, reason: 'The bill is now ' + inv.Status + ' in Xero.' } };\n  const due = Number(inv.AmountDue != null ? inv.AmountDue : inv.Total);\n  if (!Number.isFinite(due) || Math.abs(due - bill.expectedTotal) > 0.01) return { json: { ...out, reason: 'The amount changed in Xero (now £' + (Number.isFinite(due) ? due.toFixed(2) : '?') + '). Check it and approve again.' } };\n  return { json: { ...out, action: 'approve' } };\n});"
+      },
+      "id": "eac60fc6-9dc4-49f1-83e7-863f219b8007",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.action === 'approve' ? 'POST' : 'GET' }}",
+        "url": "={{ 'https://api.xero.com/api.xro/2.0/Invoices/' + $json.billId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "xeroOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "summarizeErrors",
+              "value": "false"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xero-tenant-id",
+              "value": "={{ $json.tenantId }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotencyKey }}"
+            }
+          ]
+        },
+        "sendBody": "={{ $json.action === 'approve' }}",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Invoices: [{ InvoiceID: $json.billId, Status: 'AUTHORISED' }] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "e8fab24f-50f5-4d17-9b00-2f06843fb019",
+      "name": "Approve in Xero",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "credentials": {
+        "xeroOAuth2Api": {
+          "id": "GmvU6JDduIJTlUjR",
+          "name": "Xero account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "POST (approve) only for bills Decide marked approve; the others are a harmless GET so every bill reaches Result."
+    },
+    {
+      "parameters": {
+        "jsCode": "// One result per bill, which is what this workflow replies to the PMS with.\nconst decided = $('Decide').all();\nreturn $input.all().map((item, i) => {\n  const d = decided[i].json;\n  const base = { tenantId: d.tenantId, billId: d.billId, xeroStatus: d.xeroStatus, error: null };\n  if (d.action === 'done') return { json: { ...base, status: 'approved', xeroStatus: d.xeroStatus } };\n  if (d.action === 'skip') return { json: { ...base, status: 'skipped', error: d.reason } };\n  if (d.action === 'fail') return { json: { ...base, status: 'failed', error: d.reason } };\n  const res = item.json || {};\n  if (res.error) return { json: { ...base, status: 'failed', error: 'Xero refused the approval: ' + String(res.error.message || res.error).slice(0, 300) } };\n  const inv = (res.Invoices || [])[0] || {};\n  const problems = (inv.ValidationErrors || []).map((e) => e.Message).filter(Boolean);\n  if (problems.length) return { json: { ...base, status: 'failed', error: 'Xero: ' + problems.join(' ').slice(0, 300) } };\n  if (inv.Status === 'AUTHORISED') return { json: { ...base, status: 'approved', xeroStatus: 'AUTHORISED' } };\n  return { json: { ...base, status: 'failed', error: 'Xero answered with status ' + (inv.Status || 'unknown') + '.' } };\n});"
+      },
+      "id": "780501eb-7c7f-44c5-a4a6-19a87122dade",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Approve bills (PMS-controlled)\nThe PMS sends the bills an approver ticked on Supplier bills > To approve (live mode only). Each bill is read fresh from Xero; anything already approved is reported as approved, anything that changed (status or amount) is skipped, and the rest are set to **AUTHORISED**. The reply (one result per bill) goes straight back to the PMS, which tags the invoice email Red in accounts@.\n\nOne execution per click. Uses the \"Xero account\" credential (same as Route A) and the gateway's Header Auth.",
+        "height": 300,
+        "width": 520
+      },
+      "id": "f29e5f43-e3f9-4384-85a9-a0e72d4bddff",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "PMS: approve bills": {
+      "main": [
+        [
+          {
+            "node": "Bills to approve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bills to approve": {
+      "main": [
+        [
+          {
+            "node": "Read bill from Xero",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read bill from Xero": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Approve in Xero",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve in Xero": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

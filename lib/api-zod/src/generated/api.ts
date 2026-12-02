@@ -116,6 +116,206 @@ export const GetPayRunCandidatesResponse = zod.object({
 
 
 /**
+ * @summary Supplier bills that are a draft or awaiting approval in Xero, with the checks before approving each, plus recent approvals made in the app
+ */
+export const GetBillApprovalsResponse = zod.object({
+  "mode": zod.enum(['shadow', 'live']).describe('shadow (test mode, approvals are only recorded) or live (approved in Xero)'),
+  "amountLimit": zod.number().nullable().describe('Bills over this amount can only be approved in Xero; null = no limit'),
+  "canApprove": zod.boolean().describe('Whether the signed-in staff member is in BILL_APPROVERS'),
+  "approvers": zod.array(zod.string()),
+  "webhookConfigured": zod.boolean().describe('Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)'),
+  "asOf": zod.string().describe('When the bills were read from Xero'),
+  "complete": zod.boolean().describe('False when a company couldn\'t be read from Xero'),
+  "trackerError": zod.string().nullable(),
+  "bills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "dueDate": zod.string().nullable(),
+  "amount": zod.number(),
+  "xeroStatus": zod.enum(['DRAFT', 'SUBMITTED']),
+  "xeroUrl": zod.string(),
+  "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('Where the invoice has got to, from the accounts team\'s tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn\'t be read)'),
+  "emailLink": zod.string().nullable(),
+  "blocks": zod.array(zod.string()).describe('Reasons it can\'t be approved from the app'),
+  "warnings": zod.array(zod.string()).describe('Things to look at before approving'),
+  "approval": zod.union([zod.object({
+  "id": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['shadow', 'sent', 'approved', 'failed', 'skipped']).describe('shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)'),
+  "error": zod.string().nullable(),
+  "approvedBy": zod.string(),
+  "approvedAt": zod.string(),
+  "doneAt": zod.string().nullable(),
+  "taggedEmails": zod.number().int(),
+  "xeroUrl": zod.string()
+}),zod.null()]).describe('The app\'s latest approval of this bill, if any (e.g. test mode, or failed)')
+})),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['shadow', 'sent', 'approved', 'failed', 'skipped']).describe('shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)'),
+  "error": zod.string().nullable(),
+  "approvedBy": zod.string(),
+  "approvedAt": zod.string(),
+  "doneAt": zod.string().nullable(),
+  "taggedEmails": zod.number().int(),
+  "xeroUrl": zod.string()
+})).describe('Approvals made in the app in the last 30 days, newest first')
+})
+
+
+/**
+ * @summary Approves the chosen bills. In test mode the approval is only recorded; live, the n8n workflow sets each bill to Approved in Xero and, once Xero confirms, the app tags the invoice email Red in accounts@. Only staff in BILL_APPROVERS can approve. Audit-logged.
+ */
+export const approveBillsBodyBillsMax = 50;
+
+
+
+export const ApproveBillsBody = zod.object({
+  "bills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string()
+})).min(1).max(approveBillsBodyBillsMax)
+})
+
+export const ApproveBillsResponse = zod.object({
+  "message": zod.string().describe('One plain sentence on what happened'),
+  "approved": zod.number().int(),
+  "recorded": zod.number().int().describe('Approvals recorded in test mode'),
+  "failed": zod.number().int(),
+  "approvals": zod.object({
+  "mode": zod.enum(['shadow', 'live']).describe('shadow (test mode, approvals are only recorded) or live (approved in Xero)'),
+  "amountLimit": zod.number().nullable().describe('Bills over this amount can only be approved in Xero; null = no limit'),
+  "canApprove": zod.boolean().describe('Whether the signed-in staff member is in BILL_APPROVERS'),
+  "approvers": zod.array(zod.string()),
+  "webhookConfigured": zod.boolean().describe('Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)'),
+  "asOf": zod.string().describe('When the bills were read from Xero'),
+  "complete": zod.boolean().describe('False when a company couldn\'t be read from Xero'),
+  "trackerError": zod.string().nullable(),
+  "bills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "dueDate": zod.string().nullable(),
+  "amount": zod.number(),
+  "xeroStatus": zod.enum(['DRAFT', 'SUBMITTED']),
+  "xeroUrl": zod.string(),
+  "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('Where the invoice has got to, from the accounts team\'s tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn\'t be read)'),
+  "emailLink": zod.string().nullable(),
+  "blocks": zod.array(zod.string()).describe('Reasons it can\'t be approved from the app'),
+  "warnings": zod.array(zod.string()).describe('Things to look at before approving'),
+  "approval": zod.union([zod.object({
+  "id": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['shadow', 'sent', 'approved', 'failed', 'skipped']).describe('shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)'),
+  "error": zod.string().nullable(),
+  "approvedBy": zod.string(),
+  "approvedAt": zod.string(),
+  "doneAt": zod.string().nullable(),
+  "taggedEmails": zod.number().int(),
+  "xeroUrl": zod.string()
+}),zod.null()]).describe('The app\'s latest approval of this bill, if any (e.g. test mode, or failed)')
+})),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['shadow', 'sent', 'approved', 'failed', 'skipped']).describe('shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)'),
+  "error": zod.string().nullable(),
+  "approvedBy": zod.string(),
+  "approvedAt": zod.string(),
+  "doneAt": zod.string().nullable(),
+  "taggedEmails": zod.number().int(),
+  "xeroUrl": zod.string()
+})).describe('Approvals made in the app in the last 30 days, newest first')
+})
+})
+
+
+/**
+ * @summary Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+ */
+export const updateBillApprovalSettingsBodyAmountLimitMin = 0;
+
+
+
+export const UpdateBillApprovalSettingsBody = zod.object({
+  "mode": zod.enum(['shadow', 'live']),
+  "amountLimit": zod.number().min(updateBillApprovalSettingsBodyAmountLimitMin).nullable()
+})
+
+export const UpdateBillApprovalSettingsResponse = zod.object({
+  "mode": zod.enum(['shadow', 'live']).describe('shadow (test mode, approvals are only recorded) or live (approved in Xero)'),
+  "amountLimit": zod.number().nullable().describe('Bills over this amount can only be approved in Xero; null = no limit'),
+  "canApprove": zod.boolean().describe('Whether the signed-in staff member is in BILL_APPROVERS'),
+  "approvers": zod.array(zod.string()),
+  "webhookConfigured": zod.boolean().describe('Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)'),
+  "asOf": zod.string().describe('When the bills were read from Xero'),
+  "complete": zod.boolean().describe('False when a company couldn\'t be read from Xero'),
+  "trackerError": zod.string().nullable(),
+  "bills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "dueDate": zod.string().nullable(),
+  "amount": zod.number(),
+  "xeroStatus": zod.enum(['DRAFT', 'SUBMITTED']),
+  "xeroUrl": zod.string(),
+  "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('Where the invoice has got to, from the accounts team\'s tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn\'t be read)'),
+  "emailLink": zod.string().nullable(),
+  "blocks": zod.array(zod.string()).describe('Reasons it can\'t be approved from the app'),
+  "warnings": zod.array(zod.string()).describe('Things to look at before approving'),
+  "approval": zod.union([zod.object({
+  "id": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['shadow', 'sent', 'approved', 'failed', 'skipped']).describe('shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)'),
+  "error": zod.string().nullable(),
+  "approvedBy": zod.string(),
+  "approvedAt": zod.string(),
+  "doneAt": zod.string().nullable(),
+  "taggedEmails": zod.number().int(),
+  "xeroUrl": zod.string()
+}),zod.null()]).describe('The app\'s latest approval of this bill, if any (e.g. test mode, or failed)')
+})),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "status": zod.enum(['shadow', 'sent', 'approved', 'failed', 'skipped']).describe('shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)'),
+  "error": zod.string().nullable(),
+  "approvedBy": zod.string(),
+  "approvedAt": zod.string(),
+  "doneAt": zod.string().nullable(),
+  "taggedEmails": zod.number().int(),
+  "xeroUrl": zod.string()
+})).describe('Approvals made in the app in the last 30 days, newest first')
+})
+
+
+/**
  * @summary Builds a Telleroo pay run upload file (CSV) for the chosen Xero bills, after re-checking each bill in Xero and the supplier's verified bank details. Records which bills went into a file and audit-logs the download.
  */
 export const createTellerooFileBodyBillsMax = 200;

@@ -55,6 +55,65 @@ paths:
                 $ref: "#/components/schemas/PayRunCandidates"
         "503":
           description: The database or the Xero connection is not configured
+  /bill-approvals:
+    get:
+      operationId: getBillApprovals
+      tags: [xero]
+      summary: Supplier bills that are a draft or awaiting approval in Xero, with the checks before approving each, plus recent approvals made in the app
+      responses:
+        "200":
+          description: Bills to approve and recent approvals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillApprovals"
+        "503":
+          description: The database or the Xero connection is not configured
+    post:
+      operationId: approveBills
+      tags: [xero]
+      summary: Approves the chosen bills. In test mode the approval is only recorded; live, the n8n workflow sets each bill to Approved in Xero and, once Xero confirms, the app tags the invoice email Red in accounts@. Only staff in BILL_APPROVERS can approve. Audit-logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BillApprovalRequest"
+      responses:
+        "200":
+          description: What happened to each bill, and the refreshed list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillApprovalResult"
+        "400":
+          description: No bills chosen, or a bill can't be approved
+        "403":
+          description: Not an approver
+        "503":
+          description: Not configured
+  /bill-approvals/settings:
+    put:
+      operationId: updateBillApprovalSettings
+      tags: [xero]
+      summary: Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BillApprovalSettingsInput"
+      responses:
+        "200":
+          description: The refreshed list with the new settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillApprovals"
+        "400":
+          description: Invalid settings
+        "403":
+          description: Not an approver
   /payments/telleroo-file:
     post:
       operationId: createTellerooFile
@@ -2591,6 +2650,158 @@ components:
           items:
             $ref: "#/components/schemas/PayRunNotInXero"
       required: [asOf, complete, trackerError, bills, toApprove, notInXero]
+    BillApprovals:
+      type: object
+      properties:
+        mode:
+          description: shadow (test mode, approvals are only recorded) or live (approved in Xero)
+          type: string
+          enum: [shadow, live]
+        amountLimit:
+          description: Bills over this amount can only be approved in Xero; null = no limit
+          type: ["number", "null"]
+        canApprove:
+          description: Whether the signed-in staff member is in BILL_APPROVERS
+          type: boolean
+        approvers:
+          type: array
+          items:
+            type: string
+        webhookConfigured:
+          description: Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)
+          type: boolean
+        asOf:
+          description: When the bills were read from Xero
+          type: string
+        complete:
+          description: False when a company couldn't be read from Xero
+          type: boolean
+        trackerError:
+          type: ["string", "null"]
+        bills:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillToApprove"
+        recent:
+          description: Approvals made in the app in the last 30 days, newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/BillApprovalRecord"
+      required: [mode, amountLimit, canApprove, approvers, webhookConfigured, asOf, complete, trackerError, bills, recent]
+    BillToApprove:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        billId:
+          type: string
+        company:
+          type: string
+        supplier:
+          type: string
+        number:
+          type: ["string", "null"]
+        dueDate:
+          type: ["string", "null"]
+        amount:
+          type: number
+        xeroStatus:
+          type: string
+          enum: [DRAFT, SUBMITTED]
+        xeroUrl:
+          type: string
+        tracker:
+          $ref: "#/components/schemas/IntakeTracker"
+        emailLink:
+          type: ["string", "null"]
+        blocks:
+          description: Reasons it can't be approved from the app
+          type: array
+          items:
+            type: string
+        warnings:
+          description: Things to look at before approving
+          type: array
+          items:
+            type: string
+        approval:
+          description: The app's latest approval of this bill, if any (e.g. test mode, or failed)
+          oneOf:
+            - $ref: "#/components/schemas/BillApprovalRecord"
+            - type: "null"
+      required: [tenantId, billId, company, supplier, number, dueDate, amount, xeroStatus, xeroUrl, tracker, emailLink, blocks, warnings, approval]
+    BillApprovalRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        company:
+          type: string
+        supplier:
+          type: string
+        number:
+          type: ["string", "null"]
+        amount:
+          type: number
+        status:
+          description: shadow (test mode), sent (with n8n), approved, failed, skipped (changed in Xero)
+          type: string
+          enum: [shadow, sent, approved, failed, skipped]
+        error:
+          type: ["string", "null"]
+        approvedBy:
+          type: string
+        approvedAt:
+          type: string
+        doneAt:
+          type: ["string", "null"]
+        taggedEmails:
+          type: integer
+        xeroUrl:
+          type: string
+      required: [id, company, supplier, number, amount, status, error, approvedBy, approvedAt, doneAt, taggedEmails, xeroUrl]
+    BillApprovalRequest:
+      type: object
+      properties:
+        bills:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              tenantId:
+                type: string
+              billId:
+                type: string
+            required: [tenantId, billId]
+      required: [bills]
+    BillApprovalResult:
+      type: object
+      properties:
+        message:
+          description: One plain sentence on what happened
+          type: string
+        approved:
+          type: integer
+        recorded:
+          description: Approvals recorded in test mode
+          type: integer
+        failed:
+          type: integer
+        approvals:
+          $ref: "#/components/schemas/BillApprovals"
+      required: [message, approved, recorded, failed, approvals]
+    BillApprovalSettingsInput:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [shadow, live]
+        amountLimit:
+          type: ["number", "null"]
+          minimum: 0
+      required: [mode, amountLimit]
     PayRunToApprove:
       type: object
       properties:

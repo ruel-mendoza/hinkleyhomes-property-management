@@ -206,6 +206,11 @@ export async function receivablesSnapshot(refresh = false, log?: Request["log"])
   return snapshot;
 }
 
+// After the app changes bills in Xero (e.g. approves them), so the next read is fresh.
+export function forgetReceivablesSnapshot(): void {
+  cache = null;
+}
+
 // --- Follow-ups ------------------------------------------------------------------
 
 export type FollowUpView = ReturnType<typeof followUpView>;

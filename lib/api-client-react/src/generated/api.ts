@@ -22,6 +22,10 @@ import type {
 import type {
   AttentionReport,
   BankVerification,
+  BillApprovalRequest,
+  BillApprovalResult,
+  BillApprovalSettingsInput,
+  BillApprovals,
   BillCodingSettings,
   BillCodingSettingsUpdate,
   BillReviewAnswers,
@@ -321,6 +325,259 @@ export function useGetPayRunCandidates<TData = Awaited<ReturnType<typeof getPayR
 
 
 
+
+export const getGetBillApprovalsUrl = () => {
+
+
+
+
+  return `/api/bill-approvals`
+}
+
+/**
+ * @summary Supplier bills that are a draft or awaiting approval in Xero, with the checks before approving each, plus recent approvals made in the app
+ */
+export const getBillApprovals = async ( options?: Parameters<typeof customFetch>[1]): Promise<BillApprovals> => {
+
+  return customFetch<BillApprovals>(getGetBillApprovalsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBillApprovalsQueryKey = () => {
+    return [
+    `/api/bill-approvals`
+    ] as const;
+    }
+
+
+export const getGetBillApprovalsQueryOptions = <TData = Awaited<ReturnType<typeof getBillApprovals>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBillApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBillApprovalsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBillApprovals>>> = ({ signal }) => getBillApprovals({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBillApprovals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBillApprovalsQueryResult = NonNullable<Awaited<ReturnType<typeof getBillApprovals>>>
+export type GetBillApprovalsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Supplier bills that are a draft or awaiting approval in Xero, with the checks before approving each, plus recent approvals made in the app
+ */
+
+export function useGetBillApprovals<TData = Awaited<ReturnType<typeof getBillApprovals>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBillApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBillApprovalsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveBillsUrl = () => {
+
+
+
+
+  return `/api/bill-approvals`
+}
+
+/**
+ * @summary Approves the chosen bills. In test mode the approval is only recorded; live, the n8n workflow sets each bill to Approved in Xero and, once Xero confirms, the app tags the invoice email Red in accounts@. Only staff in BILL_APPROVERS can approve. Audit-logged.
+ */
+export const approveBills = async (billApprovalRequest: BillApprovalRequest, options?: Parameters<typeof customFetch>[1]): Promise<BillApprovalResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BillApprovalResult>(getApproveBillsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(billApprovalRequest)
+  }
+);}
+
+
+
+
+
+export const getApproveBillsMutationKey = () => ['approveBills'] as const;
+
+export const getApproveBillsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveBills>>, TError,ApproveBillsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveBills>>, TError,ApproveBillsMutationVariables, TContext> => {
+
+const mutationKey = getApproveBillsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveBills>>, ApproveBillsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  approveBills(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveBillsMutationResult = NonNullable<Awaited<ReturnType<typeof approveBills>>>
+    export type ApproveBillsMutationBody = BodyType<BillApprovalRequest>
+    export type ApproveBillsMutationError = ErrorType<void>
+    export type ApproveBillsMutationVariables = {data: BodyType<BillApprovalRequest>}
+
+    /**
+ * @summary Approves the chosen bills. In test mode the approval is only recorded; live, the n8n workflow sets each bill to Approved in Xero and, once Xero confirms, the app tags the invoice email Red in accounts@. Only staff in BILL_APPROVERS can approve. Audit-logged.
+ */
+export const useApproveBills = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveBills>>, TError,ApproveBillsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveBills>>,
+        TError,
+        ApproveBillsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveBillsMutationOptions(options));
+    }
+
+export const getUpdateBillApprovalSettingsUrl = () => {
+
+
+
+
+  return `/api/bill-approvals/settings`
+}
+
+/**
+ * @summary Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+ */
+export const updateBillApprovalSettings = async (billApprovalSettingsInput: BillApprovalSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<BillApprovals> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<BillApprovals>(getUpdateBillApprovalSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(billApprovalSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateBillApprovalSettingsMutationKey = () => ['updateBillApprovalSettings'] as const;
+
+export const getUpdateBillApprovalSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBillApprovalSettings>>, TError,UpdateBillApprovalSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBillApprovalSettings>>, TError,UpdateBillApprovalSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateBillApprovalSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBillApprovalSettings>>, UpdateBillApprovalSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateBillApprovalSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBillApprovalSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateBillApprovalSettings>>>
+    export type UpdateBillApprovalSettingsMutationBody = BodyType<BillApprovalSettingsInput>
+    export type UpdateBillApprovalSettingsMutationError = ErrorType<void>
+    export type UpdateBillApprovalSettingsMutationVariables = {data: BodyType<BillApprovalSettingsInput>}
+
+    /**
+ * @summary Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+ */
+export const useUpdateBillApprovalSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBillApprovalSettings>>, TError,UpdateBillApprovalSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateBillApprovalSettings>>,
+        TError,
+        UpdateBillApprovalSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateBillApprovalSettingsMutationOptions(options));
+    }
 
 export const getCreateTellerooFileUrl = () => {
 
