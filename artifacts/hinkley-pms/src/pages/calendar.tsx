@@ -168,7 +168,7 @@ export default function CalendarPage({ selectedPropertyReference }: CalendarProp
 
   // Tenancy ends and certificate expiries, from the Occupancy and Compliance reads (cached).
   const occupancyQuery = useGetOccupancy({ query: { queryKey: getGetOccupancyQueryKey(), enabled: configured, staleTime: 5 * 60_000 } });
-  const certificates = complianceQuery("all");
+  const certificates = complianceQuery();
   const complianceQueryResult = useGetCompliance(certificates.params, { query: { ...certificates.options.query, enabled: configured } });
   const extraEvents = useMemo<CalendarEvent[]>(() => {
     const list: CalendarEvent[] = [];

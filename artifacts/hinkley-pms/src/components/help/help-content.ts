@@ -131,11 +131,13 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Compliance",
     about: "Certificates, safety tests and licences for every property, from COHO.",
     steps: [
-      "Start with Expired, then Due in 30 days.",
-      "Book the renewal, then record the new certificate in COHO.",
+      "Start with Expired, then Due in 30 days. Click a figure at the top to list those items.",
+      "Deal with properties marked Tenant in first: someone is living there.",
+      "Check Properties to set up in COHO: nothing at all is recorded for these.",
+      "Book the renewal, then record the new certificate in COHO. The page catches up within 10 minutes.",
       "The red number in the sidebar is how many items have expired.",
     ],
-    tips: ["Use Download to share the list with a contractor or landlord."],
+    tips: ["Use Export (CSV) to share the list with a contractor or landlord.", "Use the category buttons, such as Fire Safety, to narrow the list."],
   },
   "/actions": {
     title: "Actions",

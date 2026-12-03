@@ -85,8 +85,8 @@ function AppShell() {
   const [branch, setBranch] = useState('all');
   const [toast, setToast] = useState('');
   const [sideOpen, setSideOpen] = useState(false);
-  const expiredCompliance = complianceQuery('expired');
-  const expiredCount = useGetCompliance(expiredCompliance.params, expiredCompliance.options).data?.rows.length ?? 0;
+  const allCompliance = complianceQuery();
+  const expiredCount = useGetCompliance(allCompliance.params, allCompliance.options).data?.rows.filter(row => row.status === 'expired').length ?? 0;
   const rentToMatch = useGetFinanceBankFeed(bankFeedQueryOptions).data?.lines.filter(line => line.possibleMatch).length ?? 0;
   const cohoStatusQuery = useGetCohoStatus({ query: { queryKey: getGetCohoStatusQueryKey(), refetchInterval: 15_000 } });
   const cohoConfigured = cohoStatusQuery.data?.configured === true;

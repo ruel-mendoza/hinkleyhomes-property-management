@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, Download, FileBarChart, MapPin } from "lucide-react";
 import { getListPropertiesQueryKey, getListPropertyAliasesQueryKey, getListStayApartmentsQueryKey, useGetCompliance, useListProperties, useListPropertyAliases, useListStayApartments } from "@workspace/api-client-react";
-import { complianceQuery } from "@/pages/compliance/CompliancePage";
+import { complianceQuery, matchesComplianceStatus } from "@/pages/compliance/CompliancePage";
 import {
   DEFAULT_FILTERS,
   allTags,
@@ -157,10 +157,11 @@ export default function PropertiesPage({ selectedPropertyReference }: { selected
 // spellings bill coding uses, each linked even when there's nothing to report.
 export function PropertiesStrip() {
   const properties = useListProperties({ query: { queryKey: getListPropertiesQueryKey(), staleTime: 5 * 60_000 } });
-  const expired = complianceQuery("expired");
-  const due = complianceQuery("due_30");
-  const expiredRows = useGetCompliance(expired.params, expired.options).data?.rows.length;
-  const dueRows = useGetCompliance(due.params, due.options).data?.rows.length;
+  const all = complianceQuery();
+  const compliance = useGetCompliance(all.params, all.options).data;
+  const expiredRows = compliance?.rows.filter((row) => row.status === "expired").length;
+  const dueRows = compliance?.rows.filter((row) => matchesComplianceStatus(row, "due_30", compliance.asOf)).length;
+  const noRecord = compliance?.rows.filter((row) => row.status === "not_started").length;
   const aliases = useListPropertyAliases({ query: { queryKey: getListPropertyAliasesQueryKey(), staleTime: 5 * 60_000 } }).data?.items.length;
   const stat = (href: string, label: string, value: number | undefined, tone = "") => (
     <Link href={href} className="hh-strip-stat"><span>{label}</span><strong className={tone}>{value ?? "…"}</strong></Link>
@@ -172,6 +173,7 @@ export function PropertiesStrip() {
         {stat("/properties", "Properties", properties.data?.items.length)}
         {stat("/compliance?status=expired", "Compliance expired", expiredRows, expiredRows ? "bad" : "good")}
         {stat("/compliance?status=due_30", "Due in 30 days", dueRows, dueRows ? "warn" : "")}
+        {stat("/compliance?status=not_started", "No record", noRecord)}
         {stat("/property-aliases", "Property spellings", aliases)}
       </div>
       <div className="hh-perf-strip-links"><Link href="/properties" className="button">Properties</Link><Link href="/compliance" className="button">Compliance</Link><Link href="/property-aliases" className="button">Property aliases</Link></div>
