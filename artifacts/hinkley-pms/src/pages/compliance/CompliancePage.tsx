@@ -180,7 +180,7 @@ export default function CompliancePage({ selectedPropertyReference }: { selected
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Compliance could not be loaded from COHO: {errorText(query.error)}</p>}
       {data && data.datesUnavailable.length > 0 && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Dates could not be loaded for {data.datesUnavailable.join(", ")}.</p>}
 
-      <div className="hh-comp-tiles status" role="group" aria-label="Filter by status">
+      <div className="hh-comp-status-tiles" role="group" aria-label="Filter by status">
         {STATUS_TILES.map((tile) => {
           const value = inProperties.filter((row) => matchesComplianceStatus(row, tile.key, today)).length;
           const active = filter === tile.key;

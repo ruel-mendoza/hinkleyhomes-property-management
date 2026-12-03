@@ -7,9 +7,9 @@
 
 .hh-comp-tiles{display:flex;flex-wrap:wrap;gap:6px}
 .hh-comp-tiles.sub{padding-top:8px;border-top:1px solid #2a374d}
-.hh-comp-tiles.status{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:14px}
-@media (max-width:1100px){.hh-comp-tiles.status{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media (max-width:460px){.hh-comp-tiles.status{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hh-comp-status-tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:14px}
+@media (max-width:1100px){.hh-comp-status-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:460px){.hh-comp-status-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hh-comp-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:72px;padding:8px 6px;border-radius:8px;border:2px solid transparent;background:#25324a;color:#95a2b5;font:inherit;cursor:pointer;transition:transform .12s,border-color .12s}
 .hh-comp-tile strong{font-size:28px;font-weight:800;line-height:1;color:#dce4ed}
 .hh-comp-tile span{font-size:12px;font-weight:700;text-align:center;line-height:1.25}
@@ -53,4 +53,5 @@
 /* Properties with nothing recorded in COHO */
 .hh-comp-setup{margin-bottom:14px}
 .hh-comp-setup ul{list-style:none;margin:0;padding:4px 16px 14px;display:flex;flex-wrap:wrap;gap:8px 18px}
-.hh-comp-setup li{display:flex;align-items:center;gap:8px}
+.hh-comp-setup li{display:flex;align-items:center;gap:8px;font-size:13px}
+.hh-comp-setup .hh-comp-property{font-size:13px}
