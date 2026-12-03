@@ -2716,6 +2716,9 @@ components:
         asOf:
           description: When the open bills were read from Xero
           type: string
+        lastMatchedAt:
+          description: When the daily match of caught invoices with Xero last ran
+          type: ["string", "null"]
         inXeroCount:
           type: integer
         notFoundCount:
@@ -2724,7 +2727,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BillInXero"
-      required: [asOf, inXeroCount, notFoundCount, items]
+      required: [asOf, lastMatchedAt, inXeroCount, notFoundCount, items]
     BillInXero:
       type: object
       properties:

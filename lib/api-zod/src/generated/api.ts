@@ -3198,6 +3198,7 @@ export const RunChecksNowResponse = zod.object({
  */
 export const ListBillsInXeroResponse = zod.object({
   "asOf": zod.string().describe('When the open bills were read from Xero'),
+  "lastMatchedAt": zod.string().nullable().describe('When the daily match of caught invoices with Xero last ran'),
   "inXeroCount": zod.number().int(),
   "notFoundCount": zod.number().int(),
   "items": zod.array(zod.object({

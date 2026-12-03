@@ -600,3 +600,20 @@ export const invoiceIntakeReviewsTable = pgTable(
 ).enableRLS();
 
 export type InvoiceIntakeReview = typeof invoiceIntakeReviewsTable.$inferSelect;
+
+// Supplier bills > Bill coding > In Xero: the daily match of invoices caught in
+// accounts@ with Xero's bills (lib/bills-in-xero.ts, Supabase pg_cron at 9am UK).
+// One row per caught invoice found in Xero, kept so a bill stays matched after it
+// leaves the open-bills snapshot (e.g. once paid).
+export const invoiceXeroMatchesTable = pgTable(
+  "invoice_xero_matches",
+  {
+    intakeCheckId: uuid("intake_check_id").primaryKey().references(() => invoiceIntakeChecksTable.id, { onDelete: "cascade" }),
+    xeroBillId: text("xero_bill_id").notNull(),
+    company: text("company").notNull(),
+    xeroStatus: text("xero_status"),
+    matchedAt: timestamp("matched_at", { withTimezone: true }).notNull().defaultNow(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("invoice_xero_matches_bill_idx").on(t.xeroBillId)],
+).enableRLS();

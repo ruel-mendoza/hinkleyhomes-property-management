@@ -1,5 +1,5 @@
-import { and, desc, gte, inArray, isNotNull, ne } from "drizzle-orm";
-import { billCodingReviewsTable, getDb, invoiceIntakeChecksTable } from "@workspace/db";
+import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { billCodingReviewsTable, getDb, integrationSyncRunsTable, invoiceIntakeChecksTable, invoiceXeroMatchesTable } from "@workspace/db";
 import { receivablesSnapshot } from "../routes/receivables";
 import { findXeroBill, invoiceKey, xeroBillsNumbered, type XeroBill } from "./intake-reviews";
 import { intakeTrackers } from "./pay-run-tracker";
@@ -10,6 +10,10 @@ import { intakeTrackers } from "./pay-run-tracker";
 // the open bills in the Xero snapshot (current status: draft, awaiting approval,
 // approved) and the daily checks' bill history (incl. paid); voided and deleted
 // bills don't count. No extra Xero reads.
+//
+// Once a day (Supabase pg_cron, 9am UK, after the Xero daily checks) matchIntakeWithXero()
+// saves each match in invoice_xero_matches, so an invoice stays "in Xero" after its bill
+// leaves the open-bills snapshot. The list uses a live match first, then the saved one.
 
 const DAYS = 90;
 type Status = "DRAFT" | "SUBMITTED" | "AUTHORISED" | "PAID";
@@ -46,12 +50,23 @@ export async function billsInXero() {
     .where(inArray(billCodingReviewsTable.status, ["created_draft", "updated_draft"]));
   for (const row of coded) { written.add(String(row.billId).toLowerCase()); for (const id of row.ids ?? []) written.add(id.toLowerCase()); }
 
+  const saved = new Map<string, XeroBill>();
+  if (invoices.length) {
+    const m = invoiceXeroMatchesTable;
+    const rows = await getDb().select().from(m).where(inArray(m.intakeCheckId, invoices.map((row) => row.id)));
+    for (const row of rows) saved.set(row.intakeCheckId, { source: "snapshot", xeroBillId: row.xeroBillId, company: row.company, supplierName: null, billNumber: null, total: null, status: row.xeroStatus });
+  }
+  const [lastRun] = await getDb().select({ at: integrationSyncRunsTable.finishedAt }).from(integrationSyncRunsTable)
+    .where(and(eq(integrationSyncRunsTable.integration, "xero"), eq(integrationSyncRunsTable.trigger, MATCH_TRIGGER), eq(integrationSyncRunsTable.status, "succeeded")))
+    .orderBy(desc(integrationSyncRunsTable.startedAt)).limit(1);
+
   const items = invoices.map((row) => {
     const total = row.totalGross === null ? null : Number(row.totalGross);
-    const bill = findXeroBill({ invoiceNumber: row.invoiceNumber, supplierName: row.supplierName, total: row.totalGross }, bills);
+    const live = findXeroBill({ invoiceNumber: row.invoiceNumber, supplierName: row.supplierName, total: row.totalGross }, bills);
+    const bill = live ?? saved.get(row.id) ?? null;
     const status = bill?.status && (STATUSES as string[]).includes(bill.status) ? (bill.status as Status) : bill ? "DRAFT" : null;
     return {
-      id: row.id, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total, verdict: row.verdict,
+      id: row.id, live: !!live, xeroBillId: bill?.xeroBillId ?? null, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total, verdict: row.verdict,
       inXero: !!bill, company: bill?.company ?? null, xeroStatus: status,
       xeroUrl: bill ? `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.xeroBillId}` : null,
       writtenByApp: !!bill && written.has(bill.xeroBillId.toLowerCase()),
@@ -60,8 +75,39 @@ export async function billsInXero() {
   });
   return {
     asOf: new Date(snapshot.xeroAt).toISOString(),
+    lastMatchedAt: lastRun?.at ? lastRun.at.toISOString() : null,
     inXeroCount: items.filter((item) => item.inXero).length,
     notFoundCount: items.filter((item) => !item.inXero).length,
     items,
   };
+}
+
+const MATCH_TRIGGER = "intake_xero_match";
+
+// The daily match: save every caught invoice found in Xero today (new matches and the
+// latest status of old ones). Uses the same data as the list, so no extra Xero reads.
+export async function matchIntakeWithXero(trigger: "schedule" | "manual") {
+  const [run] = await getDb().insert(integrationSyncRunsTable).values({ integration: "xero", trigger: MATCH_TRIGGER }).returning({ id: integrationSyncRunsTable.id });
+  try {
+    const list = await billsInXero();
+    const found = list.items.filter((item) => item.live && item.xeroBillId && item.company);
+    const before = found.length ? await getDb().select({ id: invoiceXeroMatchesTable.intakeCheckId }).from(invoiceXeroMatchesTable)
+      .where(inArray(invoiceXeroMatchesTable.intakeCheckId, found.map((item) => item.id))) : [];
+    const known = new Set(before.map((row) => row.id));
+    const now = new Date();
+    for (let i = 0; i < found.length; i += 200) {
+      const chunk = found.slice(i, i + 200).map((item) => ({ intakeCheckId: item.id, xeroBillId: item.xeroBillId!, company: item.company!, xeroStatus: item.xeroStatus, matchedAt: now, checkedAt: now }));
+      await getDb().insert(invoiceXeroMatchesTable).values(chunk).onConflictDoUpdate({
+        target: invoiceXeroMatchesTable.intakeCheckId,
+        set: { xeroBillId: sql`excluded.xero_bill_id`, company: sql`excluded.company`, xeroStatus: sql`excluded.xero_status`, checkedAt: sql`excluded.checked_at` },
+      });
+    }
+    const details = { trigger, invoices: list.items.length, inXero: list.inXeroCount, notFound: list.notFoundCount, newMatches: found.filter((item) => !known.has(item.id)).length, xeroAsOf: list.asOf };
+    await getDb().update(integrationSyncRunsTable).set({ status: "succeeded", finishedAt: new Date(), recordsProcessed: found.length, details }).where(eq(integrationSyncRunsTable.id, run!.id));
+    return { status: "succeeded" as const, ...details };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await getDb().update(integrationSyncRunsTable).set({ status: "failed", finishedAt: new Date(), error: message.slice(0, 1000) }).where(eq(integrationSyncRunsTable.id, run!.id)).catch(() => undefined);
+    throw error;
+  }
 }

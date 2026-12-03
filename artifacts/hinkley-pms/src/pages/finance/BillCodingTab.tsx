@@ -158,7 +158,7 @@ function InXeroList({ query }: { query: { data?: BillsInXero; isLoading: boolean
       <div className="panel-head">
         <div>
           <div className="panel-title">{showMissing ? "Not found in Xero" : "Invoices in Xero"}</div>
-          <div className="panel-caption">Invoices caught in accounts@ in the last 90 days, matched to Xero's bills by invoice number and supplier or total. Xero as of {when(data.asOf)}.</div>
+          <div className="panel-caption">Invoices caught in accounts@ in the last 90 days, matched to Xero's bills by invoice number and supplier or total. Xero as of {when(data.asOf)}; matched daily at 9am{data.lastMatchedAt ? `, last on ${when(data.lastMatchedAt)}` : ""}.</div>
         </div>
         <button type="button" className="button" onClick={() => setShowMissing(!showMissing)}>{showMissing ? `Show in Xero (${data.inXeroCount})` : `Show not found (${data.notFoundCount})`}</button>
       </div>

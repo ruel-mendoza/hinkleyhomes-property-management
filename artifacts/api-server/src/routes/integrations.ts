@@ -15,6 +15,7 @@ import { codingPlan, recordResult, recordReview, savedReading } from "../lib/bil
 import type { XeroBill } from "../lib/bill-coding-rules";
 import { parseIntakeReview, recordIntakeReview } from "../lib/intake-reviews";
 import { runIntakeFallback } from "../lib/intake-fallback";
+import { matchIntakeWithXero } from "../lib/bills-in-xero";
 import { checkWhatsappLeads, WhatsappLeadError } from "../lib/whatsapp-leads";
 import { smoobuMode } from "../lib/integrations-env";
 import { handleSmoobuEvent, syncStays } from "../lib/stays";
@@ -409,6 +410,16 @@ router.post("/integrations/intake/fallback", requireSyncKey, async (_req, res): 
   const result = await runIntakeFallback("schedule");
   const notSetUp = result.status === "skipped" && result.error !== null;
   res.status(notSetUp ? 503 : result.status === "failed" ? 502 : 200).json(result);
+});
+
+// Daily match of invoices caught in accounts@ with Xero's bills, run by Supabase pg_cron
+// at 9am UK (lib/db/sql/scheduled-syncs.sql). Saves matches for Bill coding > In Xero.
+router.post("/integrations/intake/xero-match", requireSyncKey, async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  try { res.json(await matchIntakeWithXero("schedule")); } catch (error) {
+    req.log.error({ err: error }, "Matching caught invoices with Xero failed");
+    res.status(502).json({ error: "Caught invoices couldn't be matched with Xero." });
+  }
 });
 
 // --- Possible leads from WhatsApp (Supabase pg_cron, hourly) ----------------------------

@@ -10,6 +10,11 @@ import type { BillInXero } from './billInXero';
 export interface BillsInXero {
   /** When the open bills were read from Xero */
   asOf: string;
+  /**
+     * When the daily match of caught invoices with Xero last ran
+     * @nullable
+     */
+  lastMatchedAt: string | null;
   inXeroCount: number;
   notFoundCount: number;
   items: BillInXero[];
