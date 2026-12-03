@@ -155,7 +155,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         steps: [
           "Look for payments marked as ready to match. The app has found the overdue rent they probably pay.",
           "Click Add to COHO actions to put those suggestions on COHO's to-do list.",
-          "Match the payment in COHO (Transactions > Reconcile transactions). The app ticks it off once COHO shows it matched.",
+          "Match the payment in COHO (Transactions > Reconcile transactions). Open How to find it in COHO on the suggestion for the filters to type in. The app ticks it off once COHO shows it matched.",
         ],
         tips: ["Rent can only be matched in COHO. The app suggests matches, so nothing is counted twice."],
       },

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
-import { AlertTriangle, ArrowRight, BellPlus, Check, Download, ExternalLink, Lightbulb, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, BellPlus, Check, Copy, Download, ExternalLink, Lightbulb, Search, X } from "lucide-react";
 import { getGetFinanceBankFeedQueryKey, useGetFinanceBankFeed, useSyncRentMatchActions, type FinanceBankLine, type FinanceBankLineStatus } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { MonthlyBars, SERIES_COLOURS } from "@/components/charts/MonthlyBars";
@@ -180,6 +180,25 @@ export default function BankFeedPage() {
   );
 }
 
+// How to find this bank line in COHO: its Transactions page has no link per line,
+// so these are the filters to type in (names as COHO's help shows them).
+function FindInCoho({ line }: { line: FinanceBankLine }) {
+  const [copied, setCopied] = useState(false);
+  const amount = line.amount.toFixed(2);
+  const copy = () => { void navigator.clipboard?.writeText(amount).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }); };
+  return (
+    <details className="hh-rec-find">
+      <summary>How to find it in COHO</summary>
+      <ol>
+        <li>Open <strong>Transactions</strong> and go to <strong>All transactions</strong>.</li>
+        <li>In the <strong>All transactions</strong> list choose <strong>Unmatched transactions</strong>.</li>
+        <li>Type <strong>{amount}</strong> <button type="button" className="icon-btn" onClick={copy} title="Copy the amount" aria-label="Copy the amount">{copied ? <Check size={12} /> : <Copy size={12} />}</button> in both <strong>Amount from</strong> and <strong>Amount to</strong>{line.date ? <>, set <strong>Custom</strong> dates around <strong>{formatDate(line.date)}</strong></> : null}, then click <strong>Filter</strong>.</li>
+        <li>Under <strong>Reconcile transactions</strong>, check the rent COHO proposes is this tenant's, then click <strong>Ok</strong>.</li>
+      </ol>
+    </details>
+  );
+}
+
 // Reconcile proposals, laid out like COHO's Reconcile transactions panel:
 // the bank line on the left, the overdue rent it may pay on the right.
 function ReconcilePanel({ lines, unmatched }: { lines: FinanceBankLine[]; unmatched: number }) {
@@ -237,6 +256,7 @@ function ReconcilePanel({ lines, unmatched }: { lines: FinanceBankLine[]; unmatc
                     <div><dt>Overdue</dt><dd className="amount">{pence.format(match.outstanding)}</dd></div>
                   </dl>
                   <p className="hh-rec-reason">{match.reason}</p>
+                  <FindInCoho line={line} />
                   <div className="hh-rec-actions">
                     <a className="button primary" href={COHO_TRANSACTIONS_URL} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} /> Reconcile in COHO</a>
                     <Link className="button" href={`/properties/${encodeURIComponent(match.propertyReference)}`}>View property</Link>
