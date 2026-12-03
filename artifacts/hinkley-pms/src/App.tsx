@@ -24,7 +24,7 @@ import {
   useListCohoCalendar,
   useListCohoProperties,
 } from '@workspace/api-client-react';
-import CohoMaintenancePage from '@/pages/coho-maintenance';
+import CohoMaintenancePage, { MaintenanceOverviewLink } from '@/pages/coho-maintenance';
 import CalendarPage, { typeLabel as calendarTypeLabel } from '@/pages/calendar';
 import ActionsPage, { ActionsOverviewLink } from '@/pages/actions';
 import PropertiesPage from '@/pages/properties/PropertiesPage';
@@ -204,7 +204,7 @@ function Overview({ profileName, configured, statusLoading, properties, properti
       <SmallMetric label="Unmatched in Xero" value={moneyQuery.isLoading ? '…' : companies.length ? unreconciled.toString() : '—'} foot={unreconciled && oldestUnreconciled ? `Oldest from ${new Date(`${oldestUnreconciled}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(oldestUnreconciled.slice(0, 4) === String(now.getFullYear()) ? {} : { year: 'numeric' }) })}` : companies.length ? 'Nothing unmatched' : 'From Xero'} icon={<Wallet size={14} />} href="/accounts" />
     </div>
     <ChecklistStrip />
-    <section className="panel arrival-panel"><div className="panel-head"><div><div className="panel-title">Coming up in COHO</div><div className="panel-caption">Tenancies, viewings, repairs and COHO actions in the next 7 days</div></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Link href="/maintenance" className="button" style={{ textDecoration: 'none' }}><Wrench size={13} /> Maintenance</Link><ActionsOverviewLink /><Link href="/calendar" className="button" style={{ textDecoration: 'none' }}>Open calendar <ArrowUpRight size={13} /></Link></div></div>
+    <section className="panel arrival-panel"><div className="panel-head"><div><div className="panel-title">Coming up in COHO</div><div className="panel-caption">Tenancies, viewings, repairs and COHO actions in the next 7 days</div></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><MaintenanceOverviewLink /><ActionsOverviewLink /><Link href="/calendar" className="button" style={{ textDecoration: 'none' }}>Open calendar <ArrowUpRight size={13} /></Link></div></div>
       {!configured ? <div className="empty-state"><PlugZap size={21} /><h3>COHO is not configured</h3><p>Add the COHO API key to see live activity.</p></div>
         : calendarQuery.isLoading ? <div className="empty-state"><CalendarDays size={21} /><h3>Loading COHO activity…</h3></div>
           : calendarQuery.isError ? <div className="empty-state"><CalendarDays size={21} /><h3>COHO activity could not be loaded</h3><p>Try again in a moment.</p></div>

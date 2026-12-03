@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CohoMaintenance } from './cohoMaintenance';
+import type { CohoMaintenanceSummary } from './cohoMaintenanceSummary';
 
 export interface CohoMaintenancePage {
   items: CohoMaintenance[];
@@ -16,4 +17,5 @@ export interface CohoMaintenancePage {
   hasPreviousPage: boolean;
   /** Issues COHO has closed that were left out (send includeClosed to list them) */
   closedCount?: number;
+  summary: CohoMaintenanceSummary;
 }

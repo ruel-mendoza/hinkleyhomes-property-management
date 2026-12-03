@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ListCohoMaintenanceKind } from './listCohoMaintenanceKind';
+import type { ListCohoMaintenanceShow } from './listCohoMaintenanceShow';
 
 export type ListCohoMaintenanceParams = {
 /**
@@ -26,4 +28,16 @@ includeClosed?: boolean;
  * @maxLength 200
  */
 search?: string;
+/**
+ * repairs = tenant repairs; checks = COHO's automatic fire safety, health and safety and inspection jobs; leave out for both
+ */
+kind?: ListCohoMaintenanceKind;
+/**
+ * waiting = arranging a supplier; old = open more than 30 days; high = high severity (open issues only)
+ */
+show?: ListCohoMaintenanceShow;
+/**
+ * true = read COHO again instead of the 2-minute copy
+ */
+refresh?: boolean;
 };

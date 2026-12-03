@@ -600,6 +600,26 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - name: kind
+          in: query
+          required: false
+          description: repairs = tenant repairs; checks = COHO's automatic fire safety, health and safety and inspection jobs; leave out for both
+          schema:
+            type: string
+            enum: [repairs, checks]
+        - name: show
+          in: query
+          required: false
+          description: waiting = arranging a supplier; old = open more than 30 days; high = high severity (open issues only)
+          schema:
+            type: string
+            enum: [waiting, old, high]
+        - name: refresh
+          in: query
+          required: false
+          description: true = read COHO again instead of the 2-minute copy
+          schema:
+            type: boolean
       responses:
         "200":
           description: Paginated maintenance issue list
@@ -5272,7 +5292,24 @@ components:
         closedCount:
           description: Issues COHO has closed that were left out (send includeClosed to list them)
           type: integer
-      required: [items, page, pageSize, totalCount, hasNextPage, hasPreviousPage]
+        summary:
+          $ref: "#/components/schemas/CohoMaintenanceSummary"
+      required: [items, page, pageSize, totalCount, hasNextPage, hasPreviousPage, summary]
+    CohoMaintenanceSummary:
+      description: Open issues for the property filter (search, show and paging ignored); the last three follow the kind filter
+      type: object
+      properties:
+        repairsOpen:
+          type: integer
+        checksOpen:
+          type: integer
+        waitingForSupplier:
+          type: integer
+        openOver30Days:
+          type: integer
+        highSeverity:
+          type: integer
+      required: [repairsOpen, checksOpen, waitingForSupplier, openOver30Days, highSeverity]
     CohoMaintenanceCategory:
       type: object
       properties:

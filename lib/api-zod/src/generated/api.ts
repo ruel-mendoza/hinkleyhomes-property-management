@@ -1058,7 +1058,10 @@ export const ListCohoMaintenanceQueryParams = zod.object({
   "pageSize": zod.coerce.number().int().min(1).max(listCohoMaintenanceQueryPageSizeMax).optional(),
   "propertyReference": zod.coerce.string().optional(),
   "includeClosed": zod.coerce.boolean().optional().describe('Also list issues COHO has closed (hidden by default, as in COHO)'),
-  "search": zod.coerce.string().max(listCohoMaintenanceQuerySearchMax).optional().describe('Text to find in the job number, title, request, property, room, tenant or status, across every page (COHO has no search, so all issues are read)')
+  "search": zod.coerce.string().max(listCohoMaintenanceQuerySearchMax).optional().describe('Text to find in the job number, title, request, property, room, tenant or status, across every page (COHO has no search, so all issues are read)'),
+  "kind": zod.enum(['repairs', 'checks']).optional().describe('repairs = tenant repairs; checks = COHO\'s automatic fire safety, health and safety and inspection jobs; leave out for both'),
+  "show": zod.enum(['waiting', 'old', 'high']).optional().describe('waiting = arranging a supplier; old = open more than 30 days; high = high severity (open issues only)'),
+  "refresh": zod.coerce.boolean().optional().describe('true = read COHO again instead of the 2-minute copy')
 })
 
 export const ListCohoMaintenanceResponse = zod.object({
@@ -1096,7 +1099,14 @@ export const ListCohoMaintenanceResponse = zod.object({
   "totalCount": zod.number().int(),
   "hasNextPage": zod.boolean(),
   "hasPreviousPage": zod.boolean(),
-  "closedCount": zod.number().int().optional().describe('Issues COHO has closed that were left out (send includeClosed to list them)')
+  "closedCount": zod.number().int().optional().describe('Issues COHO has closed that were left out (send includeClosed to list them)'),
+  "summary": zod.object({
+  "repairsOpen": zod.number().int(),
+  "checksOpen": zod.number().int(),
+  "waitingForSupplier": zod.number().int(),
+  "openOver30Days": zod.number().int(),
+  "highSeverity": zod.number().int()
+}).describe('Open issues for the property filter (search, show and paging ignored); the last three follow the kind filter')
 })
 
 

@@ -157,9 +157,14 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Maintenance",
     about: "Repair jobs from COHO, with their reminders.",
     steps: [
-      "Search or filter to find a job.",
-      "Open a job to update it, or mark it complete when the work is done.",
-      "Create a new job when a tenant reports a repair.",
+      "Start on Tenant repairs. The oldest open jobs are at the top.",
+      "Click a figure, such as Open over 30 days, to see only those jobs.",
+      "Click Manage to update a job, or mark it complete when the work is done.",
+      "Click New issue when a tenant reports a repair.",
+    ],
+    tips: [
+      "Safety checks are COHO's own fire alarm, lighting, CO and inspection jobs. Their certificates are also on the Compliance page.",
+      "The age turns amber after 14 days and red after 30.",
     ],
   },
   "/rent": {

@@ -14,3 +14,26 @@
 .mnt-merge-list label{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid #33425a;border-radius:8px;cursor:pointer}
 .mnt-merge-list label.active{border-color:#79cdb0;box-shadow:inset 0 0 0 1px #79cdb0}
 .mnt-merge-list .status{margin-left:auto}
+
+/* Tenant repairs / Safety checks tabs and the quick figures (3 Dec 2026) */
+.mnt-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.mnt-tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:200px;padding:10px 14px;border:1px solid #2a374d;border-radius:8px;background:#192538;color:#c6d1de;font:inherit;text-align:left;cursor:pointer}
+.mnt-tab strong{font-size:13px;color:#e2e9f1}
+.mnt-tab small{font-size:12px;color:#95a2b5}
+.mnt-tab:hover{border-color:#4f9c88}
+.mnt-tab.active{border-color:#4f9c88;background:#173d35;box-shadow:inset 0 -2px #79cdb0}
+.mnt-tab-note{font-size:12px;color:#95a2b5}
+.mnt-tab-note button{padding:0;border:0;background:none;color:#79cdb0;font:inherit;cursor:pointer}
+.mnt-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.mnt-quick-btn{display:flex;align-items:baseline;gap:8px;min-height:52px;padding:8px 14px;border-radius:8px;border:2px solid transparent;background:#25324a;color:#c6d1de;font:inherit;cursor:pointer;text-align:left}
+.mnt-quick-btn strong{font-size:22px;font-weight:800;color:#e2e9f1}
+.mnt-quick-btn span{font-size:12px;font-weight:700}
+.mnt-quick-btn.bad{background:#5a1f3a;color:#f6cfe0}
+.mnt-quick-btn.warn{background:#4a3a1e;color:#f3d9a4}
+.mnt-quick-btn.bad strong,.mnt-quick-btn.warn strong{color:inherit}
+.mnt-quick-btn.active{border-color:#79cdb0;box-shadow:0 0 0 2px #79cdb040}
+.mnt-quick-btn:focus-visible,.mnt-tab:focus-visible{outline:2px solid #79cdb0;outline-offset:2px}
+@media (max-width:760px){.mnt-quick{grid-template-columns:1fr}.mnt-tab{flex:1;min-width:0}}
+.mnt-age{display:block;font-size:12px;color:#8f9db0;margin-top:1px}
+.mnt-age.aging{color:#edc16b}
+.mnt-age.old{color:#f08f91}

@@ -2711,6 +2711,17 @@ export interface CohoMaintenance {
   reminders: CohoMaintenanceReminder[];
 }
 
+/**
+ * Open issues for the property filter (search, show and paging ignored); the last three follow the kind filter
+ */
+export interface CohoMaintenanceSummary {
+  repairsOpen: number;
+  checksOpen: number;
+  waitingForSupplier: number;
+  openOver30Days: number;
+  highSeverity: number;
+}
+
 export interface CohoMaintenancePage {
   items: CohoMaintenance[];
   page: number;
@@ -2720,6 +2731,7 @@ export interface CohoMaintenancePage {
   hasPreviousPage: boolean;
   /** Issues COHO has closed that were left out (send includeClosed to list them) */
   closedCount?: number;
+  summary: CohoMaintenanceSummary;
 }
 
 export interface CohoMaintenanceCategory {
@@ -4358,7 +4370,36 @@ includeClosed?: boolean;
  * @maxLength 200
  */
 search?: string;
+/**
+ * repairs = tenant repairs; checks = COHO's automatic fire safety, health and safety and inspection jobs; leave out for both
+ */
+kind?: ListCohoMaintenanceKind;
+/**
+ * waiting = arranging a supplier; old = open more than 30 days; high = high severity (open issues only)
+ */
+show?: ListCohoMaintenanceShow;
+/**
+ * true = read COHO again instead of the 2-minute copy
+ */
+refresh?: boolean;
 };
+
+export type ListCohoMaintenanceKind = typeof ListCohoMaintenanceKind[keyof typeof ListCohoMaintenanceKind];
+
+
+export const ListCohoMaintenanceKind = {
+  repairs: 'repairs',
+  checks: 'checks',
+} as const;
+
+export type ListCohoMaintenanceShow = typeof ListCohoMaintenanceShow[keyof typeof ListCohoMaintenanceShow];
+
+
+export const ListCohoMaintenanceShow = {
+  waiting: 'waiting',
+  old: 'old',
+  high: 'high',
+} as const;
 
 export type GetStayAvailabilityParams = {
 /**

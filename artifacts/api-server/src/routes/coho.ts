@@ -35,10 +35,21 @@ const COHO_PUBLIC_API = "https://api.coho.life/v1.1/public";
 // COHO through this router clears it.
 const CALENDAR_TTL_MS = 5 * 60_000;
 const calendarCache = new Map<string, { at: number; items: CohoCalendarEntry[] }>();
+// Maintenance list cache (see /coho/maintenance): every COHO job is read on each load, so
+// the list is kept 2 minutes per property filter and cleared by any change.
+const MAINTENANCE_TTL_MS = 2 * 60_000;
+const maintenanceCache = new Map<string, { at: number; items: unknown[] }>();
 router.use((req, _res, next) => {
-  if (req.method !== "GET" && req.method !== "HEAD") calendarCache.clear();
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    calendarCache.clear();
+    maintenanceCache.clear();
+  }
   next();
 });
+
+// COHO raises its own jobs for fire safety, health and safety and inspections; the rest are tenant repairs.
+const SAFETY_CHECK = /^\s*(fire safety review|health and safety review|inspection)\b/i;
+const WAITING_FOR_SUPPLIER = /arranging|supplier|contractor|awaiting/i;
 
 type RecordValue = Record<string, unknown>;
 type ResponseSchema = {
@@ -343,23 +354,50 @@ router.get("/coho/maintenance", async (req, res): Promise<void> => {
   if (params.data.propertyReference) {
     query.set("propertyReference", params.data.propertyReference);
   }
-  const all: unknown[] = [];
-  for (let page = 1; page <= 20; page++) {
-    query.set("page", String(page));
-    const payload = await requestCoho(req, res, `/maintenance?${query}`);
-    if (payload === undefined) return;
-    const source = asRecord(payload);
-    if (Array.isArray(source.items)) all.push(...source.items);
-    if (source.hasNextPage !== true) break;
+  const cacheKey = params.data.propertyReference ?? "";
+  const hit = maintenanceCache.get(cacheKey);
+  let all: unknown[] = [];
+  if (hit && Date.now() - hit.at < MAINTENANCE_TTL_MS && req.query.refresh !== "true") {
+    all = hit.items;
+  } else {
+    for (let page = 1; page <= 20; page++) {
+      query.set("page", String(page));
+      const payload = await requestCoho(req, res, `/maintenance?${query}`);
+      if (payload === undefined) return;
+      const source = asRecord(payload);
+      if (Array.isArray(source.items)) all.push(...source.items);
+      if (source.hasNextPage !== true) break;
+    }
+    maintenanceCache.set(cacheKey, { at: Date.now(), items: all });
   }
 
   // Read raw: the generated schema coerces the string "false" to true.
   const includeClosed = req.query.includeClosed === "true";
-  const isClosed = (item: unknown) => Boolean(asRecord(item).dateClosed);
-  const closedCount = all.filter(isClosed).length;
-  const search = params.data.search?.trim().toLowerCase();
   const text = (value: unknown) => (typeof value === "string" ? value : "");
-  const matches = all.filter((item) => {
+  // COHO closes some jobs (its automatic reviews) with a closed date but no status change.
+  const isClosed = (item: unknown) => Boolean(asRecord(item).dateClosed) || /complete|closed/i.test(text(asRecord(item).publicStatus));
+  const kindOf = (item: unknown) => (SAFETY_CHECK.test(text(asRecord(item).title)) ? "checks" : "repairs");
+  const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const SHOW = {
+    waiting: (item: unknown) => WAITING_FOR_SUPPLIER.test(text(asRecord(item).publicStatus)),
+    old: (item: unknown) => text(asRecord(item).created) !== "" && text(asRecord(item).created) < monthAgo,
+    high: (item: unknown) => text(asRecord(item).severity) === "high",
+  } as const;
+  const open = all.filter((item) => !isClosed(item));
+  const openOfKind = open.filter((item) => !params.data.kind || kindOf(item) === params.data.kind);
+  const summary = {
+    repairsOpen: open.filter((item) => kindOf(item) === "repairs").length,
+    checksOpen: open.filter((item) => kindOf(item) === "checks").length,
+    waitingForSupplier: openOfKind.filter(SHOW.waiting).length,
+    openOver30Days: openOfKind.filter(SHOW.old).length,
+    highSeverity: openOfKind.filter(SHOW.high).length,
+  };
+  const ofKind = all.filter((item) => !params.data.kind || kindOf(item) === params.data.kind);
+  const closedCount = ofKind.filter(isClosed).length;
+  const search = params.data.search?.trim().toLowerCase();
+  const show = params.data.show;
+  const matches = ofKind.filter((item) => {
+    if (show && (isClosed(item) || !SHOW[show](item))) return false;
     if (!includeClosed && isClosed(item)) return false;
     if (!search) return true;
     const issue = asRecord(item);
@@ -368,6 +406,14 @@ router.get("/coho/maintenance", async (req, res): Promise<void> => {
       .join(" ")
       .toLowerCase()
       .includes(search);
+  });
+  // Open jobs first, oldest first, so long-running repairs aren't lost; then closed ones, newest first.
+  matches.sort((a, b) => {
+    const closedA = isClosed(a);
+    const closedB = isClosed(b);
+    if (closedA !== closedB) return closedA ? 1 : -1;
+    const order = text(asRecord(a).created).localeCompare(text(asRecord(b).created));
+    return closedA ? -order : order;
   });
   const page = params.data.page ?? 1;
   const pageSize = params.data.pageSize ?? 50;
@@ -390,6 +436,7 @@ router.get("/coho/maintenance", async (req, res): Promise<void> => {
     hasNextPage: page * pageSize < matches.length,
     hasPreviousPage: page > 1,
     closedCount: includeClosed ? 0 : closedCount,
+    summary,
   });
 });
 

@@ -22,10 +22,13 @@ import {
   getListCohoMaintenanceQueryKey,
   getListCohoMaintenanceCategoriesQueryKey,
   getListCohoPropertiesQueryKey,
+  listCohoMaintenance,
   type CohoMaintenance,
   type CohoMaintenanceComplete,
   type CohoMaintenanceInput,
   type CohoMaintenanceUpdate,
+  type ListCohoMaintenanceKind,
+  type ListCohoMaintenanceShow,
   useCompleteCohoMaintenance,
   useCreateCohoMaintenance,
   useGetCohoStatus,
@@ -72,9 +75,33 @@ function isClosed(issue: CohoMaintenance): boolean {
   return /complete|closed/i.test(issue.publicStatus) || Boolean(issue.dateClosed);
 }
 
+// COHO's statuses are camelCase ("arrangingSupplier"); show them as words.
+const words = (value: string) => {
+  const text = value.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "—";
+};
 function statusText(issue: CohoMaintenance): string {
-  return issue.dateClosed && !/complete/i.test(issue.publicStatus) ? "closed" : issue.publicStatus;
+  return issue.dateClosed && !/complete/i.test(issue.publicStatus) ? "Closed" : words(issue.publicStatus);
 }
+function statusTone(issue: CohoMaintenance): string {
+  if (isClosed(issue)) return "completed";
+  return /arranging|supplier|contractor|awaiting|scheduled|progress/i.test(issue.publicStatus) ? "in-progress" : "pending";
+}
+const SEVERITY_TONE: Record<string, string> = { high: "overdue", medium: "pending", low: "", unknown: "" };
+
+// Days a job has been open (UK days), and how worried to be about it.
+const daysOpen = (issue: CohoMaintenance) => Math.max(0, Math.floor((Date.now() - new Date(issue.created).getTime()) / 86_400_000));
+const ageTone = (days: number) => (days > 30 ? "old" : days > 14 ? "aging" : "");
+
+const KINDS: { key: ListCohoMaintenanceKind; label: string }[] = [
+  { key: "repairs", label: "Tenant repairs" },
+  { key: "checks", label: "Safety checks" },
+];
+const SHOWS: { key: ListCohoMaintenanceShow; label: string; tone: string }[] = [
+  { key: "waiting", label: "Waiting for a supplier", tone: "warn" },
+  { key: "old", label: "Open over 30 days", tone: "bad" },
+  { key: "high", label: "High severity", tone: "bad" },
+];
 
 // Marked by a merge in this app (see api-server lib/maintenance-merge.ts).
 const MERGED_NOTE = /Duplicate of ([^,.\n]+), merged in Hinkley PMS/;
@@ -133,8 +160,12 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
       room: params.get("room") ?? "",
       // ?search= comes from a job link on the Actions page.
       search: params.get("search") ?? "",
+      kind: (params.get("kind") === "checks" ? "checks" : "repairs") as ListCohoMaintenanceKind,
     };
   });
+  // A search from the Actions page may be for a safety check, so it looks across both tabs.
+  const [kind, setKind] = useState<ListCohoMaintenanceKind | null>(prefill.search ? null : prefill.kind);
+  const [show, setShow] = useState<ListCohoMaintenanceShow | null>(null);
   const [page, setPage] = useState(1);
   const [pickedProperty, setPropertyReference] = useState("");
   // The top-bar property wins; otherwise the filter on this page.
@@ -194,8 +225,10 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
       ...(propertyReference ? { propertyReference } : {}),
       ...(searchTerm ? { search: searchTerm } : {}),
       ...(showClosed ? { includeClosed: true } : {}),
+      ...(kind ? { kind } : {}),
+      ...(show ? { show } : {}),
     }),
-    [page, propertyReference, searchTerm, showClosed],
+    [page, propertyReference, searchTerm, showClosed, kind, show],
   );
   const issuesQuery = useListCohoMaintenance(listParams, {
     query: {
@@ -355,9 +388,7 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
   const categories = categoriesQuery.data?.items ?? [];
   const allIssues = issuesQuery.data?.items ?? [];
   const groups = useMemo(() => groupIssues(allIssues), [allIssues]);
-  const duplicateCount = allIssues.length - groups.length;
-  const reminderCount = allIssues.reduce((sum, issue) => sum + issue.reminders.length, 0);
-  const overdueReminders = allIssues.reduce((sum, issue) => sum + issue.reminders.filter((reminder) => reminder.overdue).length, 0);
+  const summary = issuesQuery.data?.summary;
   const matches = (issue: CohoMaintenance) =>
     [
       issue.jobNumber,
@@ -388,7 +419,7 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
           <div className="eyebrow">Hinkley Homes · Operations</div>
           <h1 className="page-title">Maintenance</h1>
           <p className="page-sub">
-            Repair jobs from COHO, with the matching COHO actions for each one.
+            Repair jobs from COHO, oldest first
           </p>
         </div>
         <div className="head-actions">
@@ -397,7 +428,10 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
             onClick={() => {
               setNotice("");
               void statusQuery.refetch();
-              void issuesQuery.refetch();
+              void listCohoMaintenance({ ...listParams, refresh: true }).then(
+                (fresh) => queryClient.setQueryData(getListCohoMaintenanceQueryKey(listParams), fresh),
+                () => issuesQuery.refetch(),
+              );
             }}
             disabled={!configured || issuesQuery.isFetching}
           >
@@ -463,33 +497,30 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
 
       {configured && (
         <>
-          <div
-            className="metrics"
-            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}
-          >
-            <div className="panel metric">
-              <div className="metric-top">Issues on this page</div>
-              <div className="metric-value">{groups.length}</div>
-              <div className="metric-foot">
-                Page {issuesQuery.data?.page ?? page}
-                {duplicateCount > 0 &&
-                  ` · ${duplicateCount} ${duplicateCount === 1 ? "duplicate" : "duplicates"} grouped`}
-              </div>
-            </div>
-            <div className="panel metric">
-              <div className="metric-top">Open on this page</div>
-              <div className="metric-value">
-                {groups.filter((group) => !isClosed(group.main)).length}
-              </div>
-              <div className="metric-foot">Not marked complete or closed</div>
-            </div>
-            <div className="panel metric">
-              <div className="metric-top">Linked actions</div>
-              <div className="metric-value">{reminderCount}</div>
-              <div className="metric-foot">
-                {overdueReminders > 0 ? `${overdueReminders} overdue` : "Open COHO actions on these jobs"}
-              </div>
-            </div>
+          <div className="mnt-tabs" role="tablist" aria-label="Kind of job">
+            {KINDS.map((item) => {
+              const active = kind === item.key;
+              const count = summary ? (item.key === "repairs" ? summary.repairsOpen : summary.checksOpen) : null;
+              return (
+                <button key={item.key} type="button" role="tab" aria-selected={active} className={`mnt-tab ${active ? "active" : ""}`} onClick={() => { setKind(item.key); setShow(null); setPage(1); }} data-testid={`tab-maintenance-${item.key}`}>
+                  <strong>{item.label}</strong>
+                  <small>{count === null ? "…" : `${count} open`}{item.key === "checks" ? " · fire, CO and inspections" : ""}</small>
+                </button>
+              );
+            })}
+            {!kind && <span className="mnt-tab-note">Showing both, to find your search. <button type="button" onClick={() => setKind("repairs")}>Show tenant repairs only</button></span>}
+          </div>
+
+          <div className="mnt-quick" role="group" aria-label="Quick filters">
+            {SHOWS.map((item) => {
+              const value = !summary ? null : item.key === "waiting" ? summary.waitingForSupplier : item.key === "old" ? summary.openOver30Days : summary.highSeverity;
+              const active = show === item.key;
+              return (
+                <button key={item.key} type="button" className={`mnt-quick-btn ${value ? item.tone : ""} ${active ? "active" : ""}`} aria-pressed={active} onClick={() => { setShow(active ? null : item.key); setPage(1); }} data-testid={`quick-maintenance-${item.key}`}>
+                  <strong>{value ?? "…"}</strong><span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <section className="panel table-panel">
@@ -532,7 +563,7 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
                   ))}
                 </select>}
                 <span className="panel-caption">
-                  {issuesQuery.data?.totalCount ?? 0} issues
+                  {issuesQuery.data?.totalCount ?? 0} {issuesQuery.data?.totalCount === 1 ? "job" : "jobs"}
                 </span>
                 <label className="panel-caption" style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
                   <input
@@ -607,14 +638,21 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
                               {issue.roomName || issue.roomReference || " "}
                             </span>
                           </td>
-                          <td>{formatDate(issue.created)}</td>
+                          <td className="hh-nowrap">
+                            {formatDate(issue.created)}
+                            {!isClosed(issue) && (
+                              <small className={`mnt-age ${ageTone(daysOpen(issue))}`}>
+                                Open {daysOpen(issue)} {daysOpen(issue) === 1 ? "day" : "days"}
+                              </small>
+                            )}
+                          </td>
                           <td>
-                            <span className={"status " + issue.severity}>
-                              {issue.severity}
+                            <span className={"status " + (SEVERITY_TONE[issue.severity] ?? "")}>
+                              {words(issue.severity)}
                             </span>
                           </td>
                           <td>
-                            <span className={"status " + statusText(issue)}>
+                            <span className={"status " + statusTone(issue)}>
                               {statusText(issue)}
                             </span>
                             {issue.reminders.map((reminder) => (
@@ -658,12 +696,12 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
                                 </td>
                                 <td>{formatDate(other.created)}</td>
                                 <td>
-                                  <span className={"status " + other.severity}>
-                                    {other.severity}
+                                  <span className={"status " + (SEVERITY_TONE[other.severity] ?? "")}>
+                                    {words(other.severity)}
                                   </span>
                                 </td>
                                 <td>
-                                  <span className={"status " + statusText(other)}>
+                                  <span className={"status " + statusTone(other)}>
                                     {statusText(other)}
                                   </span>
                                 </td>
@@ -682,8 +720,8 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
                         <td colSpan={7}>
                           <div className="empty-state">
                             <ClipboardList size={20} />
-                            <h3>No maintenance issues found</h3>
-                            <p>Try another search or property filter.</p>
+                            <h3>{show ? "Nothing matches this figure" : "No maintenance jobs found"}</h3>
+                            <p>{show ? "Click the figure again to clear it." : "Try another search or property filter."}</p>
                           </div>
                         </td>
                       </tr>
@@ -699,7 +737,7 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
                   display: "flex",
                   justifyContent: "space-between",
                   padding: "12px 15px",
-                  borderTop: "1px solid #e5eaf0",
+                  borderTop: "1px solid #2b394c",
                   alignItems: "center",
                 }}
               >
@@ -1050,7 +1088,7 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
                   style={{
                     marginTop: 18,
                     paddingTop: 16,
-                    borderTop: "1px solid #e5eaf0",
+                    borderTop: "1px solid #2b394c",
                   }}
                 >
                   <div className="form-grid">
@@ -1091,5 +1129,15 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
         </div>
       )}
     </>
+  );
+}
+// Overview button ("Coming up in COHO"): open tenant repairs, linking to that tab.
+export function MaintenanceOverviewLink() {
+  const params = { kind: "repairs" as const, pageSize: 1 };
+  const open = useListCohoMaintenance(params, { query: { queryKey: getListCohoMaintenanceQueryKey(params), staleTime: 2 * 60_000 } }).data?.summary.repairsOpen;
+  return (
+    <Link href="/maintenance" className="button" style={{ textDecoration: "none" }} data-testid="link-overview-maintenance">
+      <Wrench size={13} /> Maintenance{open ? <span className="status pending" style={{ marginLeft: 4 }}>{open} {open === 1 ? "repair" : "repairs"} open</span> : null}
+    </Link>
   );
 }
