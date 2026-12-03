@@ -77,7 +77,7 @@ const audit = (staff: Staff, request: RequestInfo, action: string, recordId: str
 });
 
 // From a WhatsApp suggestion (whatsappRatingId), the suggestion is marked as
-// added. Only the name and contact are taken: if no contact was typed, it is
+// added. If no contact was typed, it is
 // the WhatsApp number plus any phone number or email address they wrote.
 export async function createLead(input: LeadInput, staff: Staff, request: RequestInfo) {
   const values = clean(input);

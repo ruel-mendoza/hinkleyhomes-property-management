@@ -34,3 +34,8 @@
 .hh-ld-wa-foot.warn{color:#edc16b}
 .hh-ld-wa-more{border:0;background:none;padding:0;font:inherit;color:#79cdb0;cursor:pointer}
 @media(max-width:760px){.hh-ld-wa-list li{flex-direction:column}.hh-ld-wa-end{align-items:flex-start}}
+.hh-ld-open{padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.hh-ld-open:hover strong{text-decoration:underline}
+.hh-ld-links{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px}
+.hh-ld-links a{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#79cdb0;text-decoration:none;white-space:nowrap}
+.hh-ld-links a:hover{text-decoration:underline}

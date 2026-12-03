@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, BellRing, Handshake, History, Inbox, PhoneCall, Pencil, Plus, Search, UserPlus, Users, X } from "lucide-react";
+import { AlertTriangle, BellRing, Handshake, History, Inbox, Mail, MessageCircle, Phone, PhoneCall, Pencil, Plus, Search, UserPlus, Users, X } from "lucide-react";
 import { getGetLeadsQueryKey, getGetWhatsappLeadsQueryKey, useCreateLead, useGetLeads, useGetWhatsappLeads, useMarkLeadContacted, useUpdateLead, type Lead, type LeadInput, type Leads, type WhatsappLead } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { WhatsappLeadsPanel, whatsappLeadsQueryOptions } from "./WhatsappLeads";
@@ -34,6 +34,24 @@ const inView = (lead: Lead, view: View, today: string) =>
             : lead.kind === "partner" && isActive(lead);
 const isView = (value: string | null): value is View => VIEWS.some((item) => item.key === value);
 
+// Quick links for each phone number or email in a lead's contact field.
+// UK numbers starting 0 become +44 for WhatsApp.
+function ContactLinks({ contact }: { contact: string }) {
+  const parts = contact.split(/[,;/]| or /).map((part) => part.trim()).filter(Boolean);
+  const links = parts.flatMap((part, index) => {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part)) return [<a key={`e${index}`} href={`mailto:${part}`} title={`Email ${part}`}><Mail size={12} /> Email</a>];
+    const digits = part.replace(/[^\d+]/g, "");
+    const plain = digits.replace(/^\+/, "");
+    if (plain.length < 10 || plain.length > 15) return [];
+    const international = digits.startsWith("+") ? plain : plain.startsWith("0") ? `44${plain.slice(1)}` : plain;
+    return [
+      <a key={`w${index}`} href={`https://wa.me/${international}`} target="_blank" rel="noreferrer" title={`WhatsApp ${part}`}><MessageCircle size={12} /> WhatsApp</a>,
+      <a key={`c${index}`} href={`tel:+${international}`} title={`Call ${part}`}><Phone size={12} /> Call</a>,
+    ];
+  });
+  return <>{contact}{links.length > 0 && <span className="hh-ld-links">{links}</span>}</>;
+}
+
 export default function LeadsPage() {
   const queryClient = useQueryClient();
   const [location, setLocation] = useLocation();
@@ -47,9 +65,11 @@ export default function LeadsPage() {
   const [draft, setDraft] = useState<LeadInput | null>(null);
   const fromWhatsapp = (suggestion: WhatsappLead) => {
     setDraft({
-      // Only the name and contact are saved from WhatsApp: the name they gave (or their profile name), and the
+      // From WhatsApp: the name they gave (or their profile name), what they asked for (below), and the
       // server adds their number plus any phone number or email they wrote.
       name: suggestion.name ?? `WhatsApp contact ${suggestion.numberEnding}`, kind: suggestion.kind, status: "open", source: "WhatsApp",
+      // The AI's one-line summary, so staff remember why they added it. They can edit or clear it.
+      note: [suggestion.interest, suggestion.summary].filter(Boolean).join(": ") || null,
       nextFollowUp: data?.today ?? null, whatsappRatingId: suggestion.id,
     });
     setEditing("new");
@@ -120,12 +140,12 @@ export default function LeadsPage() {
                       const due = isDue(lead, data.today);
                       return (
                         <tr key={lead.id}>
-                          <td className="hh-ld-name"><strong>{lead.name}</strong>{lead.company && <small>{lead.company}</small>}{lead.note && <small className="hh-ld-note" title={lead.note}>{lead.note}</small>}</td>
+                          <td className="hh-ld-name"><button type="button" className="hh-ld-open" onClick={() => setEditing(lead)} title="Open to edit"><strong>{lead.name}</strong></button>{lead.company && <small>{lead.company}</small>}{lead.note && <small className="hh-ld-note" title={lead.note}>{lead.note}</small>}</td>
                           <td><span className="hh-ld-kind">{KIND[lead.kind]}</span> {lead.status !== "open" && <span className={`status ${lead.status === "won" ? "paid" : "na"}`}>{STATUS[lead.status]}</span>}</td>
                           <td>{lead.source ?? "—"}</td>
-                          <td className="hh-ld-contact">{lead.contact ?? "—"}</td>
+                          <td className="hh-ld-contact">{lead.contact ? <ContactLinks contact={lead.contact} /> : "—"}</td>
                           <td>{ukDay(lead.lastContacted)}</td>
-                          <td>{due ? <span className="status overdue">{lead.nextFollowUp === data.today ? "Today" : ukDay(lead.nextFollowUp)}</span> : ukDay(lead.nextFollowUp)}</td>
+                          <td>{due ? <span className="status overdue">{lead.nextFollowUp === data.today ? "Today" : ukDay(lead.nextFollowUp)}</span> : !lead.nextFollowUp && isActive(lead) ? <span className="status pending" title="Without a date it never shows under Due a follow-up">No date set</span> : ukDay(lead.nextFollowUp)}</td>
                           <td className="hh-ld-actions">
                             <button type="button" className="table-action" disabled={contacted.isPending} onClick={() => contacted.mutate({ leadId: lead.id })} title="Record that you contacted them today"><PhoneCall size={12} /> Contacted</button>
                             <button type="button" className="table-action" onClick={() => setEditing(lead)} aria-label={`Edit ${lead.name}`}><Pencil size={12} /> Edit</button>
@@ -139,12 +159,12 @@ export default function LeadsPage() {
             )}
       </section>
 
-      {editing && <LeadForm lead={editing === "new" ? null : editing} draft={draft} defaultKind={view === "partners" ? "partner" : view === "leads" ? "lead" : "enquiry"} onClose={closeForm} onSaved={(next) => { saved(next); if (draft) void queryClient.invalidateQueries({ queryKey: getGetWhatsappLeadsQueryKey() }); closeForm(); }} />}
+      {editing && <LeadForm lead={editing === "new" ? null : editing} draft={draft} today={data?.today ?? null} defaultKind={view === "partners" ? "partner" : view === "leads" ? "lead" : "enquiry"} onClose={closeForm} onSaved={(next) => { saved(next); if (draft) void queryClient.invalidateQueries({ queryKey: getGetWhatsappLeadsQueryKey() }); closeForm(); }} />}
     </>
   );
 }
 
-function LeadForm({ lead, draft, defaultKind, onClose, onSaved }: { lead: Lead | null; draft: LeadInput | null; defaultKind: LeadInput["kind"]; onClose: () => void; onSaved: (next: Leads) => void }) {
+function LeadForm({ lead, draft, today, defaultKind, onClose, onSaved }: { lead: Lead | null; draft: LeadInput | null; today: string | null; defaultKind: LeadInput["kind"]; onClose: () => void; onSaved: (next: Leads) => void }) {
   const start = lead ?? draft;
   const create = useCreateLead({ mutation: { onSuccess: onSaved } });
   const update = useUpdateLead({ mutation: { onSuccess: onSaved } });
@@ -175,7 +195,7 @@ function LeadForm({ lead, draft, defaultKind, onClose, onSaved }: { lead: Lead |
             <div className="field"><label htmlFor="lead-source">Source (optional)</label><input id="lead-source" name="source" maxLength={80} autoComplete="off" defaultValue={start?.source ?? ""} placeholder="e.g. OpenRent, website, referral" /></div>
             <div className="field"><label htmlFor="lead-contact">Phone or email (optional)</label><input id="lead-contact" name="contact" maxLength={200} autoComplete="off" defaultValue={start?.contact ?? ""} placeholder={draft && !lead ? "Leave blank to use their WhatsApp number and any phone or email they wrote" : undefined} /></div>
             <div className="field"><label htmlFor="lead-last">Last contacted</label><input id="lead-last" name="lastContacted" type="date" defaultValue={start?.lastContacted ?? ""} /></div>
-            <div className="field"><label htmlFor="lead-next">Next follow-up</label><input id="lead-next" name="nextFollowUp" type="date" defaultValue={start?.nextFollowUp ?? ""} /></div>
+            <div className="field"><label htmlFor="lead-next">Next follow-up</label><input id="lead-next" name="nextFollowUp" type="date" defaultValue={start?.nextFollowUp ?? (lead ? "" : today ?? "")} /></div>
             <div className="field full"><label htmlFor="lead-note">Notes (optional)</label><textarea id="lead-note" name="note" rows={3} maxLength={2000} defaultValue={start?.note ?? ""} placeholder="What they're after, what was said, next step" /></div>
           </div>
           <div className="modal-actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button primary" disabled={pending}>{pending ? "Saving…" : lead ? "Save changes" : "Add lead"}</button></div>
@@ -198,10 +218,10 @@ export function LeadsStrip() {
           : !counts ? <div><span>Leads could not be loaded</span></div>
             : (
               <>
-                <div><span>Due a follow-up</span><strong className={counts.due ? "warn" : ""}>{counts.due}</strong></div>
-                <div><span>Open enquiries</span><strong>{counts.enquiries}</strong></div>
-                {whatsapp?.configured && <div><span>From WhatsApp to check</span><strong className={whatsapp.suggestions.length ? "warn" : ""}>{whatsapp.suggestions.length}</strong></div>}
-                <div><span>Previous leads</span><strong>{counts.previous}</strong></div>
+                <Link href="/leads?view=due" className="hh-strip-stat"><span>Due a follow-up</span><strong className={counts.due ? "warn" : ""}>{counts.due}</strong></Link>
+                <Link href="/leads?view=enquiries" className="hh-strip-stat"><span>Open enquiries</span><strong>{counts.enquiries}</strong></Link>
+                <Link href="/leads?view=leads" className="hh-strip-stat"><span>Open leads</span><strong>{counts.leads}</strong></Link>
+                {whatsapp?.configured && <Link href="/leads" className="hh-strip-stat"><span>From WhatsApp to check</span><strong className={whatsapp.suggestions.length ? "warn" : ""}>{whatsapp.suggestions.length}</strong></Link>}
               </>
             )}
       </div>
