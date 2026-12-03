@@ -17,7 +17,14 @@ const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GB
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 export const incomeQueryOptions = { query: { queryKey: getGetFinanceIncomeQueryKey(), staleTime: 15 * 60_000 } };
 
-const CATEGORY_LABEL: Record<FinanceItem["category"], string> = { rent: "Rent", management_fee: "Management fee", other: "Other" };
+const CATEGORY_LABEL: Record<FinanceItem["category"], string> = { rent: "Rent", management_fee: "Management fee", deposit: "Deposit", other: "Other" };
+// "A, B, C" -> "A and 2 others"; a whole house can have six tenants on one invoice.
+export const shortNames = (names: string | null | undefined) => {
+  if (!names) return "—";
+  const parts = names.split(/\s*,\s*/).filter(Boolean);
+  return parts.length > 2 ? `${parts[0]} and ${parts.length - 1} others` : parts.join(" and ");
+};
+const ukDay = (iso: string | null | undefined) => (iso ? formatDate(iso) : null);
 const PAID_LABEL: Record<string, [string, string]> = {
   paid: ["Paid", "completed"],
   manuallyPaid: ["Paid (manual)", "completed"],
@@ -64,7 +71,14 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
   const sum = (items: FinanceItem[], kind: FinanceItem["category"]) => items.filter((item) => item.category === kind).reduce((total, item) => total + item.amount, 0);
   const rentTotal = sum(scoped, "rent");
   const feesTotal = sum(scoped, "management_fee");
+  const depositTotal = sum(scoped, "deposit");
   const unpaidItems = scoped.filter((item) => item.category === "rent" && item.unpaid > 0);
+  const thisMonth = (data?.asOf ?? "").slice(0, 7);
+  const rentThisMonth = scoped.filter((item) => item.category === "rent" && item.invoiceDate.startsWith(thisMonth));
+  const dueThisMonth = rentThisMonth.reduce((total, item) => total + item.amount, 0);
+  const collectedThisMonth = rentThisMonth.reduce((total, item) => total + item.amount - item.unpaid, 0);
+  const feesThisMonth = sum(scoped.filter((item) => item.invoiceDate.startsWith(thisMonth)), "management_fee");
+  const monthName = thisMonth ? new Date(`${thisMonth}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }) : "This month";
   const months = (data?.months ?? []).map((month) => {
     const inMonth = scoped.filter((item) => item.invoiceDate.startsWith(month.month));
     return { month: month.month, rent: sum(inMonth, "rent"), fees: sum(inMonth, "management_fee") };
@@ -85,8 +99,8 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
     if (!data) return;
     const cell = (value: string | number | null) => (value === null ? "" : /[",\r\n]/.test(String(value)) || /^[=+\-@]/.test(String(value)) ? `"${String(value).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : String(value));
     const lines = [
-      ["invoiceDate", "category", "property", "tenant", "owner", "amount", "unpaid", "paidStatus", "paidDate"].join(","),
-      ...listed.map((item) => [item.invoiceDate, item.categoryName, item.propertyName, item.tenantName, item.ownerName, item.amount, item.unpaid, item.paidStatus, item.paidDate].map(cell).join(",")),
+      ["Date", "Category", "Property", "Tenant", "Owner", "Amount (£)", "Unpaid (£)", "Status", "Paid on"].join(","),
+      ...listed.map((item) => [ukDay(item.invoiceDate), CATEGORY_LABEL[item.category] ?? item.categoryName, item.propertyName, item.tenantName, item.ownerName, item.amount, item.unpaid, (PAID_LABEL[item.paidStatus] ?? [item.paidStatus])[0], ukDay(item.paidDate)].map(cell).join(",")),
     ];
     downloadText(`hinkley-financial-items-${data.asOf}.csv`, lines.join("\r\n"));
   };
@@ -126,19 +140,22 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
           </section>
 
           <div className="hh-fin-tiles">
-            <div className="hh-fin-tile"><span>Rent invoiced</span><strong>{pounds.format(rentTotal)}</strong><small>{scopeLabel} · client money</small></div>
-            <div className="hh-fin-tile"><span>Management fees</span><strong>{pounds.format(feesTotal)}</strong><small>Hinkley Homes income</small></div>
-            <div className="hh-fin-tile"><span>Fee rate</span><strong>{rentTotal ? `${((feesTotal / rentTotal) * 100).toFixed(1)}%` : "—"}</strong><small>Fees as a share of rent</small></div>
-            <div className={`hh-fin-tile ${unpaidItems.length ? "bad" : ""}`}><span>Unpaid rent</span><strong>{pounds.format(unpaidItems.reduce((total, item) => total + item.unpaid, 0))}</strong><small>{unpaidItems.length} {unpaidItems.length === 1 ? "invoice" : "invoices"} · <Link href="/rent?tab=bank&status=suggested">check bank feed</Link></small></div>
+            <div className="hh-fin-tile"><span>Rent due in {monthName}</span><strong>{pounds.format(dueThisMonth)}</strong><small>{rentThisMonth.length} rent {rentThisMonth.length === 1 ? "invoice" : "invoices"} · {scopeLabel}</small></div>
+            <div className="hh-fin-tile"><span>Collected</span><strong>{pounds.format(collectedThisMonth)}</strong><small>{dueThisMonth ? `${Math.round((collectedThisMonth / dueThisMonth) * 100)}% of ${monthName}'s rent` : "Nothing due yet"}</small></div>
+            <button type="button" className={`hh-fin-tile button-tile ${unpaidItems.length ? "bad" : ""} ${paid === "unpaid" ? "active" : ""}`} aria-pressed={paid === "unpaid"} onClick={() => setParams({ paid: paid === "unpaid" ? "" : "unpaid", category: "", from: "", to: "" })} data-testid="tile-rent-unpaid">
+              <span>Unpaid now</span><strong>{pounds.format(unpaidItems.reduce((total, item) => total + item.unpaid, 0))}</strong><small>{unpaidItems.length} {unpaidItems.length === 1 ? "invoice" : "invoices"} · click to list</small>
+            </button>
+            <div className="hh-fin-tile"><span>Management fees in {monthName}</span><strong>{pounds.format(feesThisMonth)}</strong><small>Hinkley Homes income</small></div>
           </div>
+          {unpaidItems.length > 0 && <p className="hh-fin-hint">Some unpaid rent may already be in the bank. <Link href="/rent?tab=bank&status=suggested">Check the bank feed for payments to match</Link>.</p>}
 
           <div className="hh-fin-charts">
             <section className="panel">
-              <div className="panel-head"><div><div className="panel-title">Rent invoiced per month</div><div className="panel-caption">{scopeLabel}</div></div></div>
+              <div className="panel-head"><div><div className="panel-title">Rent invoiced per month</div><div className="panel-caption">{scopeLabel} · {pounds.format(rentTotal)} over the period{depositTotal ? ` · deposits of ${pounds.format(depositTotal)} not counted` : ""}</div></div></div>
               <div className="hh-fin-chart"><MonthlyBars title="Rent invoiced per month" data={months} series={[{ key: "rent", label: "Rent", colour: SERIES_COLOURS.blue }]} /></div>
             </section>
             <section className="panel">
-              <div className="panel-head"><div><div className="panel-title">Management fees per month</div><div className="panel-caption">{scopeLabel} · charged when rent is paid</div></div></div>
+              <div className="panel-head"><div><div className="panel-title">Management fees per month</div><div className="panel-caption">{pounds.format(feesTotal)} over the period{rentTotal ? `, ${((feesTotal / rentTotal) * 100).toFixed(1)}% of rent` : ""} · charged when rent is paid</div></div></div>
               <div className="hh-fin-chart"><MonthlyBars title="Management fees per month" data={months} series={[{ key: "fees", label: "Management fees", colour: SERIES_COLOURS.orange }]} /></div>
             </section>
           </div>
@@ -154,7 +171,7 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
               <label className="hh-fin-field">
                 <span>Category</span>
                 <select className="select-control" value={category} onChange={(event) => setParams({ category: event.target.value })}>
-                  <option value="">All categories</option><option value="rent">Rent</option><option value="management_fee">Management fee</option>
+                  <option value="">All categories</option><option value="rent">Rent</option><option value="management_fee">Management fee</option><option value="deposit">Deposit</option>
                 </select>
               </label>
               <label className="hh-fin-field">
@@ -182,7 +199,7 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
                         <td className="hh-nowrap">{formatDate(item.invoiceDate)}</td>
                         <td>{CATEGORY_LABEL[item.category] ?? item.categoryName}</td>
                         <td><Link href={`/properties/${encodeURIComponent(item.propertyReference)}`} className="hh-fin-link">{item.propertyName}</Link></td>
-                        <td>{item.tenantName ?? "—"}</td>
+                        <td title={item.tenantName ?? undefined}>{shortNames(item.tenantName)}</td>
                         <td>{item.ownerName ?? "—"}</td>
                         <td className="num">{pence.format(item.amount)}</td>
                         <td><span className={`status ${chip}`}>{label}</span>{item.paidDate && <small className="hh-fin-sub">{formatDate(item.paidDate)}</small>}</td>
@@ -196,7 +213,7 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
             <p className="hh-fin-count">{listed.length} of {scoped.length} items</p>
           </section>
 
-          <div className="hh-fin-charts hh-fin-section">
+          <div className="hh-fin-section">
             <section className="panel table-panel">
               <div className="panel-head"><div><div className="panel-title">By property</div><div className="panel-caption">Rent, fees and unpaid rent over the period</div></div></div>
               <div className="table-wrap">
@@ -215,14 +232,6 @@ export default function FinanceIncomePage({ selectedPropertyReference }: { selec
                   </tbody>
                 </table>
               </div>
-            </section>
-            <section className="panel">
-              <div className="panel-head"><div><div className="panel-title">Also in COHO Finance</div><div className="panel-caption">Not available through COHO's API, or not in use</div></div></div>
-              <ul className="hh-fin-notes">
-                <li><strong>Expenses and supplier invoices:</strong> none recorded in COHO; costs are kept in Xero (see Banking on the overview).</li>
-                <li><strong>Repeating financial items:</strong> none set up.</li>
-                <li><strong>Profitability reports, settlements, rent statements and the Xero connection:</strong> managed in COHO.</li>
-              </ul>
             </section>
           </div>
         </>

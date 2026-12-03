@@ -171,15 +171,19 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Rent",
     about: "Rent invoiced in COHO and the money that came into the bank.",
     steps: [
-      "Invoiced & fees shows rent invoiced and management fees each month.",
-      "Bank feed shows each payment COHO received and whether it is matched to rent.",
+      "The figures at the top are this month: rent due, collected, unpaid now and management fees.",
+      "Click Unpaid now to list every unpaid rent invoice.",
+      "Check the Bank feed tab: some unpaid rent may already be in the bank, waiting to be matched in COHO.",
+      "Use the property and owner boxes to see one property or one landlord.",
     ],
+    tips: ["Tenant and holding deposits are listed as Deposit and aren't counted as rent."],
     tabs: {
       bank: {
         title: "Rent · Bank feed",
         about: "Payments received in the bank and whether each is matched to a tenant's rent.",
         steps: [
-          "Look for payments marked as ready to match. The app has found the overdue rent they probably pay.",
+          "Start with Possible rent: payments that look like a tenant's overdue rent.",
+          "Then check Likely not rent: money from companies, card payments, invoices or deposits. If it isn't rent, mark it Excluded in COHO so it stops showing as unmatched.",
           "Click Add to COHO actions to put those suggestions on COHO's to-do list.",
           "Match the payment in COHO (Transactions > Reconcile transactions). Open How to find it in COHO on the suggestion for the filters to type in. The app ticks it off once COHO shows it matched.",
         ],

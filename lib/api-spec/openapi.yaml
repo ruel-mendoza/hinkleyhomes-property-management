@@ -4165,8 +4165,9 @@ components:
         invoiceDate:
           type: string
         category:
+          description: deposit = tenant or holding deposit (COHO files these under rent; they are left out of rent totals)
           type: string
-          enum: [rent, management_fee, other]
+          enum: [rent, management_fee, deposit, other]
         categoryName:
           type: string
         propertyReference:

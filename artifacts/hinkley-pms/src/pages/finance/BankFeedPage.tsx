@@ -17,8 +17,14 @@ import "./finance.css";
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 export const bankFeedQueryOptions = { query: { queryKey: getGetFinanceBankFeedQueryKey(), staleTime: 15 * 60_000 } };
 
-type Filter = "unmatched" | "suggested" | "matched" | "excluded" | "all";
-const FILTERS: Filter[] = ["unmatched", "suggested", "matched", "excluded", "all"];
+type Filter = "unmatched" | "suggested" | "notrent" | "matched" | "excluded" | "all";
+const FILTERS: Filter[] = ["unmatched", "suggested", "notrent", "matched", "excluded", "all"];
+// Unmatched money from a company, a card processor, an invoice or a deposit is probably not rent;
+// it should be excluded in COHO so the unmatched list only holds rent still to match.
+const NOT_RENT = /\b(ltd|limited|llp|plc|stripe|paypal|sumup|square)\b|\binv-?\d|deposit/i;
+export const likelyNotRent = (line: FinanceBankLine) =>
+  !line.possibleMatch && (line.status === "unmatched" || line.status === "partly_matched") &&
+  NOT_RENT.test([line.payer, line.reference, line.description].filter(Boolean).join(" "));
 const STATUS: Record<FinanceBankLineStatus, [string, string]> = {
   unmatched: ["Unmatched", "overdue"],
   partly_matched: ["Partly matched", "pending"],
@@ -30,7 +36,8 @@ const inFilter = (line: FinanceBankLine, filter: Filter) =>
   filter === "all" ? true
     : filter === "unmatched" ? isOpen(line)
       : filter === "suggested" ? Boolean(line.possibleMatch)
-        : line.status === filter;
+        : filter === "notrent" ? likelyNotRent(line)
+          : line.status === filter;
 // COHO's Transactions page, where the Reconcile step happens. Set
 // VITE_COHO_TRANSACTIONS_URL to its exact address; COHO's API can't reconcile.
 const COHO_TRANSACTIONS_URL = (import.meta.env.VITE_COHO_TRANSACTIONS_URL as string | undefined) || "https://coho.life/";
@@ -68,6 +75,11 @@ export default function BankFeedPage() {
     );
   }, [data, filter, term, from, to, min, max, showSnoozed]);
   const suggested = (data?.lines ?? []).filter((line) => line.possibleMatch);
+  const notRent = (data?.lines ?? []).filter(likelyNotRent);
+  // COHO's bank feed starts part-way through the year; the chart starts at its first month.
+  const firstMonth = data?.months.findIndex((month) => month.matched || month.unmatched) ?? -1;
+  const chartMonths = data ? data.months.slice(Math.max(firstMonth, 0)) : [];
+  const accountLabel = data?.accounts.length ? `${data.accounts.join(", ")} rent account` : "";
   const oldestDays = data ? daysSince(data.oldestUnmatched, data.asOf) : 0;
   const filtersOn = Boolean(term || from || to || min || max || showSnoozed);
 
@@ -75,8 +87,8 @@ export default function BankFeedPage() {
     if (!data) return;
     const cell = (value: string | number | null) => (value === null ? "" : /[",\r\n]/.test(String(value)) || /^[=+\-@]/.test(String(value)) ? `"${String(value).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : String(value));
     const rows = [
-      ["date", "description", "payee", "account", "amount", "status", "possibleRentFor"].join(","),
-      ...lines.map((line) => [line.date, line.reference ?? line.description, line.payer, line.account, line.amount, STATUS[line.status][0], line.possibleMatch?.propertyName ?? null].map(cell).join(",")),
+      ["Date", "Description", "Payee", "Account", "Amount (£)", "Status", "Possible rent for", "Note"].join(","),
+      ...lines.map((line) => [formatDate(line.date), line.reference ?? line.description, line.payer, line.account, line.amount, STATUS[line.status][0], line.possibleMatch?.propertyName ?? null, likelyNotRent(line) ? "Likely not rent" : null].map(cell).join(",")),
     ];
     downloadText(`hinkley-rent-bank-feed-${filter}-${data.asOf}.csv`, rows.join("\r\n"));
   };
@@ -93,7 +105,7 @@ export default function BankFeedPage() {
         <div>
           <div className="eyebrow">Hinkley Homes · COHO finance</div>
           <h1 className="page-title">Rent</h1>
-          <p className="page-sub">Bank lines COHO receives and whether each is matched to rent{data?.accounts.length ? ` · ${data.accounts.join(", ")}` : ""}{data ? ` · since ${formatDate(data.from)}` : ""}</p>
+          <p className="page-sub">Money into the bank and whether each payment is matched to rent{accountLabel ? ` · ${accountLabel}` : ""}</p>
         </div>
         <div className="head-actions">
           <button type="button" className="button" onClick={exportCsv} disabled={!lines.length} data-testid="button-bank-feed-export"><Download size={14} /> Export (CSV)</button>
@@ -115,9 +127,9 @@ export default function BankFeedPage() {
           <div className="hh-fin-tiles five" role="group" aria-label="Filter by match status">
             {tile("unmatched", "Unmatched", data.unmatchedCount, `${pence.format(data.unmatchedAmount)}${data.oldestUnmatched ? ` · oldest ${oldestDays} days` : ""}`, "bad")}
             {tile("suggested", "Possible rent", suggested.length, "Looks like overdue rent", "info")}
+            {tile("notrent", "Likely not rent", notRent.length, notRent.length ? `${pence.format(notRent.reduce((total, line) => total + line.amount, 0))} · exclude in COHO` : "Companies, invoices, deposits", "warn")}
             {tile("matched", "Matched to rent", data.matchedCount, pence.format(data.matchedAmount), "good")}
-            {tile("excluded", "Excluded", data.excludedCount, "Not rent", "neutral")}
-            {tile("all", "All lines", data.lines.length, "Last 12 months", "neutral")}
+            {data.excludedCount > 0 ? tile("excluded", "Excluded", data.excludedCount, "Not rent", "neutral") : tile("all", "All lines", data.lines.length, `Since ${formatDate(data.lines.at(-1)?.date ?? data.from)}`, "neutral")}
           </div>
 
           <section className="panel hh-fin-section">
@@ -125,7 +137,7 @@ export default function BankFeedPage() {
             <div className="hh-fin-chart">
               <MonthlyBars
                 title="Bank feed money in per month, matched and unmatched"
-                data={data.months}
+                data={chartMonths}
                 stacked
                 series={[{ key: "matched", label: "Matched to rent", colour: SERIES_COLOURS.blue }, { key: "unmatched", label: "Unmatched", colour: SERIES_COLOURS.orange }]}
               />
@@ -162,6 +174,7 @@ export default function BankFeedPage() {
                         <td>
                           <span className={`status ${chip}`}>{label}</span>
                           {line.possibleMatch && <small className="hh-fin-sub info">Possible rent for {line.possibleMatch.propertyName}</small>}
+                          {likelyNotRent(line) && <small className="hh-fin-sub warn" title="A company, card payment, invoice or deposit. If it isn't rent, mark it Excluded in COHO.">Likely not rent: exclude in COHO</small>}
                           {line.possibleDuplicate && <small className="hh-fin-sub warn">Possible duplicate</small>}
                           {line.snoozedUntil && <small className="hh-fin-sub">Snoozed until {formatDate(line.snoozedUntil)}</small>}
                         </td>
@@ -173,7 +186,6 @@ export default function BankFeedPage() {
               </table>
             </div>
           </section>
-          <p className="hh-fin-foot">Matching, match rules and rent automation are managed in COHO; its API doesn't expose them. The Xero Banking panel on the overview covers every company's bank accounts; this page is only the rent account COHO watches.</p>
         </>
       )}
     </>

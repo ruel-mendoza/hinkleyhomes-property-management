@@ -10,6 +10,7 @@ import type { FinanceItemCategory } from './financeItemCategory';
 export interface FinanceItem {
   id: string;
   invoiceDate: string;
+  /** deposit = tenant or holding deposit (COHO files these under rent; they are left out of rent totals) */
   category: FinanceItemCategory;
   categoryName: string;
   propertyReference: string;

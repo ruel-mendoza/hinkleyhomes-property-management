@@ -6,11 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * deposit = tenant or holding deposit (COHO files these under rent; they are left out of rent totals)
+ */
 export type FinanceItemCategory = typeof FinanceItemCategory[keyof typeof FinanceItemCategory];
 
 
 export const FinanceItemCategory = {
   rent: 'rent',
   management_fee: 'management_fee',
+  deposit: 'deposit',
   other: 'other',
 } as const;

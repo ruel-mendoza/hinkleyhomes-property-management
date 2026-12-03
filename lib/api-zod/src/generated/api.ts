@@ -1948,7 +1948,7 @@ export const GetFinanceIncomeResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string(),
   "invoiceDate": zod.string(),
-  "category": zod.enum(['rent', 'management_fee', 'other']),
+  "category": zod.enum(['rent', 'management_fee', 'deposit', 'other']).describe('deposit = tenant or holding deposit (COHO files these under rent; they are left out of rent totals)'),
   "categoryName": zod.string(),
   "propertyReference": zod.string(),
   "propertyName": zod.string(),

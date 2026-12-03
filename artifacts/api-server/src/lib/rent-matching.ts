@@ -56,8 +56,9 @@ export type OverdueTenancy = {
 };
 
 // Bank and the last four digits only; the full account number stays here.
+// COHO sometimes sends a name ("Savings") instead of a number, so only digits count.
 const maskAccount = (bank: string | null, account: string | null) => {
-  const digits = account?.replace(/\s+/g, "").slice(-4);
+  const digits = account?.replace(/\D/g, "").slice(-4);
   return [bank, digits ? `••••${digits}` : null].filter(Boolean).join(" ") || null;
 };
 

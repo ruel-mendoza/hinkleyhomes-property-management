@@ -1770,18 +1770,23 @@ export interface FinanceIncomeOwner {
   fees: number;
 }
 
+/**
+ * deposit = tenant or holding deposit (COHO files these under rent; they are left out of rent totals)
+ */
 export type FinanceItemCategory = typeof FinanceItemCategory[keyof typeof FinanceItemCategory];
 
 
 export const FinanceItemCategory = {
   rent: 'rent',
   management_fee: 'management_fee',
+  deposit: 'deposit',
   other: 'other',
 } as const;
 
 export interface FinanceItem {
   id: string;
   invoiceDate: string;
+  /** deposit = tenant or holding deposit (COHO files these under rent; they are left out of rent totals) */
   category: FinanceItemCategory;
   categoryName: string;
   propertyReference: string;

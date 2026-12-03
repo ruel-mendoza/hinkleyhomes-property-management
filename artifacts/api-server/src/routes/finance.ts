@@ -71,7 +71,7 @@ async function buildIncome() {
   const byOwner = new Map<string, { ownerReference: string; ownerName: string; properties: Set<string>; rent: number; fees: number }>();
   let rentTotal = 0, feesTotal = 0, unpaidTotal = 0, unpaidCount = 0, otherTotal = 0;
   const rows: {
-    id: string; invoiceDate: string; category: "rent" | "management_fee" | "other"; categoryName: string;
+    id: string; invoiceDate: string; category: "rent" | "management_fee" | "deposit" | "other"; categoryName: string;
     propertyReference: string; propertyName: string; ownerReference: string | null; ownerName: string | null;
     tenantName: string | null; amount: number; unpaid: number; paidStatus: string; paidDate: string | null;
   }[] = [];
@@ -79,12 +79,14 @@ async function buildIncome() {
   for (const item of items) {
     const category = str(item.parentCategory);
     const amount = num(item.totalAmount);
-    const kind = category === "rent" ? "rent" : category === "managementFee" ? "fees" : null;
+    // COHO files tenant and holding deposits under rent; they are held, not rent, so they're kept apart.
+    const deposit = category === "rent" && /deposit/i.test(str(item.categoryName) ?? "");
+    const kind = deposit ? null : category === "rent" ? "rent" : category === "managementFee" ? "fees" : null;
     const itemUnpaid = ["unpaid", "partiallyPaid"].includes(String(item.paidStatus)) ? Math.max(amount - num(item.amountPaid), 0) : 0;
     rows.push({
       id: String(item.guid),
       invoiceDate: toUkDate(item.invoiceDate) ?? today,
-      category: kind === "rent" ? "rent" : kind === "fees" ? "management_fee" : "other",
+      category: deposit ? "deposit" : kind === "rent" ? "rent" : kind === "fees" ? "management_fee" : "other",
       categoryName: str(item.categoryName) ?? "Other",
       propertyReference: str(item.propertyReference) ?? "",
       propertyName: str(item.propertyName) ?? "",
