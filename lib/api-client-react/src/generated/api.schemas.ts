@@ -688,6 +688,16 @@ export interface BillInXero {
   writtenByApp: boolean;
   /** @nullable */
   emailLink: string | null;
+  /**
+     * The matched bill's total in Xero, when known (suggested when the invoice amount couldn't be read)
+     * @nullable
+     */
+  xeroTotal: number | null;
+  /**
+     * The staff member who typed the amount in, when it wasn't read from the invoice
+     * @nullable
+     */
+  totalEnteredBy: string | null;
 }
 
 export interface BillsInXero {
@@ -701,6 +711,15 @@ export interface BillsInXero {
   inXeroCount: number;
   notFoundCount: number;
   items: BillInXero[];
+}
+
+export interface InvoiceTotalEntry {
+  /**
+     * The invoice total in pounds, including VAT
+     * @minimum 0.01
+     * @maximum 10000000
+     */
+  total: number;
 }
 
 /**

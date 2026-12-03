@@ -1868,6 +1868,39 @@ paths:
                 $ref: "#/components/schemas/BillsInXero"
         "503":
           description: The database is not configured
+  /bill-coding/in-xero/{id}/total:
+    put:
+      operationId: setInvoiceTotal
+      tags: [xero]
+      summary: Type in the total of a caught invoice whose amount couldn't be read (or correct one typed in before)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceTotalEntry"
+      responses:
+        "200":
+          description: Amount saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+        "400":
+          description: Invalid amount
+        "404":
+          description: Invoice not found
+        "409":
+          description: The amount was read from the invoice and can't be changed here
+        "503":
+          description: Database is not configured
   /bill-coding/reviews:
     get:
       operationId: listBillReviews
@@ -2763,7 +2796,22 @@ components:
           type: boolean
         emailLink:
           type: ["string", "null"]
-      required: [id, receivedAt, supplier, number, total, verdict, inXero, company, xeroStatus, xeroUrl, writtenByApp, emailLink]
+        xeroTotal:
+          description: The matched bill's total in Xero, when known (suggested when the invoice amount couldn't be read)
+          type: ["number", "null"]
+        totalEnteredBy:
+          description: The staff member who typed the amount in, when it wasn't read from the invoice
+          type: ["string", "null"]
+      required: [id, receivedAt, supplier, number, total, verdict, inXero, company, xeroStatus, xeroUrl, writtenByApp, emailLink, xeroTotal, totalEnteredBy]
+    InvoiceTotalEntry:
+      type: object
+      properties:
+        total:
+          description: The invoice total in pounds, including VAT
+          type: number
+          minimum: 0.01
+          maximum: 10000000
+      required: [total]
     XeroSnapshotStatus:
       type: object
       properties:

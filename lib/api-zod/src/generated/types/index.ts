@@ -170,6 +170,7 @@ export * from './invoiceFollowUpNote';
 export * from './invoiceFollowUpOutcome';
 export * from './invoiceFollowUpUpdate';
 export * from './invoicePaymentLink';
+export * from './invoiceTotalEntry';
 export * from './lead';
 export * from './leadInput';
 export * from './leadKind';

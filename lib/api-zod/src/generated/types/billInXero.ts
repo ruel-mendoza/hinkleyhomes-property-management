@@ -33,4 +33,14 @@ export interface BillInXero {
   writtenByApp: boolean;
   /** @nullable */
   emailLink: string | null;
+  /**
+     * The matched bill's total in Xero, when known (suggested when the invoice amount couldn't be read)
+     * @nullable
+     */
+  xeroTotal: number | null;
+  /**
+     * The staff member who typed the amount in, when it wasn't read from the invoice
+     * @nullable
+     */
+  totalEnteredBy: string | null;
 }

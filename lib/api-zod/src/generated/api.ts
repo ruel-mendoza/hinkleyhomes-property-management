@@ -3213,8 +3213,31 @@ export const ListBillsInXeroResponse = zod.object({
   "xeroStatus": zod.union([zod.enum(['DRAFT', 'SUBMITTED', 'AUTHORISED', 'PAID']),zod.null()]).describe('The bill\'s status in Xero, when found'),
   "xeroUrl": zod.string().nullable(),
   "writtenByApp": zod.boolean().describe('The app\'s bill coding wrote or updated this bill in Xero'),
-  "emailLink": zod.string().nullable()
+  "emailLink": zod.string().nullable(),
+  "xeroTotal": zod.number().nullable().describe('The matched bill\'s total in Xero, when known (suggested when the invoice amount couldn\'t be read)'),
+  "totalEnteredBy": zod.string().nullable().describe('The staff member who typed the amount in, when it wasn\'t read from the invoice')
 }))
+})
+
+
+/**
+ * @summary Type in the total of a caught invoice whose amount couldn't be read (or correct one typed in before)
+ */
+export const SetInvoiceTotalParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const setInvoiceTotalBodyTotalMin = 0.01;
+export const setInvoiceTotalBodyTotalMax = 10000000;
+
+
+
+export const SetInvoiceTotalBody = zod.object({
+  "total": zod.number().min(setInvoiceTotalBodyTotalMin).max(setInvoiceTotalBodyTotalMax).describe('The invoice total in pounds, including VAT')
+})
+
+export const SetInvoiceTotalResponse = zod.object({
+  "ok": zod.boolean()
 })
 
 

@@ -22,7 +22,7 @@ const STATUSES: Status[] = ["DRAFT", "SUBMITTED", "AUTHORISED", "PAID"];
 export async function billsInXero() {
   const t = invoiceIntakeChecksTable;
   const rows = await getDb()
-    .select({ id: t.id, internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, totalGross: t.totalGross, verdict: t.verdict })
+    .select({ id: t.id, internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, totalGross: t.totalGross, verdict: t.verdict, totalEnteredBy: t.totalEnteredBy })
     .from(t)
     .where(and(gte(t.processedAt, new Date(Date.now() - DAYS * 86_400_000)), ne(t.verdict, "not_invoice"), isNotNull(t.invoiceNumber)))
     .orderBy(desc(t.processedAt));
@@ -71,6 +71,8 @@ export async function billsInXero() {
       xeroUrl: bill ? `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.xeroBillId}` : null,
       writtenByApp: !!bill && written.has(bill.xeroBillId.toLowerCase()),
       emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
+      xeroTotal: live?.total ?? null,
+      totalEnteredBy: row.totalEnteredBy,
     };
   });
   return {
@@ -110,4 +112,16 @@ export async function matchIntakeWithXero(trigger: "schedule" | "manual") {
     await getDb().update(integrationSyncRunsTable).set({ status: "failed", finishedAt: new Date(), error: message.slice(0, 1000) }).where(eq(integrationSyncRunsTable.id, run!.id)).catch(() => undefined);
     throw error;
   }
+}
+
+// Staff type in the total of a caught invoice whose amount couldn't be read. Only allowed
+// while the total is blank or was typed in before, so a read amount is never overwritten.
+export async function setInvoiceTotal(id: string, total: number, staffEmail: string | null): Promise<{ status: number; error: string } | { before: number | null; after: number }> {
+  const t = invoiceIntakeChecksTable;
+  const [row] = await getDb().select({ totalGross: t.totalGross, totalEnteredBy: t.totalEnteredBy }).from(t).where(eq(t.id, id)).limit(1);
+  if (!row) return { status: 404, error: "That invoice wasn't found." };
+  if (row.totalGross !== null && !row.totalEnteredBy) return { status: 409, error: "This amount was read from the invoice, so it can't be changed here." };
+  const value = (Math.round(total * 100) / 100).toFixed(2);
+  await getDb().update(t).set({ totalGross: value, totalEnteredBy: staffEmail ?? "staff", totalEnteredAt: new Date() }).where(eq(t.id, id));
+  return { before: row.totalGross === null ? null : Number(row.totalGross), after: Number(value) };
 }

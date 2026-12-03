@@ -30,6 +30,9 @@ import {
   ListBillReviewsQueryParams,
   ListBillReviewsResponse,
   ListBillsInXeroResponse,
+  SetInvoiceTotalBody,
+  SetInvoiceTotalParams,
+  SetInvoiceTotalResponse,
   ListPropertyAliasesResponse,
   UpdateBillCodingSettingsBody,
   UpdateBillCodingSettingsResponse,
@@ -38,7 +41,7 @@ import {
   UpdatePropertyAliasResponse,
 } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
-import { billsInXero } from "../lib/bills-in-xero";
+import { billsInXero, setInvoiceTotal } from "../lib/bills-in-xero";
 import { aliasKey, companyKey, companyName, getCodingSettings, latestReviews, saveAnswers, saveCodingSettings, trackingOptions } from "../lib/bill-coding";
 
 // Bill coding (Finance checks > Bill coding) and the Property aliases page.
@@ -120,6 +123,18 @@ router.get("/bill-coding/in-xero", async (req, res): Promise<void> => {
     req.log.error({ err: error }, "Bills in Xero could not be listed");
     res.status(503).json({ error: "Invoices couldn't be checked against Xero just now." });
   }
+});
+
+// Type in the total of a caught invoice whose amount couldn't be read.
+router.put("/bill-coding/in-xero/:id/total", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { notConfigured(res); return; }
+  const params = SetInvoiceTotalParams.safeParse(req.params);
+  const body = SetInvoiceTotalBody.safeParse(req.body);
+  if (!params.success || !body.success) { res.status(400).json({ error: "Enter an amount in pounds, more than £0." }); return; }
+  const result = await setInvoiceTotal(params.data.id, body.data.total, staffOf(res)?.email ?? null);
+  if ("error" in result) { res.status(result.status).json({ error: result.error }); return; }
+  await audit(req, res, "invoice_total_entered", "invoice_intake_checks", params.data.id, { total: result.before }, { total: result.after });
+  res.json(SetInvoiceTotalResponse.parse({ ok: true }));
 });
 
 router.get("/bill-coding/reviews", async (req, res): Promise<void> => {

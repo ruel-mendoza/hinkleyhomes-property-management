@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ExternalLink, Mail, MessageSquareReply, Settings } from "lucide-react";
+import { AlertTriangle, ExternalLink, Mail, MessageSquareReply, PencilLine, Settings } from "lucide-react";
 import {
   getGetBillCodingSettingsQueryKey,
   getGetTrackingOptionsQueryKey,
@@ -12,8 +12,10 @@ import {
   useGetTrackingOptions,
   useListBillReviews,
   useListBillsInXero,
+  useSetInvoiceTotal,
   useUpdateBillCodingSettings,
   type BillCodingSettings,
+  type BillInXero,
   type BillsInXero,
   type BillReview,
   type BillReviewStatus,
@@ -89,7 +91,7 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
         ))}
       </div>
 
-      {view === "done" && <InXeroList query={inXero} />}
+      {view === "done" && <InXeroList query={inXero} flash={flash} />}
       {view !== "done" && query.isLoading && <section className="panel hh-fin-note">Loading bills…</section>}
       {view !== "done" && query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bill coding could not be loaded: {errorText(query.error)}</p>}
 
@@ -147,8 +149,9 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
 // In Xero: every invoice caught in accounts@ (last 90 days) checked against Xero's
 // bills (same invoice number with the same supplier or total), with the bill's
 // company and status. "Not found" lists the caught invoices with no bill in Xero yet.
-function InXeroList({ query }: { query: { data?: BillsInXero; isLoading: boolean; isError: boolean; error: unknown } }) {
+function InXeroList({ query, flash }: { query: { data?: BillsInXero; isLoading: boolean; isError: boolean; error: unknown }; flash: (message: string) => void }) {
   const [showMissing, setShowMissing] = useState(false);
+  const [entering, setEntering] = useState<BillInXero | null>(null);
   const data = query.data;
   const rows = (data?.items ?? []).filter((item) => item.inXero !== showMissing);
   if (query.isLoading) return <section className="panel hh-fin-note">Checking invoices against Xero…</section>;
@@ -173,7 +176,12 @@ function InXeroList({ query }: { query: { data?: BillsInXero; isLoading: boolean
                   <span className="hh-inv-contact">{item.supplier ?? "Unknown supplier"}</span>
                   <small className="hh-fin-sub">Received {when(item.receivedAt)}</small>
                 </td>
-                <td className="num">{item.total === null ? "—" : pence.format(item.total)}</td>
+                <td className="num">
+                  {item.total === null
+                    ? <button type="button" className="button hh-nowrap" onClick={() => setEntering(item)} title="The amount couldn't be read from the invoice"><PencilLine size={13} /> Add amount</button>
+                    : <>{pence.format(item.total)}{item.totalEnteredBy && <button type="button" className="icon-btn" onClick={() => setEntering(item)} title={`Typed in by ${item.totalEnteredBy}. Click to change.`} aria-label="Change the amount"><PencilLine size={13} /></button>}</>}
+                  {item.totalEnteredBy && <small className="hh-fin-sub">Typed in</small>}
+                </td>
                 <td className="hh-chk-summary">
                   {item.inXero && item.xeroStatus ? <span className={`status ${XERO_STATUS[item.xeroStatus][1]}`}>{XERO_STATUS[item.xeroStatus][0]}</span> : <span className="status na">Not in Xero yet</span>}
                   {item.company && <small className="hh-fin-sub">{item.company}{item.writtenByApp ? " · written by the app" : ""}</small>}
@@ -189,7 +197,41 @@ function InXeroList({ query }: { query: { data?: BillsInXero; isLoading: boolean
           </tbody>
         </table>
       </div>
+      {entering && <InvoiceTotalModal item={entering} onClose={() => setEntering(null)} onSaved={(message) => { setEntering(null); flash(message); }} />}
     </section>
+  );
+}
+
+// Type in the total of an invoice whose amount couldn't be read. Xero's total is
+// suggested when the invoice is already in Xero.
+function InvoiceTotalModal({ item, onClose, onSaved }: { item: BillInXero; onClose: () => void; onSaved: (message: string) => void }) {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState(String(item.total ?? item.xeroTotal ?? ""));
+  const amount = Number(value);
+  const valid = value.trim() !== "" && Number.isFinite(amount) && amount > 0;
+  const mutation = useSetInvoiceTotal({
+    mutation: {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListBillsInXeroQueryKey() });
+        onSaved(`Amount saved for ${item.number ?? "the invoice"}: ${pence.format(amount)}.`);
+      },
+    },
+  });
+  return (
+    <ModalShell
+      title={`Amount for ${item.number ?? "invoice"}`}
+      caption={`${item.supplier ?? "Unknown supplier"}: the amount couldn't be read from the invoice`}
+      onClose={onClose}
+      onSubmit={(event) => { event.preventDefault(); if (valid) mutation.mutate({ id: item.id, data: { total: amount } }); }}
+      footer={<>
+        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button primary" disabled={!valid || mutation.isPending}>{mutation.isPending ? "Saving…" : "Save amount"}</button>
+      </>}
+    >
+      <label className="field">Total including VAT (£)<input type="number" min={0.01} step={0.01} inputMode="decimal" autoFocus value={value} onChange={(event) => setValue(event.target.value)} /></label>
+      {item.xeroTotal !== null && <p className="hh-fin-foot">Xero has {pence.format(item.xeroTotal)} for this bill. Check it against the invoice before saving.</p>}
+      {mutation.isError && <p className="hh-fin-sub bad" role="alert">{errorText(mutation.error)}</p>}
+    </ModalShell>
   );
 }
 

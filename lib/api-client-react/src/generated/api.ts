@@ -91,6 +91,7 @@ import type {
   InvoiceFollowUp,
   InvoiceFollowUpUpdate,
   InvoicePaymentLink,
+  InvoiceTotalEntry,
   LeadInput,
   Leads,
   ListBillReviewsParams,
@@ -7510,6 +7511,95 @@ export function useListBillsInXero<TData = Awaited<ReturnType<typeof listBillsIn
 
 
 
+
+export const getSetInvoiceTotalUrl = (id: string,) => {
+
+
+
+
+  return `/api/bill-coding/in-xero/${id}/total`
+}
+
+/**
+ * @summary Type in the total of a caught invoice whose amount couldn't be read (or correct one typed in before)
+ */
+export const setInvoiceTotal = async (id: string,
+    invoiceTotalEntry: InvoiceTotalEntry, options?: Parameters<typeof customFetch>[1]): Promise<OkResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkResult>(getSetInvoiceTotalUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(invoiceTotalEntry)
+  }
+);}
+
+
+
+
+
+export const getSetInvoiceTotalMutationKey = () => ['setInvoiceTotal'] as const;
+
+export const getSetInvoiceTotalMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setInvoiceTotal>>, TError,SetInvoiceTotalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setInvoiceTotal>>, TError,SetInvoiceTotalMutationVariables, TContext> => {
+
+const mutationKey = getSetInvoiceTotalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setInvoiceTotal>>, SetInvoiceTotalMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setInvoiceTotal(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetInvoiceTotalMutationResult = NonNullable<Awaited<ReturnType<typeof setInvoiceTotal>>>
+    export type SetInvoiceTotalMutationBody = BodyType<InvoiceTotalEntry>
+    export type SetInvoiceTotalMutationError = ErrorType<void>
+    export type SetInvoiceTotalMutationVariables = {id: string;data: BodyType<InvoiceTotalEntry>}
+
+    /**
+ * @summary Type in the total of a caught invoice whose amount couldn't be read (or correct one typed in before)
+ */
+export const useSetInvoiceTotal = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setInvoiceTotal>>, TError,SetInvoiceTotalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof setInvoiceTotal>>,
+        TError,
+        SetInvoiceTotalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetInvoiceTotalMutationOptions(options));
+    }
 
 export const getListBillReviewsUrl = (params?: ListBillReviewsParams,) => {
   const normalizedParams = new URLSearchParams();

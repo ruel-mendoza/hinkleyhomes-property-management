@@ -520,6 +520,9 @@ export const invoiceIntakeChecksTable = pgTable(
     // "pms" when the app's backup check (lib/intake-fallback.ts) checked the email
     // because n8n had not; null when n8n did.
     checkedBy: text("checked_by"),
+    // Set when staff typed the total in because it couldn't be read (Bill coding > In Xero).
+    totalEnteredBy: text("total_entered_by"),
+    totalEnteredAt: timestamp("total_entered_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("invoice_intake_checks_message_uq").on(t.internetMessageId),
