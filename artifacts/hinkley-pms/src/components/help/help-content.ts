@@ -143,11 +143,15 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Actions",
     about: "COHO's to-dos for properties, tenancies, onboarding and viewings.",
     steps: [
-      "Pick a category at the top.",
+      "Start with Overdue: click it to list only the overdue actions.",
+      "Pick a category, such as Tenancy, to narrow the list.",
       "Click an action to change its status, assign it to someone or snooze it.",
       "Mark it done once the job is finished. COHO is updated too.",
     ],
-    tips: ["Repair reminders are on the Maintenance page, next to their job."],
+    tips: [
+      "Repair reminders are on the Maintenance page, next to their job.",
+      "COHO's reminders to add or renew certificates and safety tests are on the Compliance page. Search here still finds them.",
+    ],
   },
   "/maintenance": {
     title: "Maintenance",

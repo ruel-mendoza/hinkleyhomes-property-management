@@ -6,9 +6,23 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CohoActionCategory } from './cohoActionCategory';
+import type { ListCohoActionsDue } from './listCohoActionsDue';
+import type { ListCohoActionsKind } from './listCohoActionsKind';
 import type { ListCohoActionsStatus } from './listCohoActionsStatus';
 
 export type ListCohoActionsParams = {
+/**
+ * overdue = due before today (UK); week = due today or in the next 7 days; none = no due date
+ */
+due?: ListCohoActionsDue;
+/**
+ * true = only actions assigned to someone
+ */
+assigned?: boolean;
+/**
+ * compliance = only COHO's compliance "Add Item" reminders
+ */
+kind?: ListCohoActionsKind;
 category?: CohoActionCategory;
 /**
  * open = new, in progress or on hold (default); completed; all

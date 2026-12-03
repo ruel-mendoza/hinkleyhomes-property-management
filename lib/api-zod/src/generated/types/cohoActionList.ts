@@ -8,6 +8,7 @@
 import type { CohoActionCategoryCounts } from './cohoActionCategoryCounts';
 import type { CohoActionItem } from './cohoActionItem';
 import type { CohoActionLastSync } from './cohoActionLastSync';
+import type { CohoActionSummary } from './cohoActionSummary';
 
 export interface CohoActionList {
   items: CohoActionItem[];
@@ -17,6 +18,7 @@ export interface CohoActionList {
   hasNextPage: boolean;
   /** Matching actions per tab, ignoring the category filter */
   categoryCounts: CohoActionCategoryCounts;
+  summary: CohoActionSummary;
   /** Most recent successful sync, or null if none has run */
   lastSync: CohoActionLastSync | null;
 }

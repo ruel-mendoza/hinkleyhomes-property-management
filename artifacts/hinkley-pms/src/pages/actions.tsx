@@ -13,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Users,
   Wrench,
   X,
@@ -21,6 +22,7 @@ import {
   getListCohoActionsQueryKey,
   type CohoActionCategory,
   type CohoActionItem,
+  type ListCohoActionsDue,
   type ListCohoActionsStatus,
   useListCohoActions,
   useSyncCohoActions,
@@ -56,6 +58,16 @@ const STATUS_CLASS: Record<CohoActionItem["status"], string> = {
   completed: "status completed",
 };
 
+// Quick filters: one due filter at a time, plus "assigned to someone".
+type Quick = ListCohoActionsDue | "assigned";
+const QUICK: { key: Quick; label: string; tone: string }[] = [
+  { key: "overdue", label: "Overdue", tone: "bad" },
+  { key: "week", label: "Due in 7 days", tone: "warn" },
+  { key: "none", label: "No due date", tone: "" },
+  { key: "assigned", label: "Assigned to someone", tone: "" },
+];
+const isQuick = (value: string | null): value is Quick => QUICK.some((item) => item.key === value);
+
 // COHO due dates are UK dates stored as UTC (e.g. 23:00Z the day before), so
 // always show them in UK time whatever the viewer's computer is set to.
 const ukDate = (value: string | null | undefined) =>
@@ -72,6 +84,8 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
   const [category, setCategory] = useState<CohoActionCategory | "all">("all");
   const [status, setStatus] = useState<ListCohoActionsStatus>("open");
   const [includeSnoozed, setIncludeSnoozed] = useState(false);
+  // ?due=overdue comes from the Overview.
+  const [quick, setQuick] = useState<Quick | null>(() => (isQuick(urlParams.get("due")) ? (urlParams.get("due") as Quick) : null));
   // ?search= comes from a reminder link on the Maintenance page.
   const [searchInput, setSearchInput] = useState(() => urlParams.get("search") ?? "");
   const [search, setSearch] = useState(() => (urlParams.get("search") ?? "").trim());
@@ -84,7 +98,7 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
     const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
-  useEffect(() => setPage(1), [category, status, includeSnoozed, search, selectedPropertyReference]);
+  useEffect(() => setPage(1), [category, status, includeSnoozed, search, selectedPropertyReference, quick]);
 
   const params = useMemo(
     () => ({
@@ -93,10 +107,11 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
       ...(includeSnoozed ? { includeSnoozed: true } : {}),
       ...(search ? { search } : {}),
       ...(selectedPropertyReference ? { propertyReference: selectedPropertyReference } : {}),
+      ...(quick === "assigned" ? { assigned: true } : quick ? { due: quick } : {}),
       page,
       pageSize: PAGE_SIZE,
     }),
-    [category, status, includeSnoozed, search, selectedPropertyReference, page],
+    [category, status, includeSnoozed, search, selectedPropertyReference, quick, page],
   );
   const listQuery = useListCohoActions(params, {
     query: { queryKey: getListCohoActionsQueryKey(params), placeholderData: (previous) => previous },
@@ -138,6 +153,10 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
   const firstRow = data ? (data.page - 1) * data.pageSize + 1 : 0;
   const lastRow = data ? firstRow + items.length - 1 : 0;
   const dayAgo = Date.now() - 86_400_000;
+  const summary = data?.summary;
+  const quickCount = (key: Quick) => !summary ? null : key === "overdue" ? summary.overdue : key === "week" ? summary.dueThisWeek : key === "none" ? summary.noDueDate : summary.assigned;
+  const showTags = items.some((action) => action.tags.length > 0);
+  const columns = showTags ? 6 : 5;
 
   return (
     <>
@@ -145,7 +164,7 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
         <div>
           <div className="eyebrow">Hinkley Homes · COHO</div>
           <h1 className="page-title">Actions</h1>
-          <p className="page-sub">COHO's to-dos for properties, tenancies, onboarding and viewings. Click one to change its status, assign it or snooze it. Repair reminders are on the Maintenance page, next to their job.</p>
+          <p className="page-sub">COHO's to-dos for properties, tenancies, onboarding and viewings</p>
         </div>
         <div className="head-actions hh-act-sync">
           <span className={syncMessage.startsWith("Sync failed") ? "failed" : ""} role="status">
@@ -177,6 +196,23 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
           <span><strong>Repairs</strong><small>{counts ? `${counts.maintenance} on Maintenance` : "On Maintenance"}</small></span>
           <ArrowRight size={14} className="hh-act-repairs-go" />
         </Link>
+        <Link href="/compliance" className="hh-act-tab hh-act-repairs" data-testid="link-actions-compliance" title="COHO's reminders to add or renew certificates and safety tests are listed on the Compliance page">
+          <ShieldCheck size={18} />
+          <span><strong>Compliance reminders</strong><small>{summary ? `${summary.complianceReminders} on Compliance` : "On Compliance"}</small></span>
+          <ArrowRight size={14} className="hh-act-repairs-go" />
+        </Link>
+      </div>
+
+      <div className="hh-act-quick" role="group" aria-label="Quick filters">
+        {QUICK.map((item) => {
+          const value = quickCount(item.key);
+          const active = quick === item.key;
+          return (
+            <button key={item.key} type="button" className={`hh-act-quick-btn ${value ? item.tone : ""} ${active ? "active" : ""}`} aria-pressed={active} onClick={() => setQuick(active ? null : item.key)} data-testid={`quick-actions-${item.key}`}>
+              <strong>{value ?? "…"}</strong><span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <section className="panel table-panel">
@@ -199,14 +235,14 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
 
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Action</th><th>Property</th><th>Due</th><th>Status</th><th>Assigned</th><th>Tags</th><th>First saved</th></tr></thead>
+            <thead><tr><th>Action</th><th>Property</th><th>Due</th><th>Status</th><th>Assigned to</th>{showTags && <th>Tags</th>}</tr></thead>
             <tbody>
               {listQuery.isError ? (
-                <tr><td colSpan={7}><div className="empty-state"><ClipboardList size={21} /><h3>Actions could not be loaded</h3><p>{errorText(listQuery.error)}</p></div></td></tr>
+                <tr><td colSpan={columns}><div className="empty-state"><ClipboardList size={21} /><h3>Actions could not be loaded</h3><p>{errorText(listQuery.error)}</p></div></td></tr>
               ) : !data ? (
-                <tr><td colSpan={7}><div className="empty-state"><ClipboardList size={21} /><h3>Loading actions…</h3></div></td></tr>
+                <tr><td colSpan={columns}><div className="empty-state"><ClipboardList size={21} /><h3>Loading actions…</h3></div></td></tr>
               ) : items.length === 0 ? (
-                <tr><td colSpan={7}><div className="empty-state"><ClipboardList size={21} /><h3>No actions match</h3><p>{lastSync ? "Try another tab, status or search." : "Run Sync now to pull actions from COHO."}</p></div></td></tr>
+                <tr><td colSpan={columns}><div className="empty-state"><ClipboardList size={21} /><h3>No actions match</h3><p>{lastSync ? (quick ? "Nothing matches this filter. Click it again to clear it." : "Try another tab, status or search.") : "Run Sync now to pull actions from COHO."}</p></div></td></tr>
               ) : items.map((action) => (
                 <tr
                   key={action.reference}
@@ -231,9 +267,8 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
                     {action.snoozed && <div className="hh-act-sub">Snoozed{action.snoozedUntil ? ` to ${ukDate(action.snoozedUntil)}` : ""}</div>}
                     {action.removedFromCoho && <div className="hh-act-sub">No longer in COHO</div>}
                   </td>
-                  <td>{action.assignedToName || <span className="secondary-text">Unassigned</span>}</td>
-                  <td><div className="hh-act-tags">{action.tags.length ? action.tags.map((tag) => <span key={tag}>{tag}</span>) : <span className="secondary-text" style={{ background: "none", padding: 0 }}>—</span>}</div></td>
-                  <td className="hh-act-due">{ukDate(action.firstSeenAt)}</td>
+                  <td>{action.assignedToName || <span className="secondary-text">—</span>}</td>
+                  {showTags && <td><div className="hh-act-tags">{action.tags.length ? action.tags.map((tag) => <span key={tag}>{tag}</span>) : <span className="secondary-text" style={{ background: "none", padding: 0 }}>—</span>}</div></td>}
                 </tr>
               ))}
             </tbody>
@@ -260,5 +295,16 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
         />
       )}
     </>
+  );
+}
+
+// Overview button ("Coming up in COHO"): opens Actions, on the overdue ones when there are any.
+export function ActionsOverviewLink() {
+  const params = { status: "open" as const, pageSize: 1 };
+  const overdue = useListCohoActions(params, { query: { queryKey: getListCohoActionsQueryKey(params), staleTime: 5 * 60_000 } }).data?.summary.overdue ?? 0;
+  return (
+    <Link href={overdue ? "/actions?due=overdue" : "/actions"} className="button" style={{ textDecoration: "none" }} data-testid="link-overview-actions">
+      <ClipboardList size={13} /> Actions{overdue > 0 && <span className="status overdue" style={{ marginLeft: 4 }}>{overdue} overdue</span>}
+    </Link>
   );
 }

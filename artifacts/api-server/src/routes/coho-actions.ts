@@ -30,6 +30,19 @@ const CUSTOM_ACTION_TYPE = "MISC_CUSTOM_ACTION";
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 
+// COHO raises an "Add Item" reminder for every compliance record a property is missing or due
+// (fire tests, EPC, EICR, gas, PAT, licence...). The Compliance page already lists those, so the
+// Actions list leaves them out. Rent review and Right to Rent reminders are real tasks and stay.
+const t0 = cohoActionsTable;
+const complianceReminder = sql`(${t0.typeName} ilike '% add item' and ${t0.typeName} not ilike 'rent review%' and ${t0.typeName} not ilike 'right to rent%')`;
+const ukDay = sql`(now() at time zone 'Europe/London')::date`;
+const dueDay = sql`(${t0.dueDate} at time zone 'Europe/London')::date`;
+const DUE_FILTERS = {
+  overdue: sql`${dueDay} < ${ukDay}`,
+  week: sql`${dueDay} between ${ukDay} and ${ukDay} + 7`,
+  none: sql`${t0.dueDate} is null`,
+} as const;
+
 function toItem(row: CohoAction) {
   return {
     reference: row.reference,
@@ -76,7 +89,8 @@ router.get("/coho/actions", async (req, res): Promise<void> => {
     return;
   }
   const includeSnoozed = rawSnoozed === "true";
-  const { category, search, propertyReference } = params.data;
+  const { category, search, propertyReference, due, kind } = params.data;
+  const assignedOnly = req.query.assigned === "true";
   const status = params.data.status ?? "open";
   const page = params.data.page ?? 1;
   const pageSize = params.data.pageSize ?? 50;
@@ -95,12 +109,16 @@ router.get("/coho/actions", async (req, res): Promise<void> => {
       or(ilike(t.title, pattern), ilike(t.propertyName, pattern), ilike(t.roomName, pattern), ilike(t.typeName, pattern), ilike(t.assignedToName, pattern))!,
     );
   }
+  // Compliance reminders show on the Compliance page; a search still finds them.
+  const shown = kind === "compliance" ? [...filters, complianceReminder] : term ? filters : [...filters, sql`not ${complianceReminder}`];
+  const quick = [...shown, ...(due ? [DUE_FILTERS[due]] : []), ...(assignedOnly ? [isNotNull(t.assignedToName)] : [])];
   // Repair reminders live on the Maintenance page, next to their job, so "all" leaves them out,
   // unless searching (a reminder link from the Maintenance page searches for its title).
-  const withCategory = category ? [...filters, eq(t.category, category)] : term ? filters : [...filters, ne(t.category, "maintenance")];
+  const withCategory = category ? [...quick, eq(t.category, category)] : term ? quick : [...quick, ne(t.category, "maintenance")];
+  const summaryScope = term ? shown : [...shown, ne(t.category, "maintenance")];
 
   const db = getDb();
-  const [rows, [{ total }], counts, lastSync] = await Promise.all([
+  const [rows, [{ total }], counts, [summary], [{ reminders }], lastSync] = await Promise.all([
     db
       .select()
       .from(t)
@@ -113,7 +131,17 @@ router.get("/coho/actions", async (req, res): Promise<void> => {
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.select({ total: sql<number>`count(*)::int` }).from(t).where(and(...withCategory)),
-    db.select({ category: t.category, count: sql<number>`count(*)::int` }).from(t).where(and(...filters)).groupBy(t.category),
+    db.select({ category: t.category, count: sql<number>`count(*)::int` }).from(t).where(and(...quick)).groupBy(t.category),
+    db
+      .select({
+        overdue: sql<number>`count(*) filter (where ${DUE_FILTERS.overdue})::int`,
+        dueThisWeek: sql<number>`count(*) filter (where ${DUE_FILTERS.week})::int`,
+        noDueDate: sql<number>`count(*) filter (where ${DUE_FILTERS.none})::int`,
+        assigned: sql<number>`count(*) filter (where ${t.assignedToName} is not null)::int`,
+      })
+      .from(t)
+      .where(and(...summaryScope)),
+    db.select({ reminders: sql<number>`count(*)::int` }).from(t).where(and(...filters, complianceReminder)),
     lastSuccessfulActionsSync(),
   ]);
 
@@ -133,6 +161,7 @@ router.get("/coho/actions", async (req, res): Promise<void> => {
     totalCount: total,
     hasNextPage: page * pageSize < total,
     categoryCounts,
+    summary: { ...summary, complianceReminders: reminders },
     lastSync: lastSync && {
       status: lastSync.status,
       trigger: lastSync.trigger,

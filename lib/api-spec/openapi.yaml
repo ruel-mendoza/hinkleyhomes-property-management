@@ -285,8 +285,25 @@ paths:
     get:
       operationId: listCohoActions
       tags: [coho]
-      summary: List COHO actions from the Supabase mirror (without a category, maintenance actions are left out; they show on the Maintenance page)
+      summary: List COHO actions from the Supabase mirror (without a category, maintenance actions are left out; they show on the Maintenance page). COHO's compliance "Add Item" reminders are left out unless searching or kind=compliance; they show on the Compliance page.
       parameters:
+        - name: due
+          in: query
+          description: overdue = due before today (UK); week = due today or in the next 7 days; none = no due date
+          schema:
+            type: string
+            enum: [overdue, week, none]
+        - name: assigned
+          in: query
+          description: true = only actions assigned to someone
+          schema:
+            type: boolean
+        - name: kind
+          in: query
+          description: compliance = only COHO's compliance "Add Item" reminders
+          schema:
+            type: string
+            enum: [compliance]
         - name: category
           in: query
           schema:
@@ -5629,12 +5646,30 @@ components:
           description: Matching actions per tab, ignoring the category filter
           allOf:
             - $ref: "#/components/schemas/CohoActionCategoryCounts"
+        summary:
+          $ref: "#/components/schemas/CohoActionSummary"
         lastSync:
           description: Most recent successful sync, or null if none has run
           oneOf:
             - $ref: "#/components/schemas/CohoActionLastSync"
             - type: "null"
-      required: [items, page, pageSize, totalCount, hasNextPage, categoryCounts, lastSync]
+      required: [items, page, pageSize, totalCount, hasNextPage, categoryCounts, summary, lastSync]
+    CohoActionSummary:
+      description: Counts for the quick filters, ignoring the category, due and assigned filters (repair reminders left out)
+      type: object
+      properties:
+        overdue:
+          type: integer
+        dueThisWeek:
+          type: integer
+        noDueDate:
+          type: integer
+        assigned:
+          type: integer
+        complianceReminders:
+          description: COHO compliance "Add Item" reminders, shown on the Compliance page instead
+          type: integer
+      required: [overdue, dueThisWeek, noDueDate, assigned, complianceReminders]
     CohoActionSyncResult:
       type: object
       properties:

@@ -3077,6 +3077,18 @@ export interface CohoActionLastSync {
   error: string | null;
 }
 
+/**
+ * Counts for the quick filters, ignoring the category, due and assigned filters (repair reminders left out)
+ */
+export interface CohoActionSummary {
+  overdue: number;
+  dueThisWeek: number;
+  noDueDate: number;
+  assigned: number;
+  /** COHO compliance "Add Item" reminders, shown on the Compliance page instead */
+  complianceReminders: number;
+}
+
 export interface CohoActionList {
   items: CohoActionItem[];
   page: number;
@@ -3085,6 +3097,7 @@ export interface CohoActionList {
   hasNextPage: boolean;
   /** Matching actions per tab, ignoring the category filter */
   categoryCounts: CohoActionCategoryCounts;
+  summary: CohoActionSummary;
   /** Most recent successful sync, or null if none has run */
   lastSync: CohoActionLastSync | null;
 }
@@ -4248,6 +4261,18 @@ fromDate?: string;
 };
 
 export type ListCohoActionsParams = {
+/**
+ * overdue = due before today (UK); week = due today or in the next 7 days; none = no due date
+ */
+due?: ListCohoActionsDue;
+/**
+ * true = only actions assigned to someone
+ */
+assigned?: boolean;
+/**
+ * compliance = only COHO's compliance "Add Item" reminders
+ */
+kind?: ListCohoActionsKind;
 category?: CohoActionCategory;
 /**
  * open = new, in progress or on hold (default); completed; all
@@ -4272,6 +4297,22 @@ page?: number;
  */
 pageSize?: number;
 };
+
+export type ListCohoActionsDue = typeof ListCohoActionsDue[keyof typeof ListCohoActionsDue];
+
+
+export const ListCohoActionsDue = {
+  overdue: 'overdue',
+  week: 'week',
+  none: 'none',
+} as const;
+
+export type ListCohoActionsKind = typeof ListCohoActionsKind[keyof typeof ListCohoActionsKind];
+
+
+export const ListCohoActionsKind = {
+  compliance: 'compliance',
+} as const;
 
 export type ListCohoActionsStatus = typeof ListCohoActionsStatus[keyof typeof ListCohoActionsStatus];
 

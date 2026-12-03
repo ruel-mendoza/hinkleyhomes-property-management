@@ -567,7 +567,7 @@ export const ListCohoCalendarResponse = zod.object({
 
 
 /**
- * @summary List COHO actions from the Supabase mirror (without a category, maintenance actions are left out; they show on the Maintenance page)
+ * @summary List COHO actions from the Supabase mirror (without a category, maintenance actions are left out; they show on the Maintenance page). COHO's compliance "Add Item" reminders are left out unless searching or kind=compliance; they show on the Compliance page.
  */
 export const listCohoActionsQueryPropertyReferenceMax = 200;
 
@@ -579,6 +579,9 @@ export const listCohoActionsQueryPageSizeMax = 100;
 
 
 export const ListCohoActionsQueryParams = zod.object({
+  "due": zod.enum(['overdue', 'week', 'none']).optional().describe('overdue = due before today (UK); week = due today or in the next 7 days; none = no due date'),
+  "assigned": zod.coerce.boolean().optional().describe('true = only actions assigned to someone'),
+  "kind": zod.enum(['compliance']).optional().describe('compliance = only COHO\'s compliance "Add Item" reminders'),
   "category": zod.enum(['property', 'tenancy', 'maintenance', 'onboarding', 'viewing', 'other']).optional(),
   "status": zod.enum(['open', 'completed', 'all']).optional().describe('open = new, in progress or on hold (default); completed; all'),
   "includeSnoozed": zod.coerce.boolean().optional(),
@@ -635,6 +638,13 @@ export const ListCohoActionsResponse = zod.object({
   "viewing": zod.number().int(),
   "other": zod.number().int()
 }).describe('Matching actions per tab, ignoring the category filter'),
+  "summary": zod.object({
+  "overdue": zod.number().int(),
+  "dueThisWeek": zod.number().int(),
+  "noDueDate": zod.number().int(),
+  "assigned": zod.number().int(),
+  "complianceReminders": zod.number().int().describe('COHO compliance "Add Item" reminders, shown on the Compliance page instead')
+}).describe('Counts for the quick filters, ignoring the category, due and assigned filters (repair reminders left out)'),
   "lastSync": zod.union([zod.object({
   "status": zod.enum(['running', 'succeeded', 'failed']),
   "trigger": zod.string(),
