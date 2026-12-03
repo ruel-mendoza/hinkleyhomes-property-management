@@ -81,13 +81,15 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   },
   "/calendar": {
     title: "Calendar",
-    about: "What's happening across the properties, with free Stays apartments for each night.",
+    about: "What's coming up across the properties: COHO actions, repairs, viewings and move-ins, tenancy ends and certificate expiries, plus free Stays apartments each night. All times are UK time.",
     steps: [
       "Choose Calendar, Daily agenda or Event log at the top.",
-      "On Calendar, the bed pill on each day shows how many Stays apartments are free that night.",
-      "Click a day to see the free apartments with prices and minimum stay.",
+      "Each kind of event has its own colour. Use Type to show just one kind, for example Tenancy ends or Certificate expires.",
+      "Click a day to see what's on it. Each event has a link to open it in Actions, Maintenance, Occupancy or Compliance.",
+      "The bed pill on each day shows how many Stays apartments are free that night. The day panel lists them with prices.",
+      "Use Book a viewing or Report maintenance at the top for anything new.",
     ],
-    tips: ["Use the property picker at the top to see one property only."],
+    tips: ["Use the property picker at the top to see one property only.", "Tenancy ends and certificate expiries come from the Occupancy and Compliance pages, so they match what those pages show."],
   },
   "/occupancy": {
     title: "Occupancy",

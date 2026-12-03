@@ -31,6 +31,15 @@ import { remindersForJobs } from "../lib/maintenance-reminders";
 const router: IRouter = Router();
 const COHO_PUBLIC_API = "https://api.coho.life/v1.1/public";
 
+// Calendar cache (see /coho/calendar). Registered first so any change sent to
+// COHO through this router clears it.
+const CALENDAR_TTL_MS = 5 * 60_000;
+const calendarCache = new Map<string, { at: number; items: CohoCalendarEntry[] }>();
+router.use((req, _res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") calendarCache.clear();
+  next();
+});
+
 type RecordValue = Record<string, unknown>;
 type ResponseSchema = {
   safeParse(value: unknown):
@@ -194,6 +203,32 @@ router.get("/coho/properties", async (req, res): Promise<void> => {
   sendParsed(req, res, ListCohoPropertiesResponse, normalized);
 });
 
+// Calendar: five COHO calendar feeds read at once and kept 5 minutes per
+// start date (the Calendar page and the Overview's "Coming up" share them).
+// Any change sent to COHO through this router clears the cache.
+
+class CalendarFeedError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
+async function calendarFeed(path: string, apiKey: string): Promise<unknown> {
+  let response: globalThis.Response;
+  try {
+    response = await fetch(`${COHO_PUBLIC_API}${path}`, { headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` } });
+  } catch {
+    throw new CalendarFeedError("Could not reach the COHO API.", 502);
+  }
+  const text = await response.text();
+  let payload: unknown = {};
+  try { payload = text ? JSON.parse(text) : {}; } catch { throw new CalendarFeedError("COHO returned an unexpected calendar response.", 502); }
+  if (!response.ok) {
+    const details = asRecord(payload);
+    const error = typeof details.detail === "string" ? details.detail : typeof details.title === "string" ? details.title : `COHO returned HTTP ${response.status}.`;
+    throw new CalendarFeedError(error, response.status >= 500 ? 502 : response.status);
+  }
+  return payload;
+}
+
 router.get("/coho/calendar", async (req, res): Promise<void> => {
   const params = ListCohoCalendarQueryParams.safeParse(req.query);
   if (!params.success) {
@@ -206,6 +241,17 @@ router.get("/coho/calendar", async (req, res): Promise<void> => {
     res.status(400).json({ error: "fromDate must be an ISO-8601 date-time." });
     return;
   }
+  const apiKey = cohoApiKey();
+  if (!apiKey) {
+    res.status(503).json({ error: "COHO_API_KEY is not configured." });
+    return;
+  }
+  const cacheKey = fromDate ?? "";
+  const cached = calendarCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < CALENDAR_TTL_MS) {
+    sendParsed(req, res, ListCohoCalendarResponse, { items: cached.items });
+    return;
+  }
   const query = fromDate
     ? `?${new URLSearchParams({ fromDate })}`
     : "";
@@ -216,13 +262,20 @@ router.get("/coho/calendar", async (req, res): Promise<void> => {
     { source: "propertyViewing", path: "/calendar/property-viewings" },
     { source: "tenancy", path: "/calendar/tenancies" },
   ] as const;
+
+  let payloads: unknown[];
+  try {
+    payloads = await Promise.all(sources.map((calendarSource) => calendarFeed(`${calendarSource.path}${query}`, apiKey)));
+  } catch (error) {
+    const failure = error instanceof CalendarFeedError ? error : new CalendarFeedError("Could not reach the COHO API.", 502);
+    req.log.warn({ err: error }, "COHO calendar request failed");
+    res.status(failure.status).json({ error: failure.message });
+    return;
+  }
+
   const items: CohoCalendarEntry[] = [];
-
-  for (const calendarSource of sources) {
-    const payload = await requestCoho(req, res, `${calendarSource.path}${query}`);
-    if (payload === undefined) return;
-
-    const sourceItems = asRecord(payload).items;
+  for (const [sourceIndex, calendarSource] of sources.entries()) {
+    const sourceItems = asRecord(payloads[sourceIndex]).items;
     if (!Array.isArray(sourceItems)) {
       req.log.warn(
         { source: calendarSource.source },
@@ -270,6 +323,8 @@ router.get("/coho/calendar", async (req, res): Promise<void> => {
   }
 
   items.sort((a, b) => a.entryDate.localeCompare(b.entryDate));
+  calendarCache.set(cacheKey, { at: Date.now(), items });
+  if (calendarCache.size > 24) calendarCache.delete(calendarCache.keys().next().value!);
   sendParsed(req, res, ListCohoCalendarResponse, { items });
 });
 

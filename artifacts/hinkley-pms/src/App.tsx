@@ -25,7 +25,7 @@ import {
   useListCohoProperties,
 } from '@workspace/api-client-react';
 import CohoMaintenancePage from '@/pages/coho-maintenance';
-import CalendarPage from '@/pages/calendar';
+import CalendarPage, { typeLabel as calendarTypeLabel } from '@/pages/calendar';
 import ActionsPage from '@/pages/actions';
 import PropertiesPage from '@/pages/properties/PropertiesPage';
 import PropertyDetailPage from '@/pages/properties/PropertyDetailPage';
@@ -209,10 +209,10 @@ function Overview({ profileName, configured, statusLoading, properties, properti
         : calendarQuery.isLoading ? <div className="empty-state"><CalendarDays size={21} /><h3>Loading COHO activity…</h3></div>
           : calendarQuery.isError ? <div className="empty-state"><CalendarDays size={21} /><h3>COHO activity could not be loaded</h3><p>Try again in a moment.</p></div>
             : upcoming.length ? <div className="arrival-list">{upcoming.map(entry => <div className="arrival-row" key={entry.id}>
-              <div className="guest-cell"><span className="guest-initial">{initials(entry.title || entry.entryType || 'C')}</span><div><strong>{entry.title || entry.entryType}</strong><span className="secondary-text">{entry.personName || entry.entryType}</span></div></div>
+              <div className="guest-cell"><span className="guest-initial">{initials(entry.title || entry.entryType || 'C')}</span><div><strong>{entry.title || calendarTypeLabel(entry.entryType)}</strong><span className="secondary-text">{entry.personName || calendarTypeLabel(entry.entryType)}</span></div></div>
               <div><span className="secondary-text">Property</span><strong>{entry.propertyName || entry.propertyReference || '—'}</strong></div>
               <div><span className="secondary-text">When</span><strong>{new Date(entry.entryDate).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</strong></div>
-              <span className="status upcoming">{entry.entryType || entry.source}</span>
+              <span className="status upcoming">{calendarTypeLabel(entry.entryType || entry.source)}</span>
             </div>)}</div>
               : <div className="empty-state"><CalendarDays size={21} /><h3>Nothing scheduled this week</h3><p>COHO has no activity for {propertyName.toLowerCase() === 'all properties' ? 'any property' : propertyName} in the next 7 days.</p></div>}
     </section>

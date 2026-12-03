@@ -43,3 +43,17 @@
 .hh-stays-free-list strong{color:#e1e8ef;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hh-stays-free-list span{color:#9fe0c6;white-space:nowrap}
 .hh-live-empty a{color:#79cdb0}
+
+/* Event colours by kind (3 Dec 2026): action purple, repair amber, viewing blue,
+   tenancy teal, certificate red. */
+.hh-cal-event.action{background:#3e3858;color:#ded5f4}.hh-cal-event.action i{background:#b9a8ef}
+.hh-cal-event.repair{background:#51422d;color:#eed39e}.hh-cal-event.repair i{background:#e0b760}
+.hh-cal-event.viewing{background:#2f3f5a;color:#c7d5ee}.hh-cal-event.viewing i{background:#8ba9dc}
+.hh-cal-event.tenancy,.hh-cal-event.other{background:#204b4a;color:#bde3d9}.hh-cal-event.tenancy i,.hh-cal-event.other i{background:#76c7b3}
+.hh-cal-event.certificate{background:#4d2b33;color:#f1c7cc}.hh-cal-event.certificate i{background:#e0808c}
+.hh-inspector-event.action{border-left-color:#8f7fd0}.hh-inspector-event.repair{border-left-color:#d0a650}.hh-inspector-event.viewing{border-left-color:#6f90cf}
+.hh-inspector-event.tenancy,.hh-inspector-event.other{border-left-color:#50a98e}.hh-inspector-event.certificate{border-left-color:#c95261}
+.hh-source-label.action{color:#c9bcf3}.hh-source-label.repair{color:#e6c37e}.hh-source-label.viewing{color:#a9c2ec}.hh-source-label.tenancy,.hh-source-label.other{color:#8ed0ba}.hh-source-label.certificate{color:#f0a3ad}
+.hh-log-status.action{color:#d8cdf5;background:#3a3454}.hh-log-status.repair{color:#e5c481;background:#403824}.hh-log-status.viewing{color:#b9cdee;background:#2a3850}.hh-log-status.certificate{color:#f1c7cc;background:#45282f}
+.hh-event-links{display:flex;flex-wrap:wrap;gap:4px 12px}
+.hh-cal-day.today .hh-cal-day-number{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:#267966;color:#fff}
