@@ -1,7 +1,7 @@
 import { Briefcase, House } from "lucide-react";
 import { useLocation } from "wouter";
 import type { PropertySummary } from "@workspace/api-client-react";
-import { locationLine } from "@/services/properties";
+import { locationLine, roomsLet } from "@/services/properties";
 import { ActionsBadge } from "./ActionsBadge";
 import { ComplianceBar } from "./ComplianceBar";
 
@@ -48,6 +48,7 @@ export function PropertyCard({ property }: { property: PropertySummary }) {
           {property.source === "register" && <em className="hh-prop-flag">Not in COHO yet</em>}
           {property.deactivated && <em className="hh-prop-flag">Inactive</em>}
         </span>
+        {roomsLet(property) && <span className="hh-prop-let">{roomsLet(property)}</span>}
       </div>
       <ActionsBadge count={property.openActionsCount} />
     </div>

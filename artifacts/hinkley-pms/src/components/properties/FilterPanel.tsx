@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import type { PropertyFilters } from "@/services/properties";
 import { TagCombobox } from "./TagCombobox";
@@ -14,9 +14,9 @@ function Toggle({ label, checked, disabled, onChange, testId }: { label: string;
   );
 }
 
-type FilterPanelProps = { filters: PropertyFilters; tags: string[]; onChange: (change: Partial<PropertyFilters>) => void };
+type FilterPanelProps = { filters: PropertyFilters; tags: string[]; onChange: (change: Partial<PropertyFilters>) => void; statusToggles: boolean; tools?: ReactNode };
 
-export function FilterPanel({ filters, tags, onChange }: FilterPanelProps) {
+export function FilterPanel({ filters, tags, onChange, statusToggles, tools }: FilterPanelProps) {
   const [search, setSearch] = useState(filters.search);
   // Keep the box in step when the URL changes (back button, Clear filters).
   useEffect(() => setSearch(filters.search), [filters.search]);
@@ -38,8 +38,11 @@ export function FilterPanel({ filters, tags, onChange }: FilterPanelProps) {
       </div>
       <div className="hh-filter-row toggles">
         <Toggle label="Actions only" checked={filters.actionsOnly} onChange={(actionsOnly) => onChange({ actionsOnly })} testId="switch-actions-only" />
-        <Toggle label="Inactive" checked={filters.inactive && !filters.showAll} disabled={filters.showAll} onChange={(inactive) => onChange({ inactive })} testId="switch-inactive" />
-        <Toggle label="Show all" checked={filters.showAll} onChange={(showAll) => onChange({ showAll, inactive: false })} testId="switch-show-all" />
+        {statusToggles && <>
+          <Toggle label="Inactive only" checked={filters.inactive && !filters.showAll} disabled={filters.showAll} onChange={(inactive) => onChange({ inactive })} testId="switch-inactive" />
+          <Toggle label="Include inactive" checked={filters.showAll} onChange={(showAll) => onChange({ showAll, inactive: false })} testId="switch-show-all" />
+        </>}
+        {tools && <div className="hh-filter-tools">{tools}</div>}
       </div>
     </section>
   );

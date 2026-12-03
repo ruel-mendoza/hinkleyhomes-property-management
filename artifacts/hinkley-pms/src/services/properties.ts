@@ -106,6 +106,13 @@ export const formatDate = (value: string | null | undefined) => (value ? dateFor
 export const formatMoney = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 2 }).format(value);
 
+// "5 of 6 rooms let", or Let / Vacant for a single unit; null when not known.
+export function roomsLet(property: Pick<PropertySummary, "roomsOccupied" | "totalRooms" | "rentalType">) {
+  if (property.roomsOccupied === null || property.totalRooms <= 0) return null;
+  if (property.totalRooms === 1) return property.roomsOccupied ? "Let" : "Vacant";
+  return `${property.roomsOccupied} of ${property.totalRooms} ${property.rentalType === "whole_property" ? "units" : "rooms"} let`;
+}
+
 export const statusLabel = (property: PropertySummary) =>
   property.deactivated ? "Inactive" : property.source === "register" ? "Not in COHO yet" : "Active";
 

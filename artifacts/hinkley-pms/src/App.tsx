@@ -160,7 +160,7 @@ function AppShell() {
           <Route path="/checks"><FinanceRedirect from="/checks" /></Route>
           <Route path="/property-aliases" component={PropertyAliasesPage} />
           <Route path="/maintenance"><CohoMaintenancePage selectedPropertyReference={selectedPropertyReference} /></Route>
-          <Route path="/properties"><PropertiesPage /></Route>
+          <Route path="/properties"><PropertiesPage selectedPropertyReference={selectedPropertyReference} /></Route>
           <Route path="/properties/:id">{(params) => <PropertyDetailPage id={decodeURIComponent(params.id)} />}</Route>
           <Route component={NotFound} />
         </Switch>

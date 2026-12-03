@@ -26,12 +26,15 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   },
   "/properties": {
     title: "Properties",
-    about: "Every property, from COHO and the app's own register, plus the Smoobu apartments for Stays.",
+    about: "Every property in COHO, with how many rooms are let, compliance and open actions, plus the Smoobu apartments for Stays.",
     steps: [
-      "Search or scroll to find a property, then click it to see its rooms, tenants and open actions.",
-      "Use New property for a property that isn't in COHO yet. Add it in COHO too.",
-      "On Smoobu apartments, link each apartment to the property it is in.",
+      "Check the four figures at the top. Click Open actions or Compliance out of date to work through them.",
+      "Search, pick tags or turn on Actions only to narrow the list. Switch between cards and a list with the buttons on the right.",
+      "In the list, click a column heading such as Rooms let to sort by it.",
+      "Click a property to see its tenancies, rent, ownership and certificates.",
+      "Use New property for a property that isn't in COHO yet, and add it in COHO too.",
     ],
+    tips: ["Picking a property in the top bar shows just that one here. Choose All properties to see them all again."],
   },
   "/property-aliases": {
     title: "Property aliases",

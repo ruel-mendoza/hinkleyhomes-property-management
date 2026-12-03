@@ -34,6 +34,8 @@ const RECORD_STATUS: Record<ComplianceRecord["status"], [string, string]> = {
 const STATUS_ORDER = ["expired", "missing", "expiring_soon", "valid", "not_required"];
 const BILLS = { included: "Included", notIncluded: "Not included", partiallyIncluded: "Partly included", notApplicable: "Not applicable" } as Record<string, string>;
 const yesNo = (value: boolean | null) => (value === null ? "Not set" : value ? "Yes" : "No");
+const arrangement = (type: string | null) =>
+  type === "ownedByOrganisation" ? "Owned by Hinkley Homes" : type === "masterLeaseRentToRent" ? "Rent to rent (master lease)" : type ? humanize(type) : "Not set";
 
 type Fact = [string, string];
 const Facts = ({ items }: { items: Fact[] }) => (
@@ -76,9 +78,10 @@ export default function PropertyDetailPage({ id }: { id: string }) {
     ["Bathrooms", details?.bathrooms ? String(details.bathrooms) : "—"],
     ["Property type", details?.propertyType && details.propertyType !== "notSpecified" ? humanize(details.propertyType) : "—"],
     ["Open actions", String(property.openActionsCount)],
-    ["Tags", property.tags.join(", ") || "—"],
-    ["Buildings", property.buildings.join(", ") || "—"],
-    ["Company", property.entityName ?? "—"],
+    ...(property.tags.length ? [["Tags", property.tags.join(", ")] as Fact] : []),
+    ...(property.buildings.length ? [["Buildings", property.buildings.join(", ")] as Fact] : []),
+    // Only properties added in this app have a company; COHO ones show the arrangement once COHO's details load.
+    ...(property.entityName ? [["Company", property.entityName] as Fact] : details?.ownership ? [["Arrangement", arrangement(details.ownership.type)] as Fact] : []),
     ["COHO reference", property.cohoReference ?? "Not in COHO yet"],
   ];
 
@@ -194,7 +197,7 @@ function PropertyDetailSections({ details }: { details: PropertyDetails }) {
   ];
   const ownershipFacts: Fact[] = ownership
     ? [
-        ["Arrangement", ownership.type === "ownedByOrganisation" ? "Owned by Hinkley Homes" : ownership.type === "masterLeaseRentToRent" ? "Rent to rent (master lease)" : humanize(ownership.type)],
+        ["Arrangement", arrangement(ownership.type)],
         ["Agency fee", ownership.agencyPercentage !== null ? `${ownership.agencyPercentage}%` : "—"],
         ["Fee due", ownership.agencyFeeDue ? humanize(ownership.agencyFeeDue) : "—"],
         ["Guaranteed rent", formatMoney(ownership.guaranteedRentAmount)],
