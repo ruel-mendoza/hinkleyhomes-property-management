@@ -23,6 +23,7 @@ import {
   UpdateCohoMaintenanceParams,
   UpdateCohoMaintenanceResponse,
 } from "@workspace/api-zod";
+import { auditLogTable, getDb, isDatabaseConfigured } from "@workspace/db";
 import { cohoApiKey } from "../lib/integrations-env";
 import { mergeMaintenance } from "../lib/maintenance-merge";
 import { remindersForJobs } from "../lib/maintenance-reminders";
@@ -367,6 +368,18 @@ router.get("/coho/maintenance/categories", async (req, res): Promise<void> => {
   });
 });
 
+// Staff changes made in COHO from the app are recorded in audit_log with the
+// staff email (CLAUDE.md). Written after COHO accepts the change; a failed
+// audit write is logged, not shown, as the change has already happened in COHO.
+async function auditCoho(req: Request, res: Response, action: string, recordId: string, after: unknown) {
+  if (!isDatabaseConfigured()) return;
+  const staff = res.locals.staff as { userId?: string; email?: string } | undefined;
+  await getDb()
+    .insert(auditLogTable)
+    .values({ actorEmail: staff?.email ?? null, actorUserId: staff?.userId ?? null, action, tableName: "coho", recordId, before: null, after: after ?? null, requestId: req.id !== undefined && req.id !== null ? String(req.id) : null, ipAddress: req.ip ?? null })
+    .catch((error: unknown) => req.log.error({ err: error, action }, "Could not write the audit log entry"));
+}
+
 router.post("/coho/maintenance", async (req, res): Promise<void> => {
   const body = CreateCohoMaintenanceBody.safeParse(req.body);
   if (!body.success) {
@@ -379,6 +392,8 @@ router.post("/coho/maintenance", async (req, res): Promise<void> => {
     body: JSON.stringify(body.data),
   });
   if (payload === undefined) return;
+  const guid = asRecord(payload).guid;
+  await auditCoho(req, res, "coho_maintenance.create", typeof guid === "string" ? guid : "maintenance", body.data);
   sendParsed(req, res, CreateCohoMaintenanceResponse, payload);
 });
 
@@ -416,6 +431,12 @@ router.post("/coho/viewings", async (req, res): Promise<void> => {
     { propertyReference: body.data.propertyReference, viewingGuid: asRecord(payload).guid },
     "COHO viewing booked",
   );
+  // The applicant's contact details aren't copied into the audit log.
+  const viewingGuid = asRecord(payload).guid;
+  await auditCoho(req, res, "coho_viewing.create", typeof viewingGuid === "string" ? viewingGuid : "viewing", {
+    propertyReference: body.data.propertyReference.trim(), roomReference: trimmedOrNull(body.data.roomReference),
+    applicant: `${body.data.forename.trim()} ${body.data.surname.trim()}`, proposedDate: proposedDate ? proposedDate.toISOString() : null,
+  });
   sendParsed(req, res, CreateCohoViewingResponse, payload);
 });
 
@@ -434,6 +455,7 @@ router.patch("/coho/maintenance/:guid", async (req, res): Promise<void> => {
     { method: "PATCH", body: JSON.stringify(body.data) },
   );
   if (payload === undefined) return;
+  await auditCoho(req, res, "coho_maintenance.edit", params.data.guid, body.data);
   sendParsed(req, res, UpdateCohoMaintenanceResponse, { success: true });
 });
 
@@ -454,6 +476,7 @@ router.patch(
       { method: "PATCH", body: JSON.stringify(body.data) },
     );
     if (payload === undefined) return;
+    await auditCoho(req, res, "coho_maintenance.complete", params.data.guid, body.data);
     sendParsed(req, res, CompleteCohoMaintenanceResponse, { success: true });
   },
 );

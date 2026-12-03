@@ -1,8 +1,8 @@
-import { and, desc, eq, gte, inArray, isNotNull, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
-import { VERIFIABLE_CODES } from "./bank-verification";
+import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
 import { companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, tagUploaded, trackBills, type TrackerState } from "./pay-run-tracker";
 import { payeeChecks } from "./telleroo-payees";
@@ -94,11 +94,11 @@ async function payContext(billIds: string[]) {
   const alerts = unverified.length
     ? await db.select({ id: q.id, sourceId: q.sourceId, details: q.details }).from(q).where(and(eq(q.sourceTable, "supplier_bank_details"), eq(q.status, "open"), inArray(q.sourceId, unverified.map((row) => row.id)))).orderBy(desc(q.createdAt))
     : [];
-  const alertFor = new Map<string, { alertId: string; bank: SupplierBankDetails }>();
+  const alertFor = new Map<string, { alertId: string; bank: SupplierBankDetails; check: BankPhoneCheck | null }>();
   for (const alert of alerts) {
     if (!VERIFIABLE_CODES.includes(String((alert.details as Record<string, unknown> | null)?.code))) continue;
     const bank = unverified.find((row) => row.id === alert.sourceId);
-    if (bank && !alertFor.has(bank.supplierId)) alertFor.set(bank.supplierId, { alertId: alert.id, bank });
+    if (bank && !alertFor.has(bank.supplierId)) alertFor.set(bank.supplierId, { alertId: alert.id, bank, check: phoneCheckOf(alert.details) });
   }
   return {
     supplierId: (contactId: string | null, name: string) => (contactId ? byContact.get(contactId.toLowerCase()) : undefined) ?? byKey.get(supplierKey(name)),
@@ -121,7 +121,7 @@ type InvoiceBank = { sortCode: string; accountNo: string } | null | undefined;
 // checked, as Ed asked (1 Dec 2026): unverified details on file that match the
 // invoice can be paid without a phone call. Details that differ from the
 // invoice are never paid until someone checks with the supplier.
-function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; invoiceBank?: InvoiceBank }, includeRepeats: boolean): PayCheck {
+function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; invoiceBank?: InvoiceBank }, allowRepeat: boolean): PayCheck {
   const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bankMatchesInvoice: false, bank: null, ...extra });
   if (bill.amount <= 0) return out("blocked", "Nothing left to pay in Xero.");
   if (bill.amount > PAYMENT_MAX) return out("blocked", "Over Telleroo's £250,000 limit for one payment.");
@@ -138,7 +138,7 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
   if (bank && invoice && !same(bank)) return differs(bank);
   if (!bank) {
     const pending = supplierId ? ctx.alertFor.get(supplierId) : undefined;
-    if (pending) return out("verify", "Bank details not verified yet.", { alertId: pending.alertId, account: maskAccount(pending.bank) });
+    if (pending) return out("verify", pending.check ? `Phone check done by ${pending.check.by}; a second person needs to approve it.` : "Bank details not verified yet.", { alertId: pending.alertId, account: maskAccount(pending.bank) });
     return supplierId && ctx.anyBank.has(supplierId) ? out("verify", "Bank details not verified yet (see Alerts).") : out("missing", "No bank details on file for this supplier.");
   }
   const account = maskAccount(bank);
@@ -146,7 +146,7 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
   const accountNo = bank.accountNumber.replace(/\D/g, "");
   if (sortCode.length !== 6 || accountNo.length !== 8) return out("blocked", "Bank details on file aren't a UK sort code and 8-digit account number.", { account });
   const before = ctx.earlier.find((row) => row.xeroTenantId === bill.tenantId && row.xeroBillId === bill.billId.toLowerCase());
-  if (before && !includeRepeats) return out("repeat", `Already in a Telleroo file on ${when(before.createdAt)}${before.downloadedBy ? ` by ${before.downloadedBy}` : ""}.`, { account });
+  if (before && !allowRepeat) return out("repeat", `Already in a Telleroo file on ${when(before.createdAt)}${before.downloadedBy ? ` by ${before.downloadedBy}` : ""}.`, { account });
   const recipient = bank.accountName.trim() || bill.supplier;
   if (recipient.length > NAME_MAX) return out("blocked", "The bank account name is longer than Telleroo allows (255 characters).", { account });
   const paid = ctx.lastPaid.get(bank.supplierId);
@@ -245,9 +245,15 @@ async function validatedNotInXero(xeroBills: { number: string | null; contactNam
   return out;
 }
 
-export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; includeRepeats?: boolean; staffEmail: string | null }) {
+// Only one file is saved at a time (Postgres advisory lock), so two people
+// downloading at once can't both put the same bill in a file.
+const FILE_LOCK = 72_340_901;
+
+export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[]; staffEmail: string | null }) {
   const db = getDb();
   const chosen = [...new Map(input.bills.map((bill) => [`${bill.tenantId}|${bill.billId.toLowerCase()}`, bill])).values()];
+  // Repeats are allowed only for the bills the person ticked as checked, never for the whole batch.
+  const repeatOk = new Set((input.repeatBills ?? []).map((bill) => billKey(bill.tenantId, bill.billId)));
   const unknownCompany = chosen.find((bill) => !COMPANIES.some((company) => company.tenantId === bill.tenantId));
   if (unknownCompany) throw new TellerooFileError("One of the bills belongs to a company the app doesn't know.");
 
@@ -283,8 +289,8 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     const track = tracker.byKey.get(key)?.state ?? "unknown";
     if (track === "paid") { skip("Tagged as paid in accounts@."); continue; }
     if (track === "not_validated") { skip("Not validated yet: its invoice email in accounts@ isn't tagged Red."); continue; }
-    if (track === "telleroo" && input.includeRepeats !== true) { skip("Already tagged Telleroo in accounts@.", true); continue; }
-    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID), invoiceBank: readings.get(key)?.bank }, input.includeRepeats === true);
+    if (track === "telleroo" && !repeatOk.has(key)) { skip("Already tagged Telleroo in accounts@.", true); continue; }
+    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID), invoiceBank: readings.get(key)?.bank }, repeatOk.has(key));
     if (check.reason || !check.bank) { skip(check.reason ?? "No bank details on file for this supplier.", check.state === "repeat"); continue; }
     base.warning = check.warning;
     const { recipient, accountNo, sortCode } = check.bank;
@@ -292,15 +298,38 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     included.push({ ...base, amount: base.amount, reason: null, reference: ref, row: [base.amount.toFixed(2), recipient, accountNo, sortCode, ref].map(cell).join(",") });
   }
 
-  const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).replace(/[^\d]/g, "").slice(0, 12);
+  const stamp0 = new Date();
+  const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(stamp0).replace(/[^\d]/g, "").slice(0, 12);
   const fileName = `telleroo-pay-run-${stamp}.csv`;
+  // 3. Save the file's bills, checking again under the lock: a bill someone else
+  // put in a file while this one was being checked is left out.
+  if (included.length) {
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${FILE_LOCK})`);
+      const f = tellerooFileBillsTable;
+      const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000);
+      const seen = new Set(ctx.earlier.map((row) => row.id)); // file rows the person was shown before ticking
+      const taken = await tx.select({ id: f.id, tenantId: f.xeroTenantId, billId: f.xeroBillId, downloadedBy: f.downloadedBy }).from(f)
+        .where(and(inArray(f.xeroBillId, included.map((bill) => bill.billId.toLowerCase())), gte(f.createdAt, since)));
+      for (const row of taken) {
+        const key = billKey(row.tenantId, row.billId);
+        if (repeatOk.has(key) && seen.has(row.id)) continue; // a repeat the person ticked, from a file they were shown
+        const index = included.findIndex((bill) => billKey(bill.tenantId, bill.billId) === key);
+        if (index < 0) continue;
+        const [bill] = included.splice(index, 1);
+        skipped.push({ ...bill, reason: `Put in another Telleroo file a moment ago${row.downloadedBy ? ` by ${row.downloadedBy}` : ""}.`, repeat: true, warning: null });
+      }
+      if (included.length) {
+        await tx.insert(f).values(included.map((bill) => ({
+          xeroTenantId: bill.tenantId, xeroBillId: bill.billId.toLowerCase(), billNumber: bill.number, supplierName: bill.supplier,
+          amount: bill.amount.toFixed(2), reference: bill.reference, fileName, downloadedBy: input.staffEmail,
+        })));
+      }
+    });
+  }
   const total = round(included.reduce((sum, bill) => sum + bill.amount, 0));
   let tagged = 0;
   if (included.length) {
-    await db.insert(tellerooFileBillsTable).values(included.map((bill) => ({
-      xeroTenantId: bill.tenantId, xeroBillId: bill.billId.toLowerCase(), billNumber: bill.number, supplierName: bill.supplier,
-      amount: bill.amount.toFixed(2), reference: bill.reference, fileName, downloadedBy: input.staffEmail,
-    })));
     // Keep Michelle's tracker up to date: the invoice emails get the Telleroo tag.
     tagged = await tagUploaded(included.map((bill) => tracker.byKey.get(billKey(bill.tenantId, bill.billId))).filter((item) => !!item));
   }
@@ -309,6 +338,7 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     csv: included.length ? ["amount_pounds,recipient_name,account_no,sort_code,reference", ...included.map((bill) => bill.row)].join("\r\n") + "\r\n" : null,
     total,
     included: included.map(({ row: _row, reference: _reference, ...bill }) => bill),
+    repeated: included.filter((bill) => repeatOk.has(billKey(bill.tenantId, bill.billId))).map(({ company, supplier, number, amount }) => ({ company, supplier, number, amount })),
     skipped,
     tagged,
   };

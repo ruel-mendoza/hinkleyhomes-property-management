@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TellerooFileRequestBillsItem } from './tellerooFileRequestBillsItem';
+import type { TellerooFileRequestRepeatBillsItem } from './tellerooFileRequestRepeatBillsItem';
 
 export interface TellerooFileRequest {
   /**
@@ -13,6 +14,9 @@ export interface TellerooFileRequest {
      * @maxItems 200
      */
   bills: TellerooFileRequestBillsItem[];
-  /** Include bills that were already put in a Telleroo file in the last 30 days */
-  includeRepeats?: boolean;
+  /**
+     * Bills already put in a Telleroo file (or tagged Telleroo in accounts@) that the person has checked haven't been paid and wants to pay again. Only these repeats go in the file.
+     * @maxItems 200
+     */
+  repeatBills?: TellerooFileRequestRepeatBillsItem[];
 }

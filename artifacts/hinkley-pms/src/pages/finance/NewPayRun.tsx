@@ -19,6 +19,8 @@ import "./finance.css";
 const TELLEROO_URL = "https://app.telleroo.com/";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const key = (bill: PayRunCandidate) => `${bill.tenantId}|${bill.billId}`;
+// A phone check is waiting for a second person (see lib/bank-verification.ts).
+const phoneChecked = (bill: PayRunCandidate) => bill.state === "verify" && !!bill.reason?.startsWith("Phone check done");
 const validated = (bill: PayRunCandidate) => bill.tracker === "validated" || bill.tracker === "unknown";
 const canPick = (bill: PayRunCandidate) => validated(bill) && (bill.state === "ready" || bill.state === "repeat");
 const TRACKER: Record<PayRunCandidate["tracker"], string | null> = {
@@ -55,7 +57,9 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
   const ready = toPay.filter((bill) => bill.state === "ready");
   const chosen = bills.filter((bill) => picked.has(key(bill)));
   const total = Math.round(chosen.reduce((sum, bill) => sum + bill.amount, 0) * 100) / 100;
-  const repeats = chosen.filter((bill) => bill.state === "repeat").length;
+  const repeatBills = chosen.filter((bill) => bill.state === "repeat");
+  const repeats = repeatBills.length;
+  const [repeatChecked, setRepeatChecked] = useState(false);
   // Room left in Telleroo after the pay runs already waiting there.
   const room = balance ? balance.available - balance.needed : null;
   const toggle = (bill: PayRunCandidate) => setPicked((current) => { const next = new Set(current); next.has(key(bill)) ? next.delete(key(bill)) : next.add(key(bill)); return next; });
@@ -97,9 +101,9 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
                       <td className="num">{pounds.format(bill.amount)}</td>
                       <td className="hh-chk-summary">
                         {tracked ? <span className="status na">{tracked}</span> : <span className={`status ${tone}`}>{label}</span>}
-                        {bill.state === "verify" && bill.alertId && <button type="button" className="button hh-npr-verify" onClick={() => setVerifying(bill)}><ShieldCheck size={13} /> Verify</button>}
+                        {bill.state === "verify" && bill.alertId && <button type="button" className="button hh-npr-verify" onClick={() => setVerifying(bill)}><ShieldCheck size={13} /> {phoneChecked(bill) ? "Approve" : "Phone check"}</button>}
                         {bill.reason && bill.state !== "verify" && <small className="hh-fin-sub">{bill.reason}{bill.state === "repeat" ? " Tick it only to pay it again." : ""}</small>}
-                        {bill.state === "verify" && <small className="hh-fin-sub">{bill.account ? `${bill.account}. Phone the supplier to confirm it.` : bill.reason}</small>}
+                        {bill.state === "verify" && <small className="hh-fin-sub">{phoneChecked(bill) ? `${bill.account ? `${bill.account}. ` : ""}${bill.reason}` : bill.account ? `${bill.account}. Phone the supplier to confirm it.` : bill.reason}</small>}
                         {bill.state === "ready" && bill.bankMatchesInvoice && <small className="hh-fin-sub">Bank details match the invoice.</small>}
                         {bill.checks.map((check) => <small key={check} className="hh-fin-sub warn">{check}</small>)}
                         {bill.warning && <small className="hh-fin-sub warn">{bill.warning}</small>}
@@ -130,20 +134,26 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
           {chosen.length > 0 && room === null && <span> · Telleroo balance not read yet</span>}
         </span>
       </div>
-      {repeats > 0 && <p className="hh-npr-note warn">{repeats} of these {repeats === 1 ? "is" : "are"} already in an earlier file. Make sure {repeats === 1 ? "it hasn't" : "they haven't"} been paid.</p>}
+      {repeats > 0 && (
+        <p className="hh-npr-note warn">
+          {repeats} of these {repeats === 1 ? "is" : "are"} already in an earlier file.{" "}
+          <label className="hh-fin-check"><input type="checkbox" checked={repeatChecked} onChange={(event) => setRepeatChecked(event.target.checked)} /> I've checked in Telleroo and Xero that {repeats === 1 ? "it hasn't" : "they haven't"} been paid</label>
+        </p>
+      )}
 
       <div className="hh-npr-step"><span><strong>3. Download</strong>, then in Telleroo choose New pay run, upload the file as Supplier - Business and approve it.</span></div>
       <div className="hh-npr-actions">
-        <button type="button" className="button primary" disabled={!chosen.length || telleroo.pending} onClick={() => telleroo.make(chosen.map(({ tenantId, billId }) => ({ tenantId, billId })), repeats > 0)}>
+        <button type="button" className="button primary" disabled={!chosen.length || telleroo.pending || (repeats > 0 && !repeatChecked)} onClick={() => { setRepeatChecked(false); telleroo.make(chosen.map(({ tenantId, billId }) => ({ tenantId, billId })), repeatBills.map(({ tenantId, billId }) => ({ tenantId, billId }))); }}>
           <Download size={14} /> {telleroo.pending ? "Checking bills in Xero…" : "Download file"}
         </button>
         <a href={TELLEROO_URL} target="_blank" rel="noreferrer" className="button">Open Telleroo <ArrowUpRight size={13} /></a>
       </div>
-      {telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, true)} onClose={telleroo.clear} />}
+      {telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
 
       {verifying?.alertId && (
         <VerifyBankModal
           alert={{ id: verifying.alertId, supplier: verifying.supplier, company: verifying.company, summary: `Bank details on file: ${verifying.account ?? "not shown"}.` }}
+          checkPending={phoneChecked(verifying)}
           onClose={() => setVerifying(null)}
           onDone={(message) => { setVerifying(null); flash(message); }}
         />

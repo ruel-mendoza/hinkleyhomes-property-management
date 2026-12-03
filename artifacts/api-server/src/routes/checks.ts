@@ -24,7 +24,7 @@ import {
   VerifyBankDetailsParams,
   VerifyBankDetailsResponse,
 } from "@workspace/api-zod";
-import { BankVerificationError, VERIFIABLE_CODES, verifyBankDetails } from "../lib/bank-verification";
+import { BankVerificationError, VERIFIABLE_CODES, verifyBankDetails, phoneCheckOf } from "../lib/bank-verification";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { DAILY_CHECKS_TRIGGER, firstCheckDay, lastCheckRuns, loadTracking, overdueChange, overdueInputs, runDailyChecks } from "../lib/finance-checks";
 import { rankOverdue } from "../lib/overdue-ranking";
@@ -143,6 +143,7 @@ function alertView(row: ExceptionItem) {
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
     resolution: row.resolution,
     canVerifyBank: row.status === "open" && row.sourceTable === "supplier_bank_details" && VERIFIABLE_CODES.includes(text("code") ?? ""),
+    bankCheck: row.status === "open" ? phoneCheckOf(row.details) : null,
   };
 }
 
@@ -220,12 +221,12 @@ router.post("/checks/alerts/:id/verify-bank", async (req, res): Promise<void> =>
   const params = VerifyBankDetailsParams.safeParse(req.params);
   const body = VerifyBankDetailsBody.safeParse(req.body);
   if (!params.success || !body.success) {
-    res.status(400).json({ error: "Give the number you phoned and who confirmed the details." });
+    res.status(400).json({ error: "Add a note: who confirmed the details, or what you checked." });
     return;
   }
   const staff = res.locals.staff as { userId?: string; email?: string } | undefined;
   try {
-    const alert = await verifyBankDetails({
+    const { alert } = await verifyBankDetails({
       alertId: params.data.id,
       ...body.data,
       staffEmail: staff?.email ?? null,

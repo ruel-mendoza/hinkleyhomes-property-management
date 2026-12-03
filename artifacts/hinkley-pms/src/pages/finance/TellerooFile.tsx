@@ -24,9 +24,10 @@ function saveFile(name: string, text: string) {
 export function useTellerooFile(flash: (message: string) => void, onDone: () => void) {
   const mutation = useCreateTellerooFile();
   const [result, setResult] = useState<(TellerooFile & { picks: Pick[] }) | null>(null);
-  const make = (picks: Pick[], includeRepeats = false) =>
+  // repeatBills: bills already in a file that the person ticked as checked (not paid yet).
+  const make = (picks: Pick[], repeatBills: Pick[] = []) =>
     mutation.mutate(
-      { data: { bills: picks, includeRepeats } },
+      { data: { bills: picks, repeatBills } },
       {
         onSuccess: (file) => {
           if (file.csv) saveFile(file.fileName, file.csv);
@@ -42,6 +43,7 @@ export function useTellerooFile(flash: (message: string) => void, onDone: () => 
 
 export function TellerooFileResult({ result, pending, onRepeat, onClose }: { result: TellerooFile & { picks: Pick[] }; pending: boolean; onRepeat: (picks: Pick[]) => void; onClose: () => void }) {
   const repeats = result.skipped.filter((bill) => bill.repeat);
+  const [checked, setChecked] = useState(false);
   const warned = result.included.filter((bill) => bill.warning);
   return (
     <section className="panel hh-tfile">
@@ -69,9 +71,12 @@ export function TellerooFileResult({ result, pending, onRepeat, onClose }: { res
             ))}
           </ul>
           {repeats.length > 0 && (
-            <button type="button" className="button" disabled={pending} onClick={() => onRepeat(repeats.map(({ tenantId, billId }) => ({ tenantId, billId })))}>
-              <Download size={14} /> Make a file with the {repeats.length} already downloaded
-            </button>
+            <div className="hh-tfile-repeat">
+              <label className="hh-fin-check"><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} /> I've checked in Telleroo and Xero that {repeats.length === 1 ? "this bill hasn't" : `these ${repeats.length} bills haven't`} been paid</label>
+              <button type="button" className="button" disabled={pending || !checked} onClick={() => { setChecked(false); onRepeat(repeats.map(({ tenantId, billId }) => ({ tenantId, billId }))); }}>
+                <Download size={14} /> Pay {repeats.length === 1 ? "it" : "them"} again
+              </button>
+            </div>
           )}
         </>
       )}

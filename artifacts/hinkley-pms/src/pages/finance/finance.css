@@ -261,6 +261,7 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 .hh-tfile-lead.bad{color:#f08f91}
 .hh-tfile-list{margin:6px 0 12px;padding:0 17px 0 33px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:#a9b6c7}
 .hh-tfile-list strong{color:#e2e9f1}
+.hh-tfile-repeat{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:0 17px 14px}
 .hh-tfile .button{margin-left:17px}
 /* Pay runs > New pay run */
 .hh-npr-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

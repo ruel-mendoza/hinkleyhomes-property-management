@@ -5288,7 +5288,7 @@ export const getVerifyBankDetailsUrl = (id: string,) => {
 }
 
 /**
- * @summary Mark the bank details behind a bank-detail alert as verified after phoning the supplier. Makes them the supplier's current account, resolves the alert and writes the audit log. The person who submitted the details can't verify them.
+ * @summary Two people verify new or changed bank details: the first call records the phone check (number phoned and who confirmed); a second, different person then approves it, which makes them the supplier's current account and resolves the alert. Both steps write the audit log. The person who submitted the details can't do either step.
  */
 export const verifyBankDetails = async (id: string,
     bankVerification: BankVerification, options?: Parameters<typeof customFetch>[1]): Promise<FinanceAlert> => {
@@ -5355,7 +5355,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type VerifyBankDetailsMutationVariables = {id: string;data: BodyType<BankVerification>}
 
     /**
- * @summary Mark the bank details behind a bank-detail alert as verified after phoning the supplier. Makes them the supplier's current account, resolves the alert and writes the audit log. The person who submitted the details can't verify them.
+ * @summary Two people verify new or changed bank details: the first call records the phone check (number phoned and who confirmed); a second, different person then approves it, which makes them the supplier's current account and resolves the alert. Both steps write the audit log. The person who submitted the details can't do either step.
  */
 export const useVerifyBankDetails = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyBankDetails>>, TError,VerifyBankDetailsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

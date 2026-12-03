@@ -146,7 +146,7 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
                     <td className="hh-inv-actions">
                       {alert.status === "open" ? (
                         <>
-                          {alert.canVerifyBank && <button type="button" className="icon-btn" onClick={() => setVerifying(alert)} title="Verify bank details: you phoned the supplier and they confirmed them" aria-label="Verify bank details" data-testid="button-verify-bank"><ShieldCheck size={15} /></button>}
+                          {alert.canVerifyBank && <button type="button" className="icon-btn" onClick={() => setVerifying(alert)} title={alert.bankCheck ? `Approve bank details: phone check done by ${alert.bankCheck.by}` : "Phone check: you phoned the supplier and they confirmed the bank details"} aria-label="Verify bank details" data-testid="button-verify-bank"><ShieldCheck size={15} /></button>}
                           <button type="button" className="icon-btn" onClick={() => setActing({ alert, status: "resolved" })} title="Resolve: checked and dealt with" aria-label="Resolve alert"><CheckCircle2 size={15} /></button>
                           <button type="button" className="icon-btn" onClick={() => setActing({ alert, status: "ignored" })} title="Ignore: not a problem" aria-label="Ignore alert"><XCircle size={15} /></button>
                         </>
@@ -172,46 +172,68 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
   );
 }
 
-// Bank details become the supplier's current, verified account (used in Telleroo files).
-// Also used from Pay runs > New pay run.
-export function VerifyBankModal({ alert, onClose, onDone }: { alert: Pick<FinanceAlert, "id" | "supplier" | "company" | "summary">; onClose: () => void; onDone: (message: string) => void }) {
+// Two people verify new or changed bank details: one phones the supplier (phone
+// check), a different person approves it. Then they become the supplier's current
+// account (used in Telleroo files). Also used from Pay runs > New pay run, which
+// passes checkPending (it only knows a check is waiting, not its details).
+export function VerifyBankModal({ alert, checkPending, onClose, onDone }: { alert: Pick<FinanceAlert, "id" | "supplier" | "company" | "summary"> & { bankCheck?: FinanceAlert["bankCheck"] }; checkPending?: boolean; onClose: () => void; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
   const [phoneNumber, setPhoneNumber] = useState("");
   const [note, setNote] = useState("");
+  const check = alert.bankCheck ?? null;
+  const approving = !!check || !!checkPending;
   const mutation = useVerifyBankDetails({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (saved) => {
         void queryClient.invalidateQueries({ queryKey: ["/api/checks/alerts"] });
         void queryClient.invalidateQueries({ queryKey: ["/api/payments/pay-run-candidates"] });
-        onDone(`Bank details verified${alert.supplier ? ` for ${alert.supplier}` : ""}.`);
+        const who = alert.supplier ? ` for ${alert.supplier}` : "";
+        onDone(saved.status === "resolved" ? `Bank details approved${who}. They can now be paid.` : `Phone check saved${who}. A second person now needs to approve it.`);
       },
     },
   });
-  const ready = phoneNumber.trim().length >= 6 && note.trim().length >= 3;
+  const ready = note.trim().length >= 3 && (approving || phoneNumber.trim().length >= 6);
   return (
     <ModalShell
-      title="Verify bank details"
+      title={approving ? "Approve bank details" : "Phone check: bank details"}
       caption={`${alert.supplier ?? "Supplier"}${alert.company ? ` · ${alert.company}` : ""}`}
       onClose={onClose}
-      onSubmit={(event) => { event.preventDefault(); if (ready) mutation.mutate({ id: alert.id, data: { phoneNumber: phoneNumber.trim(), note: note.trim() } }); }}
+      onSubmit={(event) => { event.preventDefault(); if (ready) mutation.mutate({ id: alert.id, data: approving ? { note: note.trim() } : { phoneNumber: phoneNumber.trim(), note: note.trim() } }); }}
       testId="modal-verify-bank"
       footer={<>
         <button type="button" className="button" onClick={onClose}>Cancel</button>
-        <button type="submit" className="button primary" disabled={!ready || mutation.isPending}>{mutation.isPending ? "Saving…" : "Verify"}</button>
+        <button type="submit" className="button primary" disabled={!ready || mutation.isPending}>{mutation.isPending ? "Saving…" : approving ? "Approve" : "Save phone check"}</button>
       </>}
     >
       <p className="hh-chk-summary">{alert.summary}</p>
-      <p className="hh-fin-foot">Phone the supplier on a number you already hold (not one on the bill or in the email) and read them the sort code and account number.</p>
-      <label className="field full">
-        Number you phoned
-        <input value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} maxLength={40} placeholder="e.g. 0161 555 0123" autoComplete="off" required />
-      </label>
-      <label className="field full">
-        Who confirmed them
-        <textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Name of the person and what they confirmed" required />
-      </label>
+      {approving ? (
+        <>
+          <p className="hh-fin-foot">
+            {check
+              ? <>Phone check by <strong>{check.by}</strong> on {new Date(check.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}: phoned {check.phoneNumber}. {check.note}</>
+              : "Someone has already phoned the supplier and recorded the check."}
+            {" "}You're the second person: check the number phoned is one we already held, then approve. You can't approve a check you did yourself.
+          </p>
+          <label className="field full">
+            What you checked
+            <textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Number matches the supplier's record in Xero" required />
+          </label>
+        </>
+      ) : (
+        <>
+          <p className="hh-fin-foot">Phone the supplier on a number you already hold (not one on the bill or in the email) and read them the sort code and account number. A second person then approves your check.</p>
+          <label className="field full">
+            Number you phoned
+            <input value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} maxLength={40} placeholder="e.g. 0161 555 0123" autoComplete="off" required />
+          </label>
+          <label className="field full">
+            Who confirmed them
+            <textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Name of the person and what they confirmed" required />
+          </label>
+        </>
+      )}
       {mutation.isError && <p className="hh-field-error" role="alert">{errorText(mutation.error)}</p>}
-      <p className="hh-fin-foot">These become the supplier's current bank details and can then go in a Telleroo file. Recorded with your name in the audit log.</p>
+      <p className="hh-fin-foot">{approving ? "Once approved, these become the supplier's current bank details and can go in a Telleroo file." : "Nothing changes until a second person approves."} Recorded with your name in the audit log.</p>
     </ModalShell>
   );
 }

@@ -246,7 +246,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
             {!isInvoices && <button type="button" className="button primary" onClick={() => telleroo.make(picks())} disabled={!picked.size || telleroo.pending} title="Download a pay run file to upload in Telleroo" data-testid="button-telleroo-file"><Download size={14} /> {telleroo.pending ? "Checking bills…" : `Telleroo file${picked.size ? ` (${picked.size})` : ""}`}</button>}
           </div>
 
-          {!isInvoices && telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, true)} onClose={telleroo.clear} />}
+          {!isInvoices && telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
 
           <section className="panel table-panel">
             <div className="table-wrap">

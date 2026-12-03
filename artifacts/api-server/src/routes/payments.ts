@@ -64,13 +64,14 @@ router.post("/payments/telleroo-file", async (req, res): Promise<void> => {
           total: file.total,
           included: file.included.map(({ company, supplier, number, amount }) => ({ company, supplier, number, amount })),
           skipped: file.skipped.map(({ company, supplier, number, reason }) => ({ company, supplier, number, reason })),
-          includeRepeats: body.data.includeRepeats === true,
+          // Bills paid again on purpose: the person ticked that they'd checked these weren't paid.
+          repeated: file.repeated,
         },
         requestId: req.id !== undefined && req.id !== null ? String(req.id) : null,
         ipAddress: req.ip ?? null,
       })
       .catch((error: unknown) => req.log.error({ err: error }, "Could not write the audit log entry"));
-    res.json(CreateTellerooFileResponse.parse(file));
+    res.json(CreateTellerooFileResponse.parse({ ...file, repeated: undefined }));
   } catch (error) {
     req.log.warn({ err: error }, "Telleroo file could not be made");
     res.status(error instanceof TellerooFileError ? 400 : 502).json({ error: error instanceof TellerooFileError ? error.message : "Xero couldn't be read to check the bills. Try again in a minute." });

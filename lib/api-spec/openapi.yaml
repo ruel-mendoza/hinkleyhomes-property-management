@@ -1369,7 +1369,7 @@ paths:
     post:
       operationId: verifyBankDetails
       tags: [xero]
-      summary: Mark the bank details behind a bank-detail alert as verified after phoning the supplier. Makes them the supplier's current account, resolves the alert and writes the audit log. The person who submitted the details can't verify them.
+      summary: "Two people verify new or changed bank details: the first call records the phone check (number phoned and who confirmed); a second, different person then approves it, which makes them the supplier's current account and resolves the alert. Both steps write the audit log. The person who submitted the details can't do either step."
       parameters:
         - name: id
           in: path
@@ -1385,7 +1385,7 @@ paths:
               $ref: "#/components/schemas/BankVerification"
       responses:
         "200":
-          description: The resolved alert
+          description: The alert, still open after the phone check, resolved after the approval
           content:
             application/json:
               schema:
@@ -1393,7 +1393,7 @@ paths:
         "400":
           description: Invalid request
         "403":
-          description: The same person submitted these bank details
+          description: The same person submitted these bank details, or did the phone check
         "404":
           description: Alert or bank details not found
         "409":
@@ -2553,9 +2553,18 @@ components:
               billId:
                 type: string
             required: [tenantId, billId]
-        includeRepeats:
-          description: Include bills that were already put in a Telleroo file in the last 30 days
-          type: boolean
+        repeatBills:
+          description: Bills already put in a Telleroo file (or tagged Telleroo in accounts@) that the person has checked haven't been paid and wants to pay again. Only these repeats go in the file.
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              tenantId:
+                type: string
+              billId:
+                type: string
+            required: [tenantId, billId]
       required: [bills]
     TellerooFileBill:
       type: object
@@ -5696,21 +5705,37 @@ components:
         canVerifyBank:
           description: The alert is about bank details that can be marked verified
           type: boolean
-      required: [id, kind, code, severity, status, summary, tenantId, company, supplier, number, billId, createdAt, resolvedBy, resolvedAt, resolution, canVerifyBank]
+        bankCheck:
+          description: The phone check done by the first person, waiting for a second person to approve
+          oneOf:
+            - $ref: "#/components/schemas/BankPhoneCheck"
+            - type: "null"
+      required: [id, kind, code, severity, status, summary, tenantId, company, supplier, number, billId, createdAt, resolvedBy, resolvedAt, resolution, canVerifyBank, bankCheck]
+    BankPhoneCheck:
+      type: object
+      properties:
+        by:
+          type: string
+        at:
+          type: string
+        phoneNumber:
+          type: string
+        note:
+          type: string
+      required: [by, at, phoneNumber, note]
     BankVerification:
       type: object
       properties:
         phoneNumber:
-          description: The number already held for the supplier that was called
+          description: The number already held for the supplier that was called (needed for the phone check, not for the approval)
           type: string
-          minLength: 6
           maxLength: 40
         note:
-          description: Who confirmed the details and what they said
+          description: Phone check - who confirmed the details and what they said. Approval - what the second person checked.
           type: string
           minLength: 3
           maxLength: 1000
-      required: [phoneNumber, note]
+      required: [note]
     FinanceAlertList:
       type: object
       properties:

@@ -47,19 +47,25 @@ function actionText(line: BankLine, arrear: OverdueTenancy) {
   return { title, message: message.slice(0, 400) };
 }
 
+// The staff member who pressed "Add to COHO actions"; null for the hourly schedule.
+type Actor = { email?: string | null; userId?: string | null } | null;
+let actor: Actor = null;
 async function audit(action: string, reference: string, before: unknown, after: unknown) {
   await getDb()
     .insert(auditLogTable)
-    .values({ actorEmail: null, actorUserId: null, action, tableName: "coho_actions", recordId: reference, before, after })
+    .values({ actorEmail: actor?.email ?? null, actorUserId: actor?.userId ?? null, action, tableName: "coho_actions", recordId: reference, before, after })
     .catch((error: unknown) => logger.error({ err: error, action, reference }, "Could not write the audit log entry"));
 }
 
 const actionPath = (reference: string, suffix = "") => `/actions/${encodeURIComponent(reference)}${suffix}`;
 
 let running: Promise<RentMatchActionsResult> | null = null;
-export function syncRentMatchActions(trigger: "schedule" | "manual"): Promise<RentMatchActionsResult> {
+export function syncRentMatchActions(trigger: "schedule" | "manual", staff: Actor = null): Promise<RentMatchActionsResult> {
+  // Only one run at a time; a press while the schedule is running shares that run.
+  if (!running) actor = trigger === "manual" ? staff : null;
   running ??= run(trigger).finally(() => {
     running = null;
+    actor = null;
   });
   return running;
 }

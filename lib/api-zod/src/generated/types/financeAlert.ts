@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BankPhoneCheck } from './bankPhoneCheck';
 import type { FinanceAlertSeverity } from './financeAlertSeverity';
 import type { FinanceAlertStatus } from './financeAlertStatus';
 
@@ -34,4 +35,6 @@ export interface FinanceAlert {
   resolution: string | null;
   /** The alert is about bank details that can be marked verified */
   canVerifyBank: boolean;
+  /** The phone check done by the first person, waiting for a second person to approve */
+  bankCheck: BankPhoneCheck | null;
 }

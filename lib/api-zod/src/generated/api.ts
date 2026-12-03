@@ -363,6 +363,8 @@ export const UpdateBillApprovalSettingsResponse = zod.object({
  */
 export const createTellerooFileBodyBillsMax = 200;
 
+export const createTellerooFileBodyRepeatBillsMax = 200;
+
 
 
 export const CreateTellerooFileBody = zod.object({
@@ -370,7 +372,10 @@ export const CreateTellerooFileBody = zod.object({
   "tenantId": zod.string(),
   "billId": zod.string()
 })).min(1).max(createTellerooFileBodyBillsMax),
-  "includeRepeats": zod.boolean().optional().describe('Include bills that were already put in a Telleroo file in the last 30 days')
+  "repeatBills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string()
+})).max(createTellerooFileBodyRepeatBillsMax).optional().describe('Bills already put in a Telleroo file (or tagged Telleroo in accounts@) that the person has checked haven\'t been paid and wants to pay again. Only these repeats go in the file.')
 })
 
 export const CreateTellerooFileResponse = zod.object({
@@ -2348,7 +2353,13 @@ export const ListFinanceAlertsResponse = zod.object({
   "resolvedBy": zod.string().nullable(),
   "resolvedAt": zod.string().nullable(),
   "resolution": zod.string().nullable(),
-  "canVerifyBank": zod.boolean().describe('The alert is about bank details that can be marked verified')
+  "canVerifyBank": zod.boolean().describe('The alert is about bank details that can be marked verified'),
+  "bankCheck": zod.union([zod.object({
+  "by": zod.string(),
+  "at": zod.string(),
+  "phoneNumber": zod.string(),
+  "note": zod.string()
+}),zod.null()]).describe('The phone check done by the first person, waiting for a second person to approve')
 })),
   "openCount": zod.number().int(),
   "openHighCount": zod.number().int()
@@ -2387,18 +2398,23 @@ export const UpdateFinanceAlertResponse = zod.object({
   "resolvedBy": zod.string().nullable(),
   "resolvedAt": zod.string().nullable(),
   "resolution": zod.string().nullable(),
-  "canVerifyBank": zod.boolean().describe('The alert is about bank details that can be marked verified')
+  "canVerifyBank": zod.boolean().describe('The alert is about bank details that can be marked verified'),
+  "bankCheck": zod.union([zod.object({
+  "by": zod.string(),
+  "at": zod.string(),
+  "phoneNumber": zod.string(),
+  "note": zod.string()
+}),zod.null()]).describe('The phone check done by the first person, waiting for a second person to approve')
 })
 
 
 /**
- * @summary Mark the bank details behind a bank-detail alert as verified after phoning the supplier. Makes them the supplier's current account, resolves the alert and writes the audit log. The person who submitted the details can't verify them.
+ * @summary Two people verify new or changed bank details: the first call records the phone check (number phoned and who confirmed); a second, different person then approves it, which makes them the supplier's current account and resolves the alert. Both steps write the audit log. The person who submitted the details can't do either step.
  */
 export const VerifyBankDetailsParams = zod.object({
   "id": zod.coerce.string().uuid()
 })
 
-export const verifyBankDetailsBodyPhoneNumberMin = 6;
 export const verifyBankDetailsBodyPhoneNumberMax = 40;
 
 export const verifyBankDetailsBodyNoteMin = 3;
@@ -2407,8 +2423,8 @@ export const verifyBankDetailsBodyNoteMax = 1000;
 
 
 export const VerifyBankDetailsBody = zod.object({
-  "phoneNumber": zod.string().min(verifyBankDetailsBodyPhoneNumberMin).max(verifyBankDetailsBodyPhoneNumberMax).describe('The number already held for the supplier that was called'),
-  "note": zod.string().min(verifyBankDetailsBodyNoteMin).max(verifyBankDetailsBodyNoteMax).describe('Who confirmed the details and what they said')
+  "phoneNumber": zod.string().max(verifyBankDetailsBodyPhoneNumberMax).optional().describe('The number already held for the supplier that was called (needed for the phone check, not for the approval)'),
+  "note": zod.string().min(verifyBankDetailsBodyNoteMin).max(verifyBankDetailsBodyNoteMax).describe('Phone check - who confirmed the details and what they said. Approval - what the second person checked.')
 })
 
 export const VerifyBankDetailsResponse = zod.object({
@@ -2427,7 +2443,13 @@ export const VerifyBankDetailsResponse = zod.object({
   "resolvedBy": zod.string().nullable(),
   "resolvedAt": zod.string().nullable(),
   "resolution": zod.string().nullable(),
-  "canVerifyBank": zod.boolean().describe('The alert is about bank details that can be marked verified')
+  "canVerifyBank": zod.boolean().describe('The alert is about bank details that can be marked verified'),
+  "bankCheck": zod.union([zod.object({
+  "by": zod.string(),
+  "at": zod.string(),
+  "phoneNumber": zod.string(),
+  "note": zod.string()
+}),zod.null()]).describe('The phone check done by the first person, waiting for a second person to approve')
 })
 
 

@@ -250,6 +250,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         tips: [
           "Validated invoices that can't be paid yet are listed under the bills: approve the draft in Xero, or enter the bill in Xero if it isn't there. If one shows Add amount, type the total from the invoice.",
           "Nothing is paid until someone approves the pay run in Telleroo.",
+          "A bill already in an earlier file can only be paid again after you tick that you've checked it hasn't been paid.",
           "Bank details that match the invoice don't need a phone call. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
           "Bills already tagged Telleroo, Green or Already Paid are hidden. Click Show them to see why a bill is missing.",
         ],
@@ -258,10 +259,11 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         title: "Supplier bills · Alerts",
         about: "Changes the daily check found in supplier bills: prices, bank details and spending.",
         steps: [
-          "Bank-detail alerts come first. Phone the supplier on a number you already hold and click the shield to verify.",
+          "Bank-detail alerts come first. Phone the supplier on a number you already hold, click the shield and save your phone check.",
+          "A second person then clicks the shield, reads your check and approves it. Only then can the supplier be paid.",
           "For price or spending alerts, check the bill, then resolve or ignore it with a short note.",
         ],
-        tips: ["Whoever entered bank details can't also verify them."],
+        tips: ["Two different people are always needed: you can't approve your own phone check."],
       },
     },
   },

@@ -8,13 +8,12 @@
 
 export interface BankVerification {
   /**
-     * The number already held for the supplier that was called
-     * @minLength 6
+     * The number already held for the supplier that was called (needed for the phone check, not for the approval)
      * @maxLength 40
      */
-  phoneNumber: string;
+  phoneNumber?: string;
   /**
-     * Who confirmed the details and what they said
+     * Phone check - who confirmed the details and what they said. Approval - what the second person checked.
      * @minLength 3
      * @maxLength 1000
      */

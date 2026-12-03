@@ -253,7 +253,8 @@ financeRouter.post("/finance/bank-feed/coho-actions", async (req, res): Promise<
     res.status(503).json({ error: "COHO or the database is not configured." });
     return;
   }
-  const result = await syncRentMatchActions("manual");
+  const staff = res.locals.staff as { userId?: string; email?: string } | undefined;
+  const result = await syncRentMatchActions("manual", { email: staff?.email ?? null, userId: staff?.userId ?? null });
   cache.delete("bank-feed");
   if (result.status === "failed") {
     res.status(502).json({ error: result.error ?? "COHO could not be reached. Try again." });

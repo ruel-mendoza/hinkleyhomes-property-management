@@ -346,14 +346,22 @@ export type TellerooFileRequestBillsItem = {
   billId: string;
 };
 
+export type TellerooFileRequestRepeatBillsItem = {
+  tenantId: string;
+  billId: string;
+};
+
 export interface TellerooFileRequest {
   /**
      * @minItems 1
      * @maxItems 200
      */
   bills: TellerooFileRequestBillsItem[];
-  /** Include bills that were already put in a Telleroo file in the last 30 days */
-  includeRepeats?: boolean;
+  /**
+     * Bills already put in a Telleroo file (or tagged Telleroo in accounts@) that the person has checked haven't been paid and wants to pay again. Only these repeats go in the file.
+     * @maxItems 200
+     */
+  repeatBills?: TellerooFileRequestRepeatBillsItem[];
 }
 
 export interface TellerooFileBill {
@@ -3098,6 +3106,13 @@ export const FinanceAlertSeverity = {
   info: 'info',
 } as const;
 
+export interface BankPhoneCheck {
+  by: string;
+  at: string;
+  phoneNumber: string;
+  note: string;
+}
+
 export interface FinanceAlert {
   id: string;
   kind: string;
@@ -3124,17 +3139,18 @@ export interface FinanceAlert {
   resolution: string | null;
   /** The alert is about bank details that can be marked verified */
   canVerifyBank: boolean;
+  /** The phone check done by the first person, waiting for a second person to approve */
+  bankCheck: BankPhoneCheck | null;
 }
 
 export interface BankVerification {
   /**
-     * The number already held for the supplier that was called
-     * @minLength 6
+     * The number already held for the supplier that was called (needed for the phone check, not for the approval)
      * @maxLength 40
      */
-  phoneNumber: string;
+  phoneNumber?: string;
   /**
-     * Who confirmed the details and what they said
+     * Phone check - who confirmed the details and what they said. Approval - what the second person checked.
      * @minLength 3
      * @maxLength 1000
      */

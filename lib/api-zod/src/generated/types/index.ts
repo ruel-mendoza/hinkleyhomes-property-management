@@ -9,6 +9,7 @@
 export * from './attentionItem';
 export * from './attentionReport';
 export * from './attentionSeverity';
+export * from './bankPhoneCheck';
 export * from './bankVerification';
 export * from './billApprovalRecord';
 export * from './billApprovalRecordStatus';
@@ -309,6 +310,7 @@ export * from './tellerooFile';
 export * from './tellerooFileBill';
 export * from './tellerooFileRequest';
 export * from './tellerooFileRequestBillsItem';
+export * from './tellerooFileRequestRepeatBillsItem';
 export * from './trackingCompany';
 export * from './trackingOptions';
 export * from './whatsappConversation';
