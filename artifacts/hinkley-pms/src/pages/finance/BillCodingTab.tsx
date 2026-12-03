@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ExternalLink, Mail, MessageSquareReply, PencilLine, Settings } from "lucide-react";
 import {
   getGetBillCodingSettingsQueryKey,
+  getGetPayRunCandidatesQueryKey,
   getGetTrackingOptionsQueryKey,
   getListBillReviewsQueryKey,
   getListBillsInXeroQueryKey,
@@ -202,9 +203,10 @@ function InXeroList({ query, flash }: { query: { data?: BillsInXero; isLoading: 
   );
 }
 
-// Type in the total of an invoice whose amount couldn't be read. Xero's total is
-// suggested when the invoice is already in Xero.
-function InvoiceTotalModal({ item, onClose, onSaved }: { item: BillInXero; onClose: () => void; onSaved: (message: string) => void }) {
+// Type in the total of an invoice whose amount couldn't be read (In Xero here, and
+// New pay run's "Not in Xero yet"). Xero's total is suggested when the invoice is in Xero.
+type TotalItem = { id: string; number: string | null; supplier: string | null; total: number | null; xeroTotal?: number | null };
+export function InvoiceTotalModal({ item, onClose, onSaved }: { item: TotalItem; onClose: () => void; onSaved: (message: string) => void }) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState(String(item.total ?? item.xeroTotal ?? ""));
   const amount = Number(value);
@@ -213,6 +215,7 @@ function InvoiceTotalModal({ item, onClose, onSaved }: { item: BillInXero; onClo
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListBillsInXeroQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() });
         onSaved(`Amount saved for ${item.number ?? "the invoice"}: ${pence.format(amount)}.`);
       },
     },
@@ -229,7 +232,7 @@ function InvoiceTotalModal({ item, onClose, onSaved }: { item: BillInXero; onClo
       </>}
     >
       <label className="field">Total including VAT (£)<input type="number" min={0.01} step={0.01} inputMode="decimal" autoFocus value={value} onChange={(event) => setValue(event.target.value)} /></label>
-      {item.xeroTotal !== null && <p className="hh-fin-foot">Xero has {pence.format(item.xeroTotal)} for this bill. Check it against the invoice before saving.</p>}
+      {item.xeroTotal != null && <p className="hh-fin-foot">Xero has {pence.format(item.xeroTotal)} for this bill. Check it against the invoice before saving.</p>}
       {mutation.isError && <p className="hh-fin-sub bad" role="alert">{errorText(mutation.error)}</p>}
     </ModalShell>
   );

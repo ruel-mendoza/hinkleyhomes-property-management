@@ -110,7 +110,8 @@ export const GetPayRunCandidatesResponse = zod.object({
   "number": zod.string().nullable(),
   "total": zod.number().nullable(),
   "companyTag": zod.string().nullable().describe('The blue company tag on the email, if any'),
-  "emailLink": zod.string().nullable()
+  "emailLink": zod.string().nullable(),
+  "totalEnteredBy": zod.string().nullable().describe('The staff member who typed the amount in, when it wasn\'t read from the invoice')
 })).describe('Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number')
 })
 

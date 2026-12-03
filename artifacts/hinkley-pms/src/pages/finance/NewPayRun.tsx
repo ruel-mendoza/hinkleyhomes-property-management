@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, Download, Mail, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Download, Mail, PencilLine, ShieldCheck, X } from "lucide-react";
 import { getGetPayRunCandidatesQueryKey, useGetPayRunCandidates, type PayRunCandidate, type PayRunNotInXero, type PayRunToApprove, type TellerooBalance } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { formatDate } from "@/services/properties";
 import { VerifyBankModal } from "./FinanceChecks";
+import { InvoiceTotalModal } from "./BillCodingTab";
 import { TellerooFileResult, useTellerooFile } from "./TellerooFile";
 import "./finance.css";
 
@@ -117,7 +118,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
           <button type="button" className="hh-npr-more" onClick={() => setShowOthers(!showOthers)}>{showOthers ? "Hide them" : "Show them"}</button>
         </p>
       )}
-      {query.data && <ValidatedWaiting toApprove={query.data.toApprove} notInXero={query.data.notInXero} />}
+      {query.data && <ValidatedWaiting toApprove={query.data.toApprove} notInXero={query.data.notInXero} flash={flash} />}
 
       <div className="hh-npr-step">
         <span>
@@ -153,7 +154,8 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
 
 // Validated (Red) in accounts@ but not payable yet: the Xero bill is still a
 // draft or awaiting approval, or there's no unpaid bill in Xero for it at all.
-function ValidatedWaiting({ toApprove, notInXero }: { toApprove: PayRunToApprove[]; notInXero: PayRunNotInXero[] }) {
+function ValidatedWaiting({ toApprove, notInXero, flash }: { toApprove: PayRunToApprove[]; notInXero: PayRunNotInXero[]; flash: (message: string) => void }) {
+  const [entering, setEntering] = useState<PayRunNotInXero | null>(null);
   if (!toApprove.length && !notInXero.length) return null;
   return (
     <div className="hh-npr-waiting">
@@ -192,7 +194,12 @@ function ValidatedWaiting({ toApprove, notInXero }: { toApprove: PayRunToApprove
                   <tr key={invoice.id}>
                     <td className="hh-chk-summary"><strong>{invoice.supplier ?? "Supplier not read"}</strong>{invoice.companyTag && <small className="hh-fin-sub">For {invoice.companyTag}</small>}</td>
                     <td className="hh-chk-summary">{invoice.number ?? "No number read"}<small className="hh-fin-sub">Received {formatDate(invoice.receivedAt.slice(0, 10))}</small></td>
-                    <td className="num">{invoice.total !== null ? pounds.format(invoice.total) : "—"}</td>
+                    <td className="num">
+                      {invoice.total === null
+                        ? <button type="button" className="button hh-nowrap" onClick={() => setEntering(invoice)} title="The amount couldn't be read from the invoice"><PencilLine size={13} /> Add amount</button>
+                        : <>{pounds.format(invoice.total)}{invoice.totalEnteredBy && <button type="button" className="icon-btn" onClick={() => setEntering(invoice)} title={`Typed in by ${invoice.totalEnteredBy}. Click to change.`} aria-label="Change the amount"><PencilLine size={13} /></button>}</>}
+                      {invoice.totalEnteredBy && <small className="hh-fin-sub">Typed in</small>}
+                    </td>
                     <td>{invoice.emailLink ? <a className="hh-npr-email" href={invoice.emailLink} target="_blank" rel="noreferrer"><Mail size={12} /> Invoice email</a> : <small className="hh-fin-sub">—</small>}</td>
                   </tr>
                 ))}
@@ -201,6 +208,7 @@ function ValidatedWaiting({ toApprove, notInXero }: { toApprove: PayRunToApprove
           </div>
         </>
       )}
+      {entering && <InvoiceTotalModal item={entering} onClose={() => setEntering(null)} onSaved={(message) => { setEntering(null); flash(message); }} />}
     </div>
   );
 }

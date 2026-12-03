@@ -215,7 +215,7 @@ const NOT_IN_XERO_DAYS = 60;
 async function validatedNotInXero(xeroBills: { number: string | null; contactName: string; total: number }[]) {
   const t = invoiceIntakeChecksTable;
   const rows = await getDb()
-    .select({ id: t.id, internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, totalGross: t.totalGross })
+    .select({ id: t.id, internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, totalGross: t.totalGross, totalEnteredBy: t.totalEnteredBy })
     .from(t)
     .where(and(gte(t.processedAt, new Date(Date.now() - NOT_IN_XERO_DAYS * 86_400_000)), ne(t.verdict, "not_invoice")))
     .orderBy(desc(t.processedAt));
@@ -239,7 +239,7 @@ async function validatedNotInXero(xeroBills: { number: string | null; contactNam
     seen.add(dedupe);
     out.push({
       id: row.id, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total,
-      companyTag: info.companies.map((company) => company.name).join(" and ") || null, emailLink: info.link,
+      companyTag: info.companies.map((company) => company.name).join(" and ") || null, emailLink: info.link, totalEnteredBy: row.totalEnteredBy,
     });
   }
   return out;

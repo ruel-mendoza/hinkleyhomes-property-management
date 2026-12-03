@@ -3058,7 +3058,10 @@ components:
           type: ["string", "null"]
         emailLink:
           type: ["string", "null"]
-      required: [id, receivedAt, supplier, number, total, companyTag, emailLink]
+        totalEnteredBy:
+          description: The staff member who typed the amount in, when it wasn't read from the invoice
+          type: ["string", "null"]
+      required: [id, receivedAt, supplier, number, total, companyTag, emailLink, totalEnteredBy]
     PayRunCandidate:
       type: object
       properties:

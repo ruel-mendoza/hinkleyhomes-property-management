@@ -630,6 +630,11 @@ export interface PayRunNotInXero {
   companyTag: string | null;
   /** @nullable */
   emailLink: string | null;
+  /**
+     * The staff member who typed the amount in, when it wasn't read from the invoice
+     * @nullable
+     */
+  totalEnteredBy: string | null;
 }
 
 export interface PayRunCandidates {
