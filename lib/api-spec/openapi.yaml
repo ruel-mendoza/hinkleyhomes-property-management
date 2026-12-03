@@ -3729,7 +3729,7 @@ components:
           description: Rent due in the month
           type: number
         target:
-          description: Sum of advertised rents for the units in scope
+          description: Rent if every unit were let (let units at their rent, vacant units at their advertised rent)
           type: number
         percent:
           type: ["integer", "null"]
@@ -3808,6 +3808,12 @@ components:
           $ref: "#/components/schemas/PerformanceRentRollMonth"
         rentRollLastMonth:
           $ref: "#/components/schemas/PerformanceRentRollMonth"
+        targetUnitsWithoutRent:
+          description: Vacant units left out of the target because COHO has no rent for them
+          type: integer
+        targetStaysUnits:
+          description: Vacant units left out of the target because they are used for Stays
+          type: integer
         periods:
           type: array
           items:
@@ -3828,7 +3834,7 @@ components:
         snapshotError:
           description: Set when today's snapshot could not be saved
           type: ["string", "null"]
-      required: [asOf, propertyReference, units, occupiedToday, occupancyTodayPercent, rentRollThisMonth, rentRollLastMonth, periods, months, averageTenancyMonths, tenanciesCounted, snapshotsSince, snapshotError]
+      required: [asOf, propertyReference, units, occupiedToday, occupancyTodayPercent, rentRollThisMonth, rentRollLastMonth, targetUnitsWithoutRent, targetStaysUnits, periods, months, averageTenancyMonths, tenanciesCounted, snapshotsSince, snapshotError]
     StaysPerformancePeriod:
       type: object
       properties:

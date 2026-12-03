@@ -115,11 +115,16 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   },
   "/performance": {
     title: "Performance",
-    about: "How the HMO rooms and Stays apartments are doing: rent roll, rent paid on time and occupancy.",
+    about: "How the HMO lettings and Stays apartments are doing: rent roll, rent paid on time, occupancy and nightly rates.",
     steps: [
-      "Compare rent roll with the target at the top.",
-      "Check rent paid on time and days late to spot tenants who need chasing.",
-      "Use the property picker to see one property.",
+      "Compare this month's rent roll with the rent you'd collect with every unit let.",
+      "Check rent paid on time and days late against last month to spot tenants who need chasing.",
+      "Scroll down for Stays: nights booked, nightly rate and the next 30 nights.",
+      "Use the property picker to see one property, or Export (CSV) to take the figures away.",
+    ],
+    tips: [
+      "Vacant units with no rent set in COHO, and units used for Stays, are left out of the fully let figure. The card says which.",
+      "A satisfaction score from fewer than 5 tenants isn't coloured, because it's too few to rely on.",
     ],
   },
   "/compliance": {

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { isDatabaseConfigured } from "@workspace/db";
+import { getDb, isDatabaseConfigured, smoobuApartmentsTable } from "@workspace/db";
 import { GetPerformanceResponse } from "@workspace/api-zod";
 import { cohoApiKey } from "../lib/integrations-env";
 import {
@@ -62,8 +62,15 @@ performanceRouter.get("/performance", async (req, res): Promise<void> => {
     return [];
   });
 
+  // COHO units linked to a Stays apartment earn through Stays, so they are left out of the rent target.
+  const staysProperties = new Set<string>();
+  if (isDatabaseConfigured()) {
+    const linked = await getDb().select({ coho: smoobuApartmentsTable.cohoPropertyReference }).from(smoobuApartmentsTable).catch(() => []);
+    for (const row of linked) if (row.coho) staysProperties.add(row.coho);
+  }
+
   const reference = typeof req.query.propertyReference === "string" && req.query.propertyReference.trim() ? req.query.propertyReference.trim() : null;
-  res.json(GetPerformanceResponse.parse({ ...computePerformance(data, snapshots, reference, today), snapshotError }));
+  res.json(GetPerformanceResponse.parse({ ...computePerformance(data, snapshots, reference, today, staysProperties), snapshotError }));
 });
 
 export default performanceRouter;

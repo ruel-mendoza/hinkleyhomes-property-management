@@ -5,13 +5,18 @@ import { CohoApiError, cohoGet } from "./coho-api";
 // Performance metrics, as on COHO's Rent Roll page. COHO's API has no
 // analytics endpoint, so each figure is worked out from raw COHO data:
 //   rent roll, paid on time, days late  per-unit rent due records
-//   target                              sum of each unit's advertised rent
+//   target                              the rent if every unit were let: each
+//                                       let unit's current rent, each vacant
+//                                       unit's advertised rent (units used for
+//                                       Stays and vacant ones with no rent are
+//                                       left out and counted)
 //   satisfaction                        /tenant-feedback/overview
 //   occupancy, tenancy length, voids    current tenancies plus our own daily
 //                                       unit snapshots (COHO returns no past
 //                                       tenancies, so history builds up here)
-// Rent roll, target, paid on time and October occupancy were checked against
-// COHO's own page on 2026-10-22 and matched exactly.
+// Rent roll, paid on time and October occupancy were checked against COHO's
+// own page on 2026-10-22 and matched exactly. COHO's target (advertised rents
+// only) read 140% by December, so ours uses the let rent instead (3 Dec 2026).
 
 type RecordValue = Record<string, unknown>;
 const asRecord = (value: unknown): RecordValue =>
@@ -220,7 +225,7 @@ export function lastMonths(today: string, count: number): string[] {
 }
 export const monthEnd = (month: string) => addDays(`${monthOf(addDays(`${month}-28`, 4))}-01`, -1);
 
-export function computePerformance(data: CohoPerformanceData, snapshots: CohoUnitSnapshot[], propertyReference: string | null, today = ukToday()) {
+export function computePerformance(data: CohoPerformanceData, snapshots: CohoUnitSnapshot[], propertyReference: string | null, today = ukToday(), staysProperties: Set<string> = new Set()) {
   const inScope = <T extends { propertyReference: string }>(items: T[]) => items.filter((item) => !propertyReference || item.propertyReference === propertyReference);
   const units = inScope(data.units);
   const tenancies = inScope(data.tenancies);
@@ -229,7 +234,18 @@ export function computePerformance(data: CohoPerformanceData, snapshots: CohoUni
   const snapshotsSince = snapshots.length ? snapshots[0].snapshotDate : null;
   const unitKey = (property: string, unit: string) => `${property}/${unit}`;
   const letInSnapshot = new Set(shots.filter((row) => row.status === "let").map((row) => `${row.snapshotDate}|${unitKey(row.cohoPropertyReference, row.cohoUnitReference)}`));
-  const target = units.reduce((sum, unit) => sum + (unit.advertisedRent ?? 0), 0);
+  // What the units would bring in if all were let.
+  const letRent = (unit: Unit) => tenancies.find((tenancy) => tenancy.propertyReference === unit.propertyReference && tenancy.unitReference === unit.unitReference && occupiedOn(tenancy, today))?.rent ?? null;
+  let target = 0;
+  let unitsWithoutRent = 0;
+  let staysUnits = 0;
+  for (const unit of units) {
+    const rentNow = letRent(unit);
+    if (rentNow !== null) target += rentNow;
+    else if (staysProperties.has(unit.propertyReference)) staysUnits += 1;
+    else if (unit.advertisedRent !== null) target += unit.advertisedRent;
+    else unitsWithoutRent += 1;
+  }
 
   const rentRoll = (month: string) => {
     const amount = round(rent.filter((record) => monthOf(record.due) === month).reduce((sum, record) => sum + record.amount, 0));
@@ -338,6 +354,8 @@ export function computePerformance(data: CohoPerformanceData, snapshots: CohoUni
     occupancyTodayPercent: units.length ? round((occupiedToday / units.length) * 100) : null,
     rentRollThisMonth: rentRoll(monthOf(today)),
     rentRollLastMonth: rentRoll(monthOf(addDays(`${today.slice(0, 8)}01`, -1))),
+    targetUnitsWithoutRent: unitsWithoutRent,
+    targetStaysUnits: staysUnits,
     periods,
     months,
     averageTenancyMonths: lengths.size ? round([...lengths.values()].reduce((sum, days) => sum + days, 0) / lengths.size / 30.4375, 1) : null,

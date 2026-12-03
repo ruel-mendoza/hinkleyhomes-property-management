@@ -1482,7 +1482,7 @@ export interface PerformanceRentRollMonth {
   month: string;
   /** Rent due in the month */
   amount: number;
-  /** Sum of advertised rents for the units in scope */
+  /** Rent if every unit were let (let units at their rent, vacant units at their advertised rent) */
   target: number;
   /** @nullable */
   percent: number | null;
@@ -1549,6 +1549,10 @@ export interface Performance {
   occupancyTodayPercent: number | null;
   rentRollThisMonth: PerformanceRentRollMonth;
   rentRollLastMonth: PerformanceRentRollMonth;
+  /** Vacant units left out of the target because COHO has no rent for them */
+  targetUnitsWithoutRent: number;
+  /** Vacant units left out of the target because they are used for Stays */
+  targetStaysUnits: number;
   periods: PerformancePeriod[];
   /** The last 12 months, oldest first; the last is this month to date */
   months: PerformanceMonth[];

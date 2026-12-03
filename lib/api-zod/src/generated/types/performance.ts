@@ -20,6 +20,10 @@ export interface Performance {
   occupancyTodayPercent: number | null;
   rentRollThisMonth: PerformanceRentRollMonth;
   rentRollLastMonth: PerformanceRentRollMonth;
+  /** Vacant units left out of the target because COHO has no rent for them */
+  targetUnitsWithoutRent: number;
+  /** Vacant units left out of the target because they are used for Stays */
+  targetStaysUnits: number;
   periods: PerformancePeriod[];
   /** The last 12 months, oldest first; the last is this month to date */
   months: PerformanceMonth[];

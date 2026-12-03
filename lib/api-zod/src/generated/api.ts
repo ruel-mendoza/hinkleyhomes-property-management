@@ -1814,15 +1814,17 @@ export const GetPerformanceResponse = zod.object({
   "rentRollThisMonth": zod.object({
   "month": zod.string().describe('YYYY-MM'),
   "amount": zod.number().describe('Rent due in the month'),
-  "target": zod.number().describe('Sum of advertised rents for the units in scope'),
+  "target": zod.number().describe('Rent if every unit were let (let units at their rent, vacant units at their advertised rent)'),
   "percent": zod.number().int().nullable()
 }),
   "rentRollLastMonth": zod.object({
   "month": zod.string().describe('YYYY-MM'),
   "amount": zod.number().describe('Rent due in the month'),
-  "target": zod.number().describe('Sum of advertised rents for the units in scope'),
+  "target": zod.number().describe('Rent if every unit were let (let units at their rent, vacant units at their advertised rent)'),
   "percent": zod.number().int().nullable()
 }),
+  "targetUnitsWithoutRent": zod.number().int().describe('Vacant units left out of the target because COHO has no rent for them'),
+  "targetStaysUnits": zod.number().int().describe('Vacant units left out of the target because they are used for Stays'),
   "periods": zod.array(zod.object({
   "key": zod.enum(['month_to_date', 'last_month', 'last_90_days', 'last_year']),
   "label": zod.string(),

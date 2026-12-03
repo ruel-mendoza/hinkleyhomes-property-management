@@ -11,7 +11,7 @@ export interface PerformanceRentRollMonth {
   month: string;
   /** Rent due in the month */
   amount: number;
-  /** Sum of advertised rents for the units in scope */
+  /** Rent if every unit were let (let units at their rent, vacant units at their advertised rent) */
   target: number;
   /** @nullable */
   percent: number | null;

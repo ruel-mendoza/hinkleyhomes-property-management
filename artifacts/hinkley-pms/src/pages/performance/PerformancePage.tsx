@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, BedDouble, Building2, Download, Minus } from "lucide-react";
 import { Link } from "wouter";
 import {
@@ -33,6 +33,22 @@ const fixed = (value: number | null | undefined, places: number, unit = "") => (
 const money = (value: number | null | undefined, exact = false) => (value === null || value === undefined ? "—" : (exact ? pence : pounds).format(value));
 const TONE_WORD: Record<Tone, string> = { good: "On track", warn: "Worth watching", bad: "Needs attention", none: "No data" };
 
+// A satisfaction score from a handful of tenants isn't worth colouring.
+const FEW_RESPONSES = 5;
+const satisfactionText = (score: number | null | undefined, responses: number) =>
+  score === null || score === undefined ? "—" : `${score.toFixed(1)} (${responses})`;
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+// Occupancy for months before the daily unit history began isn't known (COHO doesn't return ended tenancies).
+const hmoMonths = (data: Performance) => {
+  const since = data.snapshotsSince?.slice(0, 7);
+  return data.months.map((month) => (!since || month.month < since ? { ...month, occupancyPercent: null } : month));
+};
+// Stays months before the bookings history the app holds are left out.
+const staysMonths = (data: StaysPerformance) => {
+  const since = data.historyFrom?.slice(0, 7);
+  return since ? data.months.filter((month) => month.month >= since) : data.months;
+};
+
 // Shorter column names for the period tables.
 const periodName = (key: string, label: string) =>
   key === "month_to_date" ? "This month" : key === "last_month" ? label.split(" ")[0] : key === "last_90_days" ? "90 days" : "12 months";
@@ -62,6 +78,8 @@ export default function PerformancePage({ selectedPropertyReference }: { selecte
   const staysQuery = staysPerformanceQuery(selectedPropertyReference);
   const stays = useGetStaysPerformance(staysQuery.params, staysQuery.options);
   const asOf = hmo.data?.asOf ?? stays.data?.asOf;
+  const loaded = !hmo.isLoading && !stays.isLoading;
+  useEffect(() => { const id = window.location.hash.slice(1); if (loaded && id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); }, [loaded]);
 
   return (
     <>
@@ -69,7 +87,7 @@ export default function PerformancePage({ selectedPropertyReference }: { selecte
         <div>
           <div className="eyebrow">Hinkley Homes · COHO and Smoobu</div>
           <h1 className="page-title">Performance</h1>
-          <p className="page-sub">HMO rooms and Stays apartments · {selectedPropertyReference ? "selected property" : "all properties"}{asOf ? ` · as of ${formatDate(asOf)}` : ""}</p>
+          <p className="page-sub">HMO lettings and Stays apartments · {selectedPropertyReference ? "selected property" : "all properties"}{asOf ? ` · as of ${formatDate(asOf)}` : ""}</p>
         </div>
         <div className="head-actions">
           <button type="button" className="button" disabled={!hmo.data && !stays.data} onClick={() => downloadText(`hinkley-performance-${asOf ?? "today"}.csv`, performanceCsv(hmo.data, stays.data))} data-testid="button-performance-export">
@@ -78,12 +96,12 @@ export default function PerformancePage({ selectedPropertyReference }: { selecte
         </div>
       </div>
 
-      <SectionHead icon={<Building2 size={15} />} colour={HMO} title="HMO lettings" caption="Rooms let through COHO" />
+      <SectionHead id="perf-hmo" icon={<Building2 size={15} />} colour={HMO} title="HMO lettings" caption="Units let through COHO" />
       {hmo.isLoading ? <section className="panel empty-state"><h3>Loading performance from COHO…</h3><p>The first load of the hour takes a few seconds.</p></section>
         : hmo.isError || !hmo.data ? <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> COHO performance could not be loaded: {errorText(hmo.error)}</p>
           : <HmoSection data={hmo.data} />}
 
-      <SectionHead icon={<BedDouble size={15} />} colour={STAYS} title="Stays" caption="Serviced apartments booked through Smoobu" />
+      <SectionHead id="perf-stays" icon={<BedDouble size={15} />} colour={STAYS} title="Stays" caption="Serviced apartments booked through Smoobu" />
       {stays.isLoading ? <section className="panel empty-state"><h3>Working out Stays performance…</h3></section>
         : stays.isError || !stays.data ? <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Stays performance could not be loaded: {errorText(stays.error)}</p>
           : stays.data.apartments === 0 ? <section className="panel empty-state"><h3>{selectedPropertyReference ? "No Stays apartments are linked to this property" : "No Stays apartments yet"}</h3><p>Link Smoobu apartments to properties on the <Link href="/properties">Properties</Link> page.</p></section>
@@ -103,9 +121,9 @@ export default function PerformancePage({ selectedPropertyReference }: { selecte
 
 // --- Building blocks ------------------------------------------------------------
 
-function SectionHead({ icon, colour, title, caption }: { icon: ReactNode; colour: string; title: string; caption: string }) {
+function SectionHead({ id, icon, colour, title, caption }: { id: string; icon: ReactNode; colour: string; title: string; caption: string }) {
   return (
-    <div className="hh-perf-head">
+    <div className="hh-perf-head" id={id}>
       <span className="hh-perf-head-icon" style={{ color: colour }}>{icon}</span>
       <h2>{title}</h2>
       <span>{caption}</span>
@@ -176,28 +194,33 @@ function HmoSection({ data }: { data: Performance }) {
   const last90 = data.periods.find((period) => period.key === "last_90_days");
   const lastName = lastMonth ? periodName(lastMonth.key, lastMonth.label) : "last month";
   const roll = data.rentRollThisMonth;
+  const leftOut = [
+    data.targetUnitsWithoutRent ? `${plural(data.targetUnitsWithoutRent, "vacant unit")} with no rent set in COHO` : "",
+    data.targetStaysUnits ? `${plural(data.targetStaysUnits, "unit")} used for Stays` : "",
+  ].filter(Boolean).join(" and ");
+  const satisfactionFew = (last90?.satisfactionResponses ?? 0) < FEW_RESPONSES;
   return (
     <>
       {data.snapshotError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> {data.snapshotError}</p>}
       <div className="hh-perf-kpis">
         <Kpi label="Rent roll this month" value={money(roll.amount)} toneValue={HMO_TONES.rentRoll(roll.percent)}
           meter={roll.target ? { percent: roll.percent ?? 0, colour: HMO } : undefined}
-          foot={roll.target ? `${roll.percent ?? 0}% of the ${money(roll.target)} target` : "No advertised rents to compare"}
+          foot={roll.target ? <>{roll.percent ?? 0}% of {money(roll.target)}, the rent with every unit let{leftOut && <><br />Leaves out {leftOut}</>}</> : "No rents in COHO to compare"}
           delta={<Delta now={roll.amount} before={data.rentRollLastMonth.amount} unit="£" against={lastName} />} />
-        <Kpi label="Rooms let today" value={fixed(data.occupancyTodayPercent, 1, "%")} toneValue={HMO_TONES.occupancy(data.occupancyTodayPercent)}
+        <Kpi label="Units let today" value={fixed(data.occupancyTodayPercent, 1, "%")} toneValue={HMO_TONES.occupancy(data.occupancyTodayPercent)}
           meter={{ percent: data.occupancyTodayPercent ?? 0, colour: HMO }}
-          foot={`${data.occupiedToday} of ${data.units} ${data.units === 1 ? "room" : "rooms"}`}
+          foot={`${data.occupiedToday} of ${plural(data.units, "unit")}`}
           delta={<Delta now={thisMonth?.occupancyPercent} before={lastMonth?.occupancyPercent} unit="pts" against={lastName} />} />
         <Kpi label="Rent paid on time" value={fixed(thisMonth?.paidOnTimePercent, 1, "%")} toneValue={HMO_TONES.onTime(thisMonth?.paidOnTimePercent)}
           foot={`${thisMonth?.rentRecords ?? 0} ${thisMonth?.rentRecords === 1 ? "payment" : "payments"} due so far · ${fixed(thisMonth?.averageDaysLate, 1)} days late on average`}
           delta={<Delta now={thisMonth?.paidOnTimePercent} before={lastMonth?.paidOnTimePercent} unit="pts" against={lastName} />} />
-        <Kpi label="Tenant satisfaction" value={last90?.satisfaction === null || last90?.satisfaction === undefined ? "—" : `${last90.satisfaction.toFixed(1)} / 5`} toneValue={HMO_TONES.satisfaction(last90?.satisfaction)}
-          foot={`Last 90 days · ${last90?.satisfactionResponses ?? 0} ${last90?.satisfactionResponses === 1 ? "response" : "responses"}`}
+        <Kpi label="Tenant satisfaction" value={last90?.satisfaction === null || last90?.satisfaction === undefined ? "—" : `${last90.satisfaction.toFixed(1)} / 5`} toneValue={satisfactionFew ? undefined : HMO_TONES.satisfaction(last90?.satisfaction)}
+          foot={`Last 90 days · ${plural(last90?.satisfactionResponses ?? 0, "response")}${satisfactionFew && last90?.satisfactionResponses ? ", too few to rely on" : ""}`}
           delta={<span className="hh-perf-delta">Tenancies last {fixed(data.averageTenancyMonths, 1)} months on average</span>} />
       </div>
       <div className="hh-perf-grid">
-        <Panel title="Rent roll · last 12 months" caption="Rent due each month against the target (each room's advertised rent)">
-          <TrendChart title="Rent roll per month" format="money" data={data.months} series={[{ key: "rentRoll", label: "Rent roll", colour: HMO, kind: "bar" }]} target={{ value: roll.target, label: `Target ${money(roll.target)}` }} />
+        <Panel title="Rent roll · last 12 months" caption="Rent due each month, against the rent with every unit let">
+          <TrendChart title="Rent roll per month" format="money" data={data.months} series={[{ key: "rentRoll", label: "Rent roll", colour: HMO, kind: "bar" }]} target={{ value: roll.target, label: `Fully let ${money(roll.target)}` }} />
         </Panel>
         <Panel title="Rent paid on time · last 12 months" caption="Share of rent payments due each month that COHO marks as paid on time">
           <TrendChart title="Rent paid on time per month" format="percent" domain={[0, 100]} data={data.months} series={[{ key: "paidOnTimePercent", label: "Paid on time", colour: HMO, kind: "line" }]} />
@@ -214,14 +237,14 @@ function HmoPeriods({ data }: { data: Performance }) {
   return (
     <Panel title="HMO by period" caption="From COHO · coloured dots show on track, worth watching or needs attention">
       <PeriodTable caption="HMO measures by period" columns={periods.map((period) => periodName(period.key, period.label))} rows={[
-        { label: "Occupancy", hint: "Share of room-days let", cells: cells((period) => ({ value: fixed(period.occupancyPercent, 1, "%"), tone: HMO_TONES.occupancy(period.occupancyPercent), partial: !period.occupancyComplete })) },
+        { label: "Occupancy", hint: "Share of unit-days let", cells: cells((period) => ({ value: fixed(period.occupancyPercent, 1, "%"), tone: HMO_TONES.occupancy(period.occupancyPercent), partial: !period.occupancyComplete })) },
         { label: "Paid on time", hint: "Rent payments due in the period that were paid on time", cells: cells((period) => ({ value: fixed(period.paidOnTimePercent, 1, "%"), tone: HMO_TONES.onTime(period.paidOnTimePercent) })) },
         { label: "Days late", hint: "Average days late per rent payment due (0 when on time)", cells: cells((period) => ({ value: fixed(period.averageDaysLate, 1), tone: HMO_TONES.daysLate(period.averageDaysLate) })) },
-        { label: "Days to fill voids", hint: "Average days a room stood empty before its next tenancy", cells: cells((period) => ({ value: period.voidsFilled ? fixed(period.daysToFillVoids, 0) : "—", tone: HMO_TONES.voids(period.daysToFillVoids) })) },
-        { label: "Satisfaction", hint: "Average score out of 5 from COHO's monthly tenant feedback", cells: cells((period) => ({ value: fixed(period.satisfaction, 1), tone: HMO_TONES.satisfaction(period.satisfaction) })) },
+        ...(periods.some((period) => period.voidsFilled > 0) ? [{ label: "Days to fill voids", hint: "Average days a unit stood empty before its next tenancy", cells: cells((period) => ({ value: period.voidsFilled ? fixed(period.daysToFillVoids, 0) : "—", tone: HMO_TONES.voids(period.daysToFillVoids) })) }] : []),
+        { label: "Satisfaction", hint: "Average score out of 5 from COHO's monthly tenant feedback, with the number of responses in brackets", cells: cells((period) => ({ value: satisfactionText(period.satisfaction, period.satisfactionResponses), tone: period.satisfactionResponses >= FEW_RESPONSES ? HMO_TONES.satisfaction(period.satisfaction) : undefined })) },
         { label: "Rent payments", hint: "Rent payments due in the period, up to today", cells: cells((period) => ({ value: String(period.rentRecords) })) },
       ]} />
-      {partial && <p className="hh-perf-note">* {data.snapshotsSince ? `Room history is recorded daily from ${formatDate(data.snapshotsSince)}.` : "Room history starts recording today."} Before that, only tenancies still running are counted, because COHO doesn't return ended ones.</p>}
+      {partial && <p className="hh-perf-note">* {data.snapshotsSince ? `Unit history is recorded daily from ${formatDate(data.snapshotsSince)}.` : "Room history starts recording today."} Before that, only tenancies still running are counted, because COHO doesn't return ended ones.</p>}
     </Panel>
   );
 }
@@ -251,8 +274,8 @@ function StaysSection({ data }: { data: StaysPerformance }) {
           delta={<span className="hh-perf-delta">To {formatDate(data.ahead.to)}</span>} />
       </div>
       <div className="hh-perf-grid">
-        <Panel title="Room revenue · last 12 months" caption="Booking price less cleaning fees, counted on the nights stayed (before channel commission)">
-          <TrendChart title="Stays room revenue per month" format="money" data={data.months} partialKey="complete" partialNote="before bookings history" series={[{ key: "roomRevenue", label: "Room revenue", colour: STAYS, kind: "bar" }]} />
+        <Panel title={`Room revenue · ${data.historyFrom && staysMonths(data).length < 12 ? `since ${new Date(`${data.historyFrom.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })}` : "last 12 months"}`} caption="Booking price less cleaning fees, counted on the nights stayed (before channel commission)">
+          <TrendChart title="Stays room revenue per month" format="money" data={staysMonths(data)} partialKey="complete" partialNote="before bookings history" series={[{ key: "roomRevenue", label: "Room revenue", colour: STAYS, kind: "bar" }]} />
         </Panel>
         <Panel title="Where bookings come from · last 90 days" caption="Nights booked by channel, from Smoobu">
           {data.channels.length === 0 ? <div className="empty-state"><h3>No nights booked in the last 90 days</h3></div> : (
@@ -299,17 +322,19 @@ function StaysPeriods({ data }: { data: StaysPerformance }) {
 function OccupancyTrend({ hmo, stays }: { hmo?: Performance; stays?: StaysPerformance }) {
   if (!hmo && !stays) return null;
   const months = (hmo?.months ?? stays?.months ?? []).map((row) => row.month);
+  const roomMonths = hmo ? hmoMonths(hmo) : [];
+  const stayMonths = stays ? staysMonths(stays) : [];
   const rows = months.map((month) => {
-    const room = hmo?.months.find((row) => row.month === month);
-    const stay = stays?.months.find((row) => row.month === month);
+    const room = roomMonths.find((row) => row.month === month);
+    const stay = stayMonths.find((row) => row.month === month);
     return { month, hmo: room?.occupancyPercent ?? null, stays: stay?.occupancyPercent ?? null, complete: (room?.occupancyComplete ?? true) && (stay?.complete ?? true) };
   });
   const series = [
-    ...(hmo ? [{ key: "hmo", label: "HMO rooms let", colour: HMO, kind: "line" as const }] : []),
+    ...(hmo ? [{ key: "hmo", label: "HMO units let", colour: HMO, kind: "line" as const }] : []),
     ...(stays ? [{ key: "stays", label: "Stays nights booked", colour: STAYS, kind: "line" as const, dashed: true }] : []),
   ];
   return (
-    <Panel wide title="Occupancy · last 12 months" caption={hmo && stays ? "HMO rooms let (share of room-days) beside Stays nights booked (share of apartment-nights)" : hmo ? "Share of room-days let, from COHO" : "Share of apartment-nights booked, from Smoobu"}>
+    <Panel wide title="Occupancy · last 12 months" caption={`${hmo && stays ? "HMO units let (share of unit-days) beside Stays nights booked (share of apartment-nights)" : hmo ? "Share of unit-days let, from COHO" : "Share of apartment-nights booked, from Smoobu"}${hmo?.snapshotsSince ? ` · HMO history from ${formatDate(hmo.snapshotsSince)}` : ""}`}>
       <TrendChart title="Occupancy per month" format="percent" domain={[0, 100]} height={230} data={rows} series={series} partialKey="complete" />
     </Panel>
   );
@@ -317,39 +342,43 @@ function OccupancyTrend({ hmo, stays }: { hmo?: Performance; stays?: StaysPerfor
 
 function performanceCsv(hmo: Performance | undefined, stays: StaysPerformance | undefined): string {
   const cell = (value: string | number | null) => (value === null ? "" : /[",\r\n]/.test(String(value)) ? `"${String(value).replace(/"/g, '""')}"` : String(value));
-  const rows: (string | number | null)[][] = [["source", "metric", "period", "from", "to", "value", "detail"]];
+  const day = (value: string | null) => (value ? formatDate(value) : null);
+  const month = (value: string) => new Date(`${value}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const rows: (string | number | null)[][] = [["Business", "Measure", "Period", "From", "To", "Value", "Notes"]];
   if (hmo) {
+    const roll = (row: Performance["rentRollThisMonth"]): (string | number | null)[] => ["HMO", "Rent roll (£)", month(row.month), null, null, row.amount, row.target ? `${row.percent}% of £${row.target.toLocaleString("en-GB")} fully let` : ""];
+    const voids = hmo.periods.some((period) => period.voidsFilled > 0);
     rows.push(
-      ["COHO", "Rent roll", hmo.rentRollThisMonth.month, null, null, hmo.rentRollThisMonth.amount, `target ${hmo.rentRollThisMonth.target}`],
-      ["COHO", "Rent roll", hmo.rentRollLastMonth.month, null, null, hmo.rentRollLastMonth.amount, `target ${hmo.rentRollLastMonth.target}`],
-      ["COHO", "Occupancy %", "Today", hmo.asOf, hmo.asOf, hmo.occupancyTodayPercent, `${hmo.occupiedToday} of ${hmo.units} rooms`],
+      roll(hmo.rentRollThisMonth),
+      roll(hmo.rentRollLastMonth),
+      ["HMO", "Units let (%)", "Today", day(hmo.asOf), day(hmo.asOf), hmo.occupancyTodayPercent, `${hmo.occupiedToday} of ${plural(hmo.units, "unit")}`],
       ...hmo.periods.flatMap((period): (string | number | null)[][] => [
-        ["COHO", "Occupancy %", period.label, period.from, period.to, period.occupancyPercent, period.occupancyComplete ? "" : "incomplete history"],
-        ["COHO", "Rent paid on time %", period.label, period.from, period.to, period.paidOnTimePercent, `${period.rentRecords} payments`],
-        ["COHO", "Rent days late", period.label, period.from, period.to, period.averageDaysLate, ""],
-        ["COHO", "Days to fill voids", period.label, period.from, period.to, period.daysToFillVoids, `${period.voidsFilled} filled`],
-        ["COHO", "Tenant satisfaction", period.label, period.from, period.to, period.satisfaction, `${period.satisfactionResponses} responses`],
+        ["HMO", "Occupancy (%)", period.label, day(period.from), day(period.to), period.occupancyPercent, period.occupancyComplete ? "" : "Partial history"],
+        ["HMO", "Rent paid on time (%)", period.label, day(period.from), day(period.to), period.paidOnTimePercent, plural(period.rentRecords, "payment")],
+        ["HMO", "Average days late", period.label, day(period.from), day(period.to), period.averageDaysLate, ""],
+        ...(voids ? [["HMO", "Days to fill voids", period.label, day(period.from), day(period.to), period.daysToFillVoids, `${period.voidsFilled} filled`]] : []),
+        ["HMO", "Tenant satisfaction (out of 5)", period.label, day(period.from), day(period.to), period.satisfaction, plural(period.satisfactionResponses, "response")],
       ]),
-      ["COHO", "Average tenancy duration (months)", "Known tenancies", null, hmo.asOf, hmo.averageTenancyMonths, `${hmo.tenanciesCounted} tenancies`],
-      ...hmo.months.flatMap((month): (string | number | null)[][] => [
-        ["COHO", "Rent roll", month.month, null, null, month.rentRoll, ""],
-        ["COHO", "Occupancy %", month.month, null, null, month.occupancyPercent, month.occupancyComplete ? "" : "incomplete history"],
-        ["COHO", "Rent paid on time %", month.month, null, null, month.paidOnTimePercent, ""],
+      ["HMO", "Average tenancy (months)", "Known tenancies", null, day(hmo.asOf), hmo.averageTenancyMonths, plural(hmo.tenanciesCounted, "tenancy", "tenancies")],
+      ...hmoMonths(hmo).flatMap((row): (string | number | null)[][] => [
+        ["HMO", "Rent roll (£)", month(row.month), null, null, row.rentRoll, ""],
+        ["HMO", "Occupancy (%)", month(row.month), null, null, row.occupancyPercent, row.occupancyPercent === null ? "Before unit history began" : row.occupancyComplete ? "" : "Partial history"],
+        ["HMO", "Rent paid on time (%)", month(row.month), null, null, row.paidOnTimePercent, ""],
       ]),
     );
   }
   if (stays && stays.apartments) {
     const figures = (label: string, from: string | null, to: string | null, row: StaysPerformance["ahead"] | StaysPerformancePeriod | StaysPerformance["months"][number]): (string | number | null)[][] => [
-      ["Smoobu", "Stays occupancy %", label, from, to, row.occupancyPercent, `${row.bookedNights} of ${row.availableNights} nights${row.complete ? "" : ", incomplete history"}`],
-      ["Smoobu", "Stays room revenue", label, from, to, row.roomRevenue, ""],
-      ["Smoobu", "Stays average nightly rate", label, from, to, row.averageDailyRate, ""],
-      ["Smoobu", "Stays RevPAR", label, from, to, row.revPar, ""],
+      ["Stays", "Nights booked (%)", label, day(from), day(to), row.occupancyPercent, `${row.bookedNights} of ${row.availableNights} nights${row.complete ? "" : ", partial history"}`],
+      ["Stays", "Room revenue (£)", label, day(from), day(to), row.roomRevenue, ""],
+      ["Stays", "Average nightly rate (£)", label, day(from), day(to), row.averageDailyRate, ""],
+      ["Stays", "Revenue per available night (£)", label, day(from), day(to), row.revPar, ""],
     ];
     rows.push(
       ...stays.periods.flatMap((period) => figures(period.label, period.from, period.to, period)),
       ...figures("Next 30 nights", stays.ahead.from, stays.ahead.to, stays.ahead),
-      ...stays.months.flatMap((month) => figures(month.month, null, null, month)),
-      ...stays.channels.map((channel): (string | number | null)[] => ["Smoobu", "Stays nights by channel (90 days)", channel.channel, null, null, channel.bookedNights, `room revenue ${channel.roomRevenue}`]),
+      ...staysMonths(stays).flatMap((row) => figures(month(row.month), null, null, row)),
+      ...stays.channels.map((channel): (string | number | null)[] => ["Stays", "Nights booked by channel (last 90 days)", channel.channel, null, null, channel.bookedNights, `£${Math.round(channel.roomRevenue).toLocaleString("en-GB")} room revenue`]),
     );
   }
   return rows.map((row) => row.map(cell).join(",")).join("\r\n");
@@ -364,8 +393,8 @@ export function PerformanceStrip({ propertyReference }: { propertyReference?: st
   const data = hmo.data;
   const monthToDate = data?.periods.find((period) => period.key === "month_to_date");
   const staysMonth = stays.data?.apartments ? stays.data.periods.find((period) => period.key === "month_to_date") : undefined;
-  const stat = (label: string, value: string, toneClass: Tone) => (
-    <div><span>{label}</span><strong className={toneClass}>{value}</strong></div>
+  const stat = (href: string, label: string, value: string, toneClass: Tone) => (
+    <Link href={href} className="hh-strip-stat"><span>{label}</span><strong className={toneClass}>{value}</strong></Link>
   );
   return (
     <section className="panel hh-perf-strip" aria-label="Performance">
@@ -376,15 +405,15 @@ export function PerformanceStrip({ propertyReference }: { propertyReference?: st
             : (
               <>
                 {/* The amount is already on the Overview as rent due this month; the strip adds how it compares with the target. */}
-                {stat("Rent roll vs target", data.rentRollThisMonth.percent === null ? pounds.format(data.rentRollThisMonth.amount) : `${data.rentRollThisMonth.percent}%`, HMO_TONES.rentRoll(data.rentRollThisMonth.percent))}
-                {stat("Paid on time", fixed(monthToDate?.paidOnTimePercent, 1, "%"), HMO_TONES.onTime(monthToDate?.paidOnTimePercent))}
-                {stat("Avg days late", fixed(monthToDate?.averageDaysLate, 1), HMO_TONES.daysLate(monthToDate?.averageDaysLate))}
+                {stat("/performance#perf-hmo", "Rent roll vs fully let", data.rentRollThisMonth.percent === null ? pounds.format(data.rentRollThisMonth.amount) : `${data.rentRollThisMonth.percent}%`, HMO_TONES.rentRoll(data.rentRollThisMonth.percent))}
+                {stat("/performance#perf-hmo", "Paid on time", fixed(monthToDate?.paidOnTimePercent, 1, "%"), HMO_TONES.onTime(monthToDate?.paidOnTimePercent))}
+                {stat("/performance#perf-hmo", "Average days late", fixed(monthToDate?.averageDaysLate, 1), HMO_TONES.daysLate(monthToDate?.averageDaysLate))}
               </>
             )}
         {staysMonth && (
           <>
-            {stat("Stays nights booked", fixed(staysMonth.occupancyPercent, 1, "%"), staysOccupancyTone(staysMonth.occupancyPercent))}
-            {stat("Stays nightly rate", money(staysMonth.averageDailyRate), "none")}
+            {stat("/performance#perf-stays", "Stays nights booked", fixed(staysMonth.occupancyPercent, 1, "%"), staysOccupancyTone(staysMonth.occupancyPercent))}
+            {stat("/performance#perf-stays", "Stays nightly rate", money(staysMonth.averageDailyRate), "none")}
           </>
         )}
       </div>
