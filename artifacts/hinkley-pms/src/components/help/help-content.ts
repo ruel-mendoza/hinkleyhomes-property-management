@@ -60,11 +60,12 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Messages",
     about: "WhatsApp and Smoobu guest messages in one place, so nothing gets missed.",
     steps: [
-      "Check the WhatsApp and Smoobu guests panels for new messages.",
+      "Chats waiting for a reply are at the top of WhatsApp, longest wait first. Use Waiting, Main number or Ed's number to narrow the list.",
       "Each WhatsApp chat shows what they last wrote, with our reply underneath. Click Show conversation to see the last few messages.",
       "The tag next to each WhatsApp name shows which of our numbers the chat is on: Main (07418 605601) or Ed's (07732 727119, in blue).",
       "Reply in WhatsApp or Smoobu itself, from the same number the chat came in on. The app shows messages but doesn't send them.",
     ],
+    tips: ["A chat that ends with a reaction, an emoji or a thanks is marked No reply needed, and chats on Ed's number are marked Ed answers. Neither counts as waiting."],
   },
   "/leads": {
     title: "Leads",

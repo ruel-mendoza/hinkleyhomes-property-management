@@ -320,6 +320,7 @@ export * from './trackingCompany';
 export * from './trackingOptions';
 export * from './whatsappConversation';
 export * from './whatsappConversationLastDirection';
+export * from './whatsappConversationReplyState';
 export * from './whatsappInbox';
 export * from './whatsappLead';
 export * from './whatsappLeads';

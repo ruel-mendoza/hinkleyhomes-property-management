@@ -2661,8 +2661,9 @@ export const GetMessagesResponse = zod.object({
   "receiving": zod.boolean().describe('True once any WhatsApp message has been saved'),
   "repliesTracked": zod.boolean().describe('True once any reply sent from the phone app has been forwarded, so waiting counts are meaningful'),
   "lastReceivedAt": zod.coerce.date().nullable(),
-  "waiting": zod.number().int().describe('Conversations whose latest message is from the contact'),
+  "waiting": zod.number().int().describe('Conversations that need an answer from the office (replyState waiting)'),
   "today": zod.number().int().describe('Conversations with a message today (UK)'),
+  "conversationCount": zod.number().int().describe('Conversations in the 30-day window; only the newest 40 are listed'),
   "conversations": zod.array(zod.object({
   "id": zod.string().describe('Opaque key for the contact and our number'),
   "line": zod.enum(['main', 'ed', 'other']).describe('Which of our WhatsApp numbers the conversation is on (main number, Ed\'s business number, or another)'),
@@ -2674,6 +2675,7 @@ export const GetMessagesResponse = zod.object({
   "messageType": zod.string(),
   "unanswered": zod.number().int().describe('Messages from the contact since our last reply (all of them if we haven\'t replied)'),
   "waitingSince": zod.coerce.date().nullable().describe('When the oldest unanswered message arrived'),
+  "replyState": zod.enum(['replied', 'waiting', 'no_reply_needed', 'eds_number']).describe('replied (our message is the latest), waiting (needs an answer from the office), no_reply_needed (they ended with a reaction, an emoji or a thanks/ok), eds_number (the chat is on Ed\'s number, which Ed answers himself)'),
   "recent": zod.array(zod.object({
   "direction": zod.enum(['in', 'out']),
   "at": zod.coerce.date(),

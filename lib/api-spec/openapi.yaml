@@ -2362,12 +2362,19 @@ components:
           description: When the oldest unanswered message arrived
           type: ["string", "null"]
           format: date-time
+        replyState:
+          description: >-
+            replied (our message is the latest), waiting (needs an answer from the office),
+            no_reply_needed (they ended with a reaction, an emoji or a thanks/ok),
+            eds_number (the chat is on Ed's number, which Ed answers himself)
+          type: string
+          enum: [replied, waiting, no_reply_needed, eds_number]
         recent:
           description: The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered
           type: array
           items:
             $ref: "#/components/schemas/WhatsappMessagePreview"
-      required: [id, line, name, numberEnding, lastMessageAt, lastDirection, preview, messageType, unanswered, waitingSince, recent]
+      required: [id, line, name, numberEnding, lastMessageAt, lastDirection, preview, messageType, unanswered, waitingSince, replyState, recent]
     WhatsappMessagePreview:
       type: object
       properties:
@@ -2400,16 +2407,19 @@ components:
           type: ["string", "null"]
           format: date-time
         waiting:
-          description: Conversations whose latest message is from the contact
+          description: Conversations that need an answer from the office (replyState waiting)
           type: integer
         today:
           description: Conversations with a message today (UK)
+          type: integer
+        conversationCount:
+          description: Conversations in the 30-day window; only the newest 40 are listed
           type: integer
         conversations:
           type: array
           items:
             $ref: "#/components/schemas/WhatsappConversation"
-      required: [receiving, repliesTracked, lastReceivedAt, waiting, today, conversations]
+      required: [receiving, repliesTracked, lastReceivedAt, waiting, today, conversationCount, conversations]
     Messages:
       type: object
       properties:

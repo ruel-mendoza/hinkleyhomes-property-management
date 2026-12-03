@@ -1,5 +1,4 @@
 /* Messages page (WhatsApp and Smoobu guests) */
-.hh-msg-actions .button{text-decoration:none}
 .hh-msg-note{padding:14px 16px;margin-bottom:14px;color:#95a2b5}
 
 .hh-msg-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
@@ -37,3 +36,8 @@
 @media(max-width:1100px){.hh-msg-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.hh-msg-sum{grid-template-columns:1fr}}
 @media(max-width:460px){.hh-msg-list li{flex-direction:column}.hh-msg-end{align-items:flex-start}}
+.hh-msg-filters{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+.hh-msg-filters button{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid #33445c;background:none;color:#c0cad8;font:inherit;font-size:12px;cursor:pointer}
+.hh-msg-filters button span{color:#95a2b5}
+.hh-msg-filters button.active{background:#173d35;border-color:#267966;color:#bfeadb}
+.hh-msg-filters button.active span{color:#bfeadb}

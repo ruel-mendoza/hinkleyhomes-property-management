@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WhatsappConversationLastDirection } from './whatsappConversationLastDirection';
+import type { WhatsappConversationReplyState } from './whatsappConversationReplyState';
 import type { WhatsappLine } from './whatsappLine';
 import type { WhatsappMessagePreview } from './whatsappMessagePreview';
 
@@ -35,6 +36,8 @@ export interface WhatsappConversation {
      * @nullable
      */
   waitingSince: Date | null;
+  /** replied (our message is the latest), waiting (needs an answer from the office), no_reply_needed (they ended with a reaction, an emoji or a thanks/ok), eds_number (the chat is on Ed's number, which Ed answers himself) */
+  replyState: WhatsappConversationReplyState;
   /** The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered */
   recent: WhatsappMessagePreview[];
 }

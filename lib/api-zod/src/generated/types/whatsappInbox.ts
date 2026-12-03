@@ -14,9 +14,11 @@ export interface WhatsappInbox {
   repliesTracked: boolean;
   /** @nullable */
   lastReceivedAt: Date | null;
-  /** Conversations whose latest message is from the contact */
+  /** Conversations that need an answer from the office (replyState waiting) */
   waiting: number;
   /** Conversations with a message today (UK) */
   today: number;
+  /** Conversations in the 30-day window; only the newest 40 are listed */
+  conversationCount: number;
   conversations: WhatsappConversation[];
 }

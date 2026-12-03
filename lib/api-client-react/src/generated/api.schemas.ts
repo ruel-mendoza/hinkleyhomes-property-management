@@ -146,6 +146,19 @@ export const WhatsappConversationLastDirection = {
 } as const;
 
 /**
+ * replied (our message is the latest), waiting (needs an answer from the office), no_reply_needed (they ended with a reaction, an emoji or a thanks/ok), eds_number (the chat is on Ed's number, which Ed answers himself)
+ */
+export type WhatsappConversationReplyState = typeof WhatsappConversationReplyState[keyof typeof WhatsappConversationReplyState];
+
+
+export const WhatsappConversationReplyState = {
+  replied: 'replied',
+  waiting: 'waiting',
+  no_reply_needed: 'no_reply_needed',
+  eds_number: 'eds_number',
+} as const;
+
+/**
  * Which of our WhatsApp numbers the conversation is on (main number, Ed's business number, or another)
  */
 export type WhatsappLine = typeof WhatsappLine[keyof typeof WhatsappLine];
@@ -202,6 +215,8 @@ export interface WhatsappConversation {
      * @nullable
      */
   waitingSince: string | null;
+  /** replied (our message is the latest), waiting (needs an answer from the office), no_reply_needed (they ended with a reaction, an emoji or a thanks/ok), eds_number (the chat is on Ed's number, which Ed answers himself) */
+  replyState: WhatsappConversationReplyState;
   /** The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered */
   recent: WhatsappMessagePreview[];
 }
@@ -213,10 +228,12 @@ export interface WhatsappInbox {
   repliesTracked: boolean;
   /** @nullable */
   lastReceivedAt: string | null;
-  /** Conversations whose latest message is from the contact */
+  /** Conversations that need an answer from the office (replyState waiting) */
   waiting: number;
   /** Conversations with a message today (UK) */
   today: number;
+  /** Conversations in the 30-day window; only the newest 40 are listed */
+  conversationCount: number;
   conversations: WhatsappConversation[];
 }
 

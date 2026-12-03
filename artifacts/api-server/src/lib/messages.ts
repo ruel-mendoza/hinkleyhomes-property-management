@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@workspace/db";
 import { ukToday } from "./performance";
 import { guestMessages } from "./stays";
-import { lineNumberSql, lineOf } from "./whatsapp-lines";
+import { ED_NUMBER, lineNumberSql, lineOf } from "./whatsapp-lines";
 
 // Messages page (/messages): WhatsApp conversations on the main number and Ed's
 // number, saved by the Supabase Edge Function whatsapp-inbound (forwarded by
@@ -29,6 +29,24 @@ type ConversationRow = {
 };
 
 const iso = (value: Date | string) => new Date(value).toISOString();
+
+// WhatsApp sends an edit as its own message with an empty body; the new text is
+// in the raw message. Used wherever message text is read.
+const BODY = sql.raw(`coalesce(nullif(body, ''), raw->'edit'->'message'->'text'->>'body')`);
+
+// A last message that doesn't need an answer: a reaction, emojis only, or a
+// short thanks/ok. (A message WhatsApp couldn't pass on still counts as waiting.)
+const ACK_WORDS = /^(ok(ay)?|k|thanks?( you)?( so much| very much)?|thx|ty|cheers|great|perfect|noted|lovely|brilliant|cool|no problem|np|will do|sounds good)$/i;
+function isAcknowledgement(type: string, body: string | null) {
+  if (type === "reaction") return true;
+  const text = (body ?? "").trim();
+  if (!text) return false;
+  if (!text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\u20e3\ufe0f\s\p{P}]/gu, "")) return true;
+  return ACK_WORDS.test(text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f!.,\s]+$/gu, "").replace(/^(ok(ay)?|great|perfect|lovely)[,!.\s]+(?=thank)/i, "").trim());
+}
+type ReplyState = "replied" | "waiting" | "no_reply_needed" | "eds_number";
+const replyStateOf = (row: Pick<ConversationRow, "direction" | "line_number" | "message_type" | "body">): ReplyState =>
+  row.direction === "out" ? "replied" : row.line_number === ED_NUMBER ? "eds_number" : isAcknowledgement(row.message_type, row.body) ? "no_reply_needed" : "waiting";
 const contactKey = (number: string, line: string) => createHash("sha256").update(`whatsapp:${line}:${number}`).digest("hex").slice(0, 16);
 
 export async function whatsappInbox() {
@@ -46,7 +64,7 @@ export async function whatsappInbox() {
   // last reply on that number.
   const rows = (await db.execute(sql`
     with recent as (
-      select contact_number, ${lineNumberSql()} as line_number, contact_name, direction, body, message_type, sent_at
+      select contact_number, ${lineNumberSql()} as line_number, contact_name, direction, ${BODY} as body, message_type, sent_at
       from whatsapp_messages
       where sent_at > now() - make_interval(days => ${WINDOW_DAYS})
     ),
@@ -77,7 +95,7 @@ export async function whatsappInbox() {
   if (shown.length) {
     const recent = (await db.execute(sql`
       select contact_number, line_number, direction, body, message_type, sent_at from (
-        select contact_number, ${lineNumberSql()} as line_number, direction, body, message_type, sent_at,
+        select contact_number, ${lineNumberSql()} as line_number, direction, ${BODY} as body, message_type, sent_at,
           row_number() over (partition by contact_number, ${lineNumberSql()} order by sent_at desc) as rn
         from whatsapp_messages
         where sent_at > now() - make_interval(days => ${WINDOW_DAYS})
@@ -101,7 +119,8 @@ export async function whatsappInbox() {
     receiving: Boolean(totals?.receiving),
     repliesTracked: Boolean(totals?.replies_tracked),
     lastReceivedAt: totals?.last_received_at ? iso(totals.last_received_at) : null,
-    waiting: rows.filter((row) => row.direction === "in").length,
+    waiting: rows.filter((row) => replyStateOf(row) === "waiting").length,
+    conversationCount: rows.length,
     today: rows.filter((row) => ukDay(row.sent_at) === today).length,
     conversations: shown.map((row) => ({
       id: contactKey(row.contact_number, row.line_number),
@@ -114,6 +133,7 @@ export async function whatsappInbox() {
       messageType: row.message_type,
       unanswered: Number(row.unanswered),
       waitingSince: row.direction === "in" && row.waiting_since ? iso(row.waiting_since) : null,
+      replyState: replyStateOf(row),
       recent: threads.get(`${row.contact_number}|${row.line_number}`) ?? [],
     })),
   };

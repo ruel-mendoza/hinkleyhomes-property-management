@@ -37,10 +37,6 @@ export default function MessagesPage() {
           <h1 className="page-title">Messages</h1>
           <p className="page-sub">Guest and tenant messages in one place. Replies are sent in WhatsApp and Smoobu.</p>
         </div>
-        <div className="head-actions hh-msg-actions">
-          <a className="button" href={WHATSAPP_URL} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open WhatsApp</a>
-          <a className="button" href={SMOOBU_URL} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open Smoobu</a>
-        </div>
       </div>
 
       {query.isLoading && <section className="panel hh-msg-note">Loading messages…</section>}
@@ -67,30 +63,62 @@ function tile(icon: ReactNode, value: number, label: string, tone = "") {
   return <div className={tone}>{icon}<strong>{value.toLocaleString("en-GB")}</strong> {label}</div>;
 }
 
+type Show = "all" | "waiting" | "main" | "ed";
+const SHOW: Record<Show, { label: string; test: (conversation: WhatsappConversation) => boolean }> = {
+  all: { label: "All", test: () => true },
+  waiting: { label: "Waiting", test: (conversation) => conversation.replyState === "waiting" },
+  main: { label: "Main number", test: (conversation) => conversation.line !== "ed" },
+  ed: { label: "Ed's number", test: (conversation) => conversation.line === "ed" },
+};
+
 function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
+  const [show, setShow] = useState<Show>("all");
+  // Chats waiting for an answer first, longest wait at the top; the rest newest first.
+  const waitedAt = (conversation: WhatsappConversation) => Date.parse(conversation.waitingSince ?? conversation.lastMessageAt);
+  const sorted = [...inbox.conversations].sort((a, b) => {
+    const aw = inbox.repliesTracked && a.replyState === "waiting", bw = inbox.repliesTracked && b.replyState === "waiting";
+    return aw !== bw ? (aw ? -1 : 1) : aw ? waitedAt(a) - waitedAt(b) : 0;
+  });
+  const listed = sorted.filter(SHOW[show].test);
+  const options = (Object.keys(SHOW) as Show[]).filter((key) => key !== "waiting" || inbox.repliesTracked).filter((key) => key !== "ed" || inbox.conversations.some(SHOW.ed.test));
+  const shown = inbox.conversationCount > inbox.conversations.length ? `the newest ${inbox.conversations.length} of ${inbox.conversationCount} chats` : `${plural(inbox.conversationCount, "chat")}`;
   return (
     <section className="panel hh-msg-panel">
       <div className="panel-head">
         <div>
           <div className="panel-title">WhatsApp</div>
-          <div className="panel-caption">Main number and Ed's number, last 30 days, newest first{inbox.receiving && !inbox.repliesTracked ? ". Replies sent from the phone aren't forwarded yet, so answered conversations aren't marked." : ""}</div>
+          <div className="panel-caption">Main number and Ed's number. Showing {shown} from the last 30 days{inbox.repliesTracked ? ", waiting chats first" : ""}.{inbox.receiving && !inbox.repliesTracked ? " Replies sent from the phone aren't forwarded yet, so answered conversations aren't marked." : ""}</div>
         </div>
         <a className="button" href={WHATSAPP_URL} target="_blank" rel="noreferrer">Reply in WhatsApp <ExternalLink size={13} /></a>
       </div>
+      {inbox.conversations.length > 0 && (
+        <div className="hh-msg-filters" role="group" aria-label="Show">
+          {options.map((key) => (
+            <button key={key} type="button" className={show === key ? "active" : ""} aria-pressed={show === key} onClick={() => setShow(key)}>
+              {SHOW[key].label} <span>{inbox.conversations.filter(SHOW[key].test).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {!inbox.receiving ? <div className="empty-state"><MessageCircle size={21} /><h3>WhatsApp isn't forwarding yet</h3><p>Messages to the main WhatsApp number will appear here once forwarding is switched on.</p></div>
         : !inbox.conversations.length ? <div className="empty-state"><MessageCircle size={21} /><h3>No WhatsApp messages in the last 30 days</h3></div>
-          : <ul className="hh-msg-list">{inbox.conversations.map((conversation) => <WhatsappRow key={conversation.id} conversation={conversation} repliesTracked={inbox.repliesTracked} />)}</ul>}
+          : !listed.length ? <div className="empty-state"><MessageCircle size={21} /><h3>{show === "waiting" ? "Nothing waiting for a reply" : "No chats here"}</h3></div>
+            : <ul className="hh-msg-list">{listed.map((conversation) => <WhatsappRow key={conversation.id} conversation={conversation} repliesTracked={inbox.repliesTracked} />)}</ul>}
     </section>
   );
 }
 
-const textOf = (message: { preview: string | null; messageType: string }) => message.preview ?? TYPE_LABELS[message.messageType] ?? "Message";
+const textOf = (message: { preview: string | null; messageType: string }) =>
+  message.messageType === "unsupported" ? "A message WhatsApp can't show here (open WhatsApp to see it)"
+    : message.messageType === "edit" ? `Edited: ${message.preview ?? "(new text not sent)"}`
+      : message.messageType === "reaction" ? `Reacted ${message.preview ?? ""}`.trim()
+        : message.preview ?? TYPE_LABELS[message.messageType] ?? "Message";
 
 // Their latest message first, then our reply if it came after, so a reply is
 // always read with what it answered. "Show conversation" opens the last few messages.
 function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappConversation; repliesTracked: boolean }) {
   const [open, setOpen] = useState(false);
-  const waiting = repliesTracked && conversation.lastDirection === "in" && conversation.waitingSince;
+  const waiting = repliesTracked && conversation.replyState === "waiting" && conversation.waitingSince;
   const lastIn = [...conversation.recent].reverse().find((message) => message.direction === "in");
   const lastOut = conversation.lastDirection === "out" ? conversation.recent[conversation.recent.length - 1] : undefined;
   const fallback = { preview: conversation.preview, messageType: conversation.messageType };
@@ -118,8 +146,11 @@ function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappC
       </div>
       <div className="hh-msg-end">
         {waiting ? <span className="status pending" title={`Waiting since ${when(conversation.waitingSince!)}`}>Waiting {waitedFor(conversation.waitingSince!)}</span>
-          : repliesTracked && conversation.lastDirection === "out" ? <span className="hh-msg-done">Replied</span> : null}
-        {conversation.unanswered > 1 && conversation.lastDirection === "in" && <small>{plural(conversation.unanswered, "message")}</small>}
+          : !repliesTracked ? null
+            : conversation.replyState === "replied" ? <span className="hh-msg-done">Replied</span>
+              : conversation.replyState === "no_reply_needed" ? <span className="hh-msg-done" title="They ended with a reaction, an emoji or a thanks">No reply needed</span>
+                : conversation.replyState === "eds_number" ? <span className="hh-msg-done" title="Ed answers chats on his own number">Ed answers</span> : null}
+        {waiting && conversation.unanswered > 1 && <small>{plural(conversation.unanswered, "message")}</small>}
       </div>
     </li>
   );
@@ -129,7 +160,7 @@ function SmoobuPanel({ smoobu }: { smoobu: Messages["smoobu"] }) {
   return (
     <section className="panel hh-msg-panel">
       <div className="panel-head">
-        <div><div className="panel-title">Smoobu guests</div><div className="panel-caption">Newest Airbnb, Booking.com and direct conversations{smoobu.unreadMessages ? ` · ${smoobu.unreadMessages.toLocaleString("en-GB")} unread` : ""}</div></div>
+        <div><div className="panel-title">Smoobu guests</div><div className="panel-caption">The newest {smoobu.threads.length || ""} Airbnb, Booking.com and direct conversations{smoobu.unreadMessages ? ` · ${smoobu.unreadMessages.toLocaleString("en-GB")} unread` : ""}</div></div>
         <a className="button" href={SMOOBU_URL} target="_blank" rel="noreferrer">Reply in Smoobu <ExternalLink size={13} /></a>
       </div>
       {smoobu.error ? <div className="empty-state"><MessageSquare size={21} /><h3>Smoobu messages could not be loaded</h3><p>{smoobu.error}</p></div>
