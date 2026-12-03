@@ -40,8 +40,8 @@ import RentPage from '@/pages/finance/RentPage';
 import { bankFeedQueryOptions } from '@/pages/finance/BankFeedPage';
 import { MoneyTrend } from '@/pages/finance/MoneyTrend';
 import { ReceivablesStrip } from '@/pages/finance/XeroLedger';
-import { PayRunsStrip } from '@/pages/finance/PayRunsTab';
-import { BillApprovalsStrip } from '@/pages/finance/ToApproveTab';
+import { SupplierBillsStrip } from '@/pages/finance/SupplierBillsPage';
+import { PropertiesStrip } from '@/pages/properties/PropertiesPage';
 import OwedToUsPage from '@/pages/finance/OwedToUsPage';
 import SupplierBillsPage from '@/pages/finance/SupplierBillsPage';
 import AccountsPage, { AccountsStrip } from '@/pages/accounts/AccountsPage';
@@ -172,7 +172,7 @@ function AppShell() {
 }
 
 function PageHeader({ title, subtitle, eyebrow, children }: { title: string; subtitle: string; eyebrow?: string; children?: ReactNode }) { return <div className="page-head"><div><div className="eyebrow">{eyebrow || 'Hinkley Homes · Operations'}</div><h1 className="page-title">{title}</h1><p className="page-sub">{subtitle}</p></div><div className="head-actions">{children}</div></div>; }
-function SmallMetric({ label, value, foot, icon }: { label: string; value: string; foot: string; icon: ReactNode }) { return <div className="panel metric-small"><div className="metric-top">{label}<span style={{ color: '#559582' }}>{icon}</span></div><div className="metric-value">{value}</div><div className="metric-foot">{foot}</div></div>; }
+function SmallMetric({ label, value, foot, icon, href }: { label: string; value: string; foot: string; icon: ReactNode; href?: string }) { const body = <><div className="metric-top">{label}<span style={{ color: '#559582' }}>{icon}</span></div><div className="metric-value">{value}</div><div className="metric-foot">{foot}</div></>; return href ? <Link href={href} className="panel metric-small metric-link">{body}</Link> : <div className="panel metric-small">{body}</div>; }
 
 function Overview({ profileName, configured, statusLoading, properties, propertiesLoading, propertyName, propertyReference }: { profileName: string; configured: boolean; statusLoading: boolean; properties: CohoProperty[]; propertiesLoading: boolean; propertyName: string; propertyReference?: string }) {
   const now = new Date();
@@ -198,23 +198,12 @@ function Overview({ profileName, configured, statusLoading, properties, properti
     <div className="hh-overview">
     {!statusLoading && !configured && <p className="hh-props-alert" role="alert"><PlugZap size={14} /> COHO is not connected: add the COHO API key to see tenants, rent and compliance.</p>}
     <div className="metric-row2" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
-      <SmallMetric label="Rent collected" value={moneyValue(cohoMoney?.paidThisMonth)} foot={cohoMoney ? `of ${formatPounds(cohoMoney.dueThisMonth)} due this month${collectedShare === null ? '' : ` (${collectedShare}%)`}${propertyReference ? ' · all properties' : ''}` : 'This month, from COHO'} icon={<PoundSterling size={14} />} />
-      <SmallMetric label="Overdue rent" value={propertyReference ? moneyValue(cohoMoney ? arrearsInScope.reduce((sum, item) => sum + item.outstanding, 0) : undefined) : moneyValue(cohoMoney?.overdue)} foot={cohoMoney ? (arrearsInScope.length ? `${arrearsInScope.length} ${arrearsInScope.length === 1 ? 'tenancy' : 'tenancies'} in arrears` : 'No arrears') : 'From COHO credit control'} icon={<AlertTriangle size={14} />} />
-      <SmallMetric label="Balance in Xero" value={moneyQuery.isLoading ? '…' : bankTotals.length ? formatPounds(bankTotals.reduce((sum, total) => sum + total, 0)) : '—'} foot={bankTotals.length ? `Across ${bankTotals.length} ${bankTotals.length === 1 ? 'company' : 'companies'} · lags the bank until reconciled` : 'From Xero'} icon={<Landmark size={14} />} />
-      <SmallMetric label="Unmatched in Xero" value={moneyQuery.isLoading ? '…' : companies.length ? unreconciled.toString() : '—'} foot={unreconciled && oldestUnreconciled ? `Oldest from ${new Date(`${oldestUnreconciled}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(oldestUnreconciled.slice(0, 4) === String(now.getFullYear()) ? {} : { year: 'numeric' }) })}` : companies.length ? 'Nothing unmatched' : 'From Xero'} icon={<Wallet size={14} />} />
+      <SmallMetric label="Rent collected" value={moneyValue(cohoMoney?.paidThisMonth)} foot={cohoMoney ? `of ${formatPounds(cohoMoney.dueThisMonth)} due this month${collectedShare === null ? '' : ` (${collectedShare}%)`}${propertyReference ? ' · all properties' : ''}` : 'This month, from COHO'} icon={<PoundSterling size={14} />} href="/rent" />
+      <SmallMetric label="Overdue rent" value={propertyReference ? moneyValue(cohoMoney ? arrearsInScope.reduce((sum, item) => sum + item.outstanding, 0) : undefined) : moneyValue(cohoMoney?.overdue)} foot={cohoMoney ? (arrearsInScope.length ? `${arrearsInScope.length} ${arrearsInScope.length === 1 ? 'tenancy' : 'tenancies'} in arrears` : 'No arrears') : 'From COHO credit control'} icon={<AlertTriangle size={14} />} href="/rent?tab=bank" />
+      <SmallMetric label="Balance in Xero" value={moneyQuery.isLoading ? '…' : bankTotals.length ? formatPounds(bankTotals.reduce((sum, total) => sum + total, 0)) : '—'} foot={bankTotals.length ? `Across ${bankTotals.length} ${bankTotals.length === 1 ? 'company' : 'companies'} · lags the bank until reconciled` : 'From Xero'} icon={<Landmark size={14} />} href="/accounts" />
+      <SmallMetric label="Unmatched in Xero" value={moneyQuery.isLoading ? '…' : companies.length ? unreconciled.toString() : '—'} foot={unreconciled && oldestUnreconciled ? `Oldest from ${new Date(`${oldestUnreconciled}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(oldestUnreconciled.slice(0, 4) === String(now.getFullYear()) ? {} : { year: 'numeric' }) })}` : companies.length ? 'Nothing unmatched' : 'From Xero'} icon={<Wallet size={14} />} href="/accounts" />
     </div>
     <ChecklistStrip />
-    <MessagesStrip />
-    <LeadsStrip />
-    <PerformanceStrip propertyReference={propertyReference} />
-    <StaysStrip />
-    <MoneyPanels data={moneyQuery.data} loading={moneyQuery.isLoading} failed={moneyQuery.isError} propertyReference={propertyReference} lead={<NeedsAttention money={moneyQuery.data} propertyReference={propertyReference} />} />
-    <MoneyTrend side={<OccupancyCard propertyReference={propertyReference} />} />
-    <ReceivablesStrip />
-    <BillApprovalsStrip />
-    <PayRunsStrip />
-    <AccountsStrip />
-    <OwnerStatementsStrip />
     <section className="panel arrival-panel"><div className="panel-head"><div><div className="panel-title">Coming up in COHO</div><div className="panel-caption">Tenancies, viewings, repairs and COHO actions in the next 7 days</div></div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><Link href="/maintenance" className="button" style={{ textDecoration: 'none' }}><Wrench size={13} /> Maintenance</Link><Link href="/actions" className="button" style={{ textDecoration: 'none' }}><ClipboardList size={13} /> Actions</Link><Link href="/calendar" className="button" style={{ textDecoration: 'none' }}>Open calendar <ArrowUpRight size={13} /></Link></div></div>
       {!configured ? <div className="empty-state"><PlugZap size={21} /><h3>COHO is not configured</h3><p>Add the COHO API key to see live activity.</p></div>
         : calendarQuery.isLoading ? <div className="empty-state"><CalendarDays size={21} /><h3>Loading COHO activity…</h3></div>
@@ -227,6 +216,17 @@ function Overview({ profileName, configured, statusLoading, properties, properti
             </div>)}</div>
               : <div className="empty-state"><CalendarDays size={21} /><h3>Nothing scheduled this week</h3><p>COHO has no activity for {propertyName.toLowerCase() === 'all properties' ? 'any property' : propertyName} in the next 7 days.</p></div>}
     </section>
+    <MessagesStrip />
+    <LeadsStrip />
+    <PerformanceStrip propertyReference={propertyReference} />
+    <StaysStrip />
+    <MoneyPanels data={moneyQuery.data} loading={moneyQuery.isLoading} failed={moneyQuery.isError} propertyReference={propertyReference} lead={<NeedsAttention money={moneyQuery.data} propertyReference={propertyReference} />} />
+    <MoneyTrend side={<OccupancyCard propertyReference={propertyReference} />} />
+    <ReceivablesStrip />
+    <SupplierBillsStrip />
+    <AccountsStrip />
+    <OwnerStatementsStrip />
+    <PropertiesStrip />
     </div>
   </>;
 }

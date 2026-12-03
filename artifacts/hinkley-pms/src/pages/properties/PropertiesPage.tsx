@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, Download, FileBarChart } from "lucide-react";
-import { getListPropertiesQueryKey, getListStayApartmentsQueryKey, useListProperties, useListStayApartments } from "@workspace/api-client-react";
+import { getListPropertiesQueryKey, getListPropertyAliasesQueryKey, getListStayApartmentsQueryKey, useGetCompliance, useListProperties, useListPropertyAliases, useListStayApartments } from "@workspace/api-client-react";
+import { complianceQuery } from "@/pages/compliance/CompliancePage";
 import {
   DEFAULT_FILTERS,
   allTags,
@@ -104,5 +105,31 @@ export default function PropertiesPage() {
       {modal === "report" && <ReportModal items={visible} filtered={filtered} onClose={() => setModal(null)} />}
       {toast && <div className="toast-msg" role="status">{toast}</div>}
     </>
+  );
+}
+
+// Overview strip: the property register, its compliance and the property
+// spellings bill coding uses, each linked even when there's nothing to report.
+export function PropertiesStrip() {
+  const properties = useListProperties({ query: { queryKey: getListPropertiesQueryKey(), staleTime: 5 * 60_000 } });
+  const expired = complianceQuery("expired");
+  const due = complianceQuery("due_30");
+  const expiredRows = useGetCompliance(expired.params, expired.options).data?.rows.length;
+  const dueRows = useGetCompliance(due.params, due.options).data?.rows.length;
+  const aliases = useListPropertyAliases({ query: { queryKey: getListPropertyAliasesQueryKey(), staleTime: 5 * 60_000 } }).data?.items.length;
+  const stat = (href: string, label: string, value: number | undefined, tone = "") => (
+    <Link href={href} className="hh-strip-stat"><span>{label}</span><strong className={tone}>{value ?? "…"}</strong></Link>
+  );
+  return (
+    <section className="panel hh-perf-strip" aria-label="Properties and compliance">
+      <div><div className="panel-title">Properties and compliance</div><div className="panel-caption">The register, certificates from COHO and property spellings</div></div>
+      <div className="hh-perf-strip-stats">
+        {stat("/properties", "Properties", properties.data?.items.length)}
+        {stat("/compliance?status=expired", "Compliance expired", expiredRows, expiredRows ? "bad" : "good")}
+        {stat("/compliance?status=due_30", "Due in 30 days", dueRows, dueRows ? "warn" : "")}
+        {stat("/property-aliases", "Property spellings", aliases)}
+      </div>
+      <div className="hh-perf-strip-links"><Link href="/properties" className="button">Properties</Link><Link href="/compliance" className="button">Compliance</Link><Link href="/property-aliases" className="button">Property aliases</Link></div>
+    </section>
   );
 }

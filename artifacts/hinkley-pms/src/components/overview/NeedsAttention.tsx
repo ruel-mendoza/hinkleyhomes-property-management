@@ -18,7 +18,6 @@ import "./money.css";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const RANK: Record<AttentionItem["severity"], number> = { high: 0, warn: 1, info: 2 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const daysSince = (date: string | null) => (date ? Math.floor((Date.now() - Date.parse(`${date}T12:00:00Z`)) / 86_400_000) : 0);
 const propertyLink = (reference: string) => `/properties/${encodeURIComponent(reference)}`;
 
 function moneyItems(money: MoneyOverview | undefined, propertyReference: string | undefined): AttentionItem[] {
@@ -60,14 +59,6 @@ function moneyItems(money: MoneyOverview | undefined, propertyReference: string 
     if (reviews.length) {
       items.push({ key: "rent_reviews", severity: "info", label: "Rent reviews overdue", count: reviews.length, amount: null, detail: reviews[0].propertyName, href: propertyLink(reviews[0].propertyReference) });
     }
-  }
-  const old = (money?.xero.companies ?? []).filter((company) => !company.error && company.unreconciledCount > 0 && daysSince(company.oldestUnreconciled) > 30);
-  if (old.length) {
-    const worst = [...old].sort((a, b) => daysSince(b.oldestUnreconciled) - daysSince(a.oldestUnreconciled))[0];
-    items.push({
-      key: "unreconciled", severity: "info", label: "Xero entries unmatched 30+ days", count: old.reduce((sum, company) => sum + company.unreconciledCount, 0), amount: null,
-      detail: `oldest ${daysSince(worst.oldestUnreconciled)} days in ${worst.name.replace(/^Hinkley Homes /, "")}`, href: "/accounts",
-    });
   }
   return items;
 }

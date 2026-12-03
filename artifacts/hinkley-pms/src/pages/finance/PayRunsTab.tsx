@@ -13,7 +13,6 @@ import "./finance.css";
 export const payRunsQueryOptions = { query: { queryKey: getGetPayRunsQueryKey(), staleTime: 60_000 } };
 
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const whole = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 // Telleroo status -> [label, status class].
@@ -169,27 +168,3 @@ export function PayRunsTab({ flash }: { flash: (message: string) => void }) {
   );
 }
 
-export function PayRunsStrip() {
-  const query = useGetPayRuns(payRunsQueryOptions);
-  const data = query.data;
-  return (
-    <section className="panel hh-perf-strip" aria-label="Supplier pay runs">
-      <div><div className="panel-title">Supplier pay runs · Telleroo</div><div className="panel-caption">Made and approved in Telleroo</div></div>
-      <div className="hh-perf-strip-stats">
-        {query.isLoading ? <div><span>Loading…</span></div>
-          : !data ? <div><span>Pay runs could not be loaded</span></div>
-            : (
-              <>
-                <div><span>Telleroo balance</span><strong>{data.balance ? whole.format(data.balance.available) : "—"}</strong></div>
-                <div><span>Awaiting approval</span><strong className={data.awaitingApproval ? "warn" : ""}>{data.awaitingApproval}</strong></div>
-                <div><span>Still to pay</span><strong>{whole.format(data.openAmount)}</strong></div>
-                <div><span>Paid this month</span><strong className="good">{whole.format(data.paidThisMonth)}</strong></div>
-                {data.balance && data.balance.topUp > 0 && <div><span>Top up needed</span><strong className="bad">{whole.format(data.balance.topUp)}</strong></div>}
-                {data.payeesDiffering > 0 && <div><span>Bank details differ</span><strong className="bad">{data.payeesDiffering}</strong></div>}
-              </>
-            )}
-      </div>
-      <div className="hh-perf-strip-links"><Link href="/bills?tab=payruns&new=1" className="button">New pay run</Link><Link href="/bills?tab=payruns" className="button">Pay runs</Link></div>
-    </section>
-  );
-}

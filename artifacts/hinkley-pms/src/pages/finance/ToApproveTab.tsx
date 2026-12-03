@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Mail } from "lucide-react";
 import { getGetBillApprovalsQueryKey, useApproveBills, useGetBillApprovals, useUpdateBillApprovalSettings, type BillApprovalRecord, type BillApprovals, type BillToApprove } from "@workspace/api-client-react";
@@ -14,7 +13,6 @@ import "./finance.css";
 
 export const billApprovalsQueryOptions = { query: { queryKey: getGetBillApprovalsQueryKey(), staleTime: 60_000, retry: false } };
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const whole = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 const key = (bill: BillToApprove) => `${bill.tenantId}|${bill.billId}`;
 
@@ -160,27 +158,3 @@ function ApprovalSettings({ data, onSaved }: { data: BillApprovals; onSaved: (ne
   );
 }
 
-export function BillApprovalsStrip() {
-  const query = useGetBillApprovals(billApprovalsQueryOptions);
-  const data = query.data;
-  const ready = data?.bills.filter((bill) => !bill.blocks.length) ?? [];
-  const approvedToday = data?.recent.filter((row) => row.status === "approved" && new Date(row.approvedAt).toDateString() === new Date().toDateString()).length ?? 0;
-  return (
-    <section className="panel hh-perf-strip" aria-label="Supplier bills to approve">
-      <div><div className="panel-title">Supplier bills to approve · Xero</div><div className="panel-caption">{data ? (data.mode === "live" ? "Approving here approves in Xero" : "Test mode: nothing changes in Xero") : "Drafts and bills awaiting approval"}</div></div>
-      <div className="hh-perf-strip-stats">
-        {query.isLoading ? <div><span>Loading…</span></div>
-          : !data ? <div><span>Bills to approve could not be loaded</span></div>
-            : (
-              <>
-                <div><span>To approve</span><strong className={data.bills.length ? "warn" : ""}>{data.bills.length}</strong></div>
-                <div><span>No problems found</span><strong>{ready.length}</strong></div>
-                <div><span>Value</span><strong>{whole.format(data.bills.reduce((sum, bill) => sum + bill.amount, 0))}</strong></div>
-                {approvedToday > 0 && <div><span>Approved today</span><strong className="good">{approvedToday}</strong></div>}
-              </>
-            )}
-      </div>
-      <div className="hh-perf-strip-links"><Link href="/bills?tab=approve" className="button">To approve</Link></div>
-    </section>
-  );
-}

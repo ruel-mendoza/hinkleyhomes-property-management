@@ -467,12 +467,11 @@ export function ReceivablesStrip() {
   const data = query.data;
   const overdue = data?.companies.reduce((sum, item) => sum + item.receivableOverdue, 0) ?? 0;
   const overdueCount = data?.companies.reduce((sum, item) => sum + item.overdueCount, 0) ?? 0;
-  const bills = data?.companies.reduce((sum, item) => sum + item.billsOverdue, 0) ?? 0;
   const oldest = data?.invoices.find((invoice) => invoice.daysOverdue > 0);
   const chase = data?.invoices.filter((invoice) => invoice.followUp?.nextChaseDate && invoice.followUp.nextChaseDate <= data.asOf).length ?? 0;
   return (
     <section className="panel hh-perf-strip" aria-label="Xero invoices">
-      <div><div className="panel-title">Invoices &amp; bills · Xero</div><div className="panel-caption">All five companies</div></div>
+      <div><div className="panel-title">Owed to us · Xero</div><div className="panel-caption">All five companies</div></div>
       <div className="hh-perf-strip-stats">
         {query.isLoading ? <div><span>Loading…</span></div>
           : !data ? <div><span>Invoices could not be loaded from Xero</span></div>
@@ -482,11 +481,10 @@ export function ReceivablesStrip() {
                 <div><span>Overdue invoices</span><strong>{overdueCount}</strong></div>
                 <div><span>Oldest overdue</span><strong className={oldest && oldest.daysOverdue > 60 ? "bad" : ""}>{oldest ? `${oldest.daysOverdue} days` : "—"}</strong></div>
                 <div><span>Chase today</span><strong className={chase ? "warn" : ""}>{chase}</strong></div>
-                <div><span>Bills overdue</span><strong className={bills ? "warn" : "good"}>{pounds.format(bills)}</strong></div>
               </>
             )}
       </div>
-      <div className="hh-perf-strip-links"><Link href="/receivables" className="button">Owed to us</Link><Link href="/bills" className="button">Supplier bills</Link></div>
+      <div className="hh-perf-strip-links"><Link href="/receivables" className="button">Owed to us</Link></div>
     </section>
   );
 }

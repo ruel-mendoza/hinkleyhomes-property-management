@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useLocation, useSearch } from "wouter";
-import { getListFinanceAlertsQueryKey, useGetBillApprovals, useGetPayRuns, useGetReceivables, useListFinanceAlerts, useListIntakeReviews } from "@workspace/api-client-react";
+import { Link, useLocation, useSearch } from "wouter";
+import { getListBillReviewsQueryKey, getListFinanceAlertsQueryKey, useGetBillApprovals, useGetPayRuns, useGetReceivables, useListBillReviews, useListFinanceAlerts, useListIntakeReviews } from "@workspace/api-client-react";
 import { ToApproveTab, billApprovalsQueryOptions } from "./ToApproveTab";
 import { XeroFreshness } from "./XeroFreshness";
 import { AlertsTab, ChecksRunButton, RunStatus } from "./FinanceChecks";
@@ -86,5 +86,37 @@ export default function SupplierBillsPage() {
 
       {toast && <div className="toast-msg" role="status">{toast}</div>}
     </>
+  );
+}
+
+// Overview strip: where supplier bills have got to, one figure per step, each
+// opening its tab. Uses the same cached reads as the tab counts above.
+const whole = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
+export function SupplierBillsStrip() {
+  const review = useListIntakeReviews(intakeReviewsQueryOptions()).data;
+  const coding = useListBillReviews({ view: "action" }, { query: { queryKey: getListBillReviewsQueryKey({ view: "action" }), staleTime: 60_000 } }).data;
+  const approve = useGetBillApprovals(billApprovalsQueryOptions).data;
+  const receivables = useGetReceivables(receivablesQueryOptions).data;
+  const payRuns = useGetPayRuns(payRunsQueryOptions).data;
+  const alerts = useListFinanceAlerts({ status: "open" }, { query: { queryKey: getListFinanceAlertsQueryKey({ status: "open" }), staleTime: 60_000 } }).data;
+  const bank = alerts?.items.filter((alert) => alert.canVerifyBank) ?? [];
+  const secondPerson = bank.filter((alert) => alert.bankCheck).length;
+  const billsOverdue = receivables?.companies.reduce((sum, company) => sum + company.billsOverdue, 0);
+  const stat = (href: string, label: string, value: string | number | undefined, tone = "") => (
+    <Link href={href} className="hh-strip-stat"><span>{label}</span><strong className={tone}>{value ?? "…"}</strong></Link>
+  );
+  return (
+    <section className="panel hh-perf-strip" aria-label="Supplier bills">
+      <div><div className="panel-title">Supplier bills</div><div className="panel-caption">From accounts@ to Xero to Telleroo</div></div>
+      <div className="hh-perf-strip-stats">
+        {stat("/bills?tab=review", "For review", review?.openCount, review?.openCount ? "warn" : "")}
+        {stat("/bills?tab=coding", "Bill coding to answer", coding?.counts.action, coding?.counts.action ? "warn" : "")}
+        {stat("/bills?tab=approve", "To approve", approve?.bills.length)}
+        {stat("/bills?tab=pay&order=act", "Bills overdue", billsOverdue === undefined ? undefined : whole.format(billsOverdue), billsOverdue ? "warn" : "good")}
+        {stat("/bills?tab=alerts", bank.length ? "Bank details to check" : "Alerts", bank.length ? `${bank.length}${secondPerson ? ` (${secondPerson} need a 2nd person)` : ""}` : alerts?.openCount, bank.length ? "bad" : "")}
+        {stat("/bills?tab=payruns", payRuns?.balance && payRuns.balance.topUp > 0 ? "Telleroo top up" : "Telleroo balance", payRuns?.balance ? whole.format(payRuns.balance.topUp > 0 ? payRuns.balance.topUp : payRuns.balance.available) : payRuns ? "—" : undefined, payRuns?.balance && payRuns.balance.topUp > 0 ? "bad" : "")}
+      </div>
+      <div className="hh-perf-strip-links"><Link href="/bills?tab=payruns&new=1" className="button">New pay run</Link><Link href="/bills" className="button">Supplier bills</Link></div>
+    </section>
   );
 }
