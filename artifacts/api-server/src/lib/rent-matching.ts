@@ -2,9 +2,14 @@ import { cohoGet } from "./coho-api";
 
 // COHO's rent bank feed and its overdue tenancies, plus our own suggestion of
 // which unmatched bank line may be an overdue rent payment. COHO's own match
-// suggestions aren't in its API, so this is a simple, explainable rule:
-// an unmatched money-in line for exactly the overdue amount, received from a
-// week before the rent was due up to today. Each line suggests one tenancy.
+// suggestions aren't in its API, so these are simple, explainable rules, both for
+// unmatched money-in lines received from a week before the rent was due up to today:
+//   1. the line is for exactly the overdue amount;
+//   2. otherwise, its reference names the property ("9 Coronat Rd rent", or COHO's
+//      "127BR-…" style: house number + street initials) and the amount is between
+//      half and 110% of what's overdue. With several overdue rooms at the
+//      property, the one closest in amount is suggested.
+// Each line suggests one tenancy.
 // Matching itself is still done in COHO.
 
 type RecordValue = Record<string, unknown>;
@@ -109,30 +114,70 @@ export async function loadOverdueTenancies(): Promise<OverdueTenancy[]> {
     }));
 }
 
+// "Rd" and "Road" are the same word; these words don't identify a street on their own.
+const ABBREVIATIONS: Record<string, string> = { rd: "road", st: "street", ave: "avenue", av: "avenue", ln: "lane", cl: "close", dr: "drive", cres: "crescent", gr: "grove", gdns: "gardens", pl: "place", sq: "square", ter: "terrace", terr: "terrace" };
+const GENERIC = new Set(["road", "street", "avenue", "lane", "close", "drive", "crescent", "grove", "gardens", "place", "square", "terrace", "way", "house", "flat", "room", "rent", "deposit", "payment", "the"]);
+const tokens = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((word) => ABBREVIATIONS[word] ?? word);
+
+// Does the bank line's reference (or description) name this property?
+export function namesProperty(line: Pick<BankLine, "reference" | "description">, propertyName: string): boolean {
+  const property = tokens(propertyName);
+  const houseNumber = property.find((word) => /^\d+[a-z]?$/.test(word));
+  if (!houseNumber) return false;
+  const streetWords = property.filter((word) => /^[a-z]+$/.test(word));
+  const initials = streetWords.map((word) => word[0]).join("");
+  const special = streetWords.filter((word) => word.length >= 4 && !GENERIC.has(word));
+  return [line.reference, line.description].some((text) => {
+    if (!text) return false;
+    const words = tokens(text);
+    if (initials && words.includes(`${houseNumber}${initials}`)) return true; // "127BR-021026"
+    if (!words.includes(houseNumber)) return false;
+    return words.some((word) => word.length >= 4 && !GENERIC.has(word) && special.some((street) => street.startsWith(word) || word.startsWith(street)));
+  });
+}
+
+const inWindow = (line: BankLine, arrear: OverdueTenancy, today: string) =>
+  line.date >= (arrear.earliestDue ? addDays(arrear.earliestDue, -7) : "0000-00-00") && line.date <= today;
+
 // tenancyGuid -> bank line, using each line at most once.
 export function suggestPayments(arrears: OverdueTenancy[], lines: BankLine[], today = ukToday()): Map<string, BankLine> {
   const open = lines.filter((line) => (line.status === "unmatched" || line.status === "partly_matched") && line.amount > 0);
   const used = new Set<string>();
   const result = new Map<string, BankLine>();
+  // 1. Exactly the overdue amount.
   for (const arrear of [...arrears].sort((a, b) => b.daysInArrears - a.daysInArrears)) {
-    const earliest = arrear.earliestDue ? addDays(arrear.earliestDue, -7) : "0000-00-00";
     const candidate = open
-      .filter((line) => !used.has(line.id) && Math.abs(line.amount - arrear.outstanding) < 0.005 && line.date >= earliest && line.date <= today)
+      .filter((line) => !used.has(line.id) && Math.abs(line.amount - arrear.outstanding) < 0.005 && inWindow(line, arrear, today))
       .sort((a, b) => a.date.localeCompare(b.date))[0];
     if (candidate) {
       used.add(candidate.id);
       result.set(arrear.tenancyGuid, candidate);
     }
   }
+  // 2. The reference names the property and the amount is close.
+  for (const line of [...open].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (used.has(line.id)) continue;
+    const arrear = arrears
+      .filter((a) => !result.has(a.tenancyGuid) && line.amount >= a.outstanding * 0.5 && line.amount <= a.outstanding * 1.1 && inWindow(line, a, today) && namesProperty(line, a.propertyName))
+      .sort((a, b) => Math.abs(line.amount - a.outstanding) - Math.abs(line.amount - b.outstanding))[0];
+    if (arrear) {
+      used.add(line.id);
+      result.set(arrear.tenancyGuid, line);
+    }
+  }
   return result;
 }
 
 // Plain-English reason shown with each proposal.
+const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 export function matchReason(arrear: OverdueTenancy, line: BankLine): string {
-  if (!arrear.earliestDue) return "Same amount as the overdue rent.";
+  const gap = Math.round((line.amount - arrear.outstanding) * 100) / 100;
+  const what = Math.abs(gap) < 0.005 ? "Same amount as the overdue rent"
+    : `The reference names ${arrear.propertyName}; ${gbp.format(Math.abs(gap))} ${gap < 0 ? "less" : "more"} than the overdue rent`;
+  if (!arrear.earliestDue) return `${what}.`;
   const days = Math.round((Date.parse(`${line.date}T12:00:00Z`) - Date.parse(`${arrear.earliestDue}T12:00:00Z`)) / 86_400_000);
   const when = days === 0 ? "on the day it was due" : days > 0 ? `${days} ${days === 1 ? "day" : "days"} after it was due` : `${-days} ${days === -1 ? "day" : "days"} before it was due`;
-  return `Same amount as the overdue rent, received ${when}.`;
+  return `${what}, received ${when}.`;
 }
 
 // One cached read of the feed and arrears, shared by the bank feed page and the overview.

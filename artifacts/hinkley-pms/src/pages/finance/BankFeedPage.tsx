@@ -114,7 +114,7 @@ export default function BankFeedPage() {
           )}
           <div className="hh-fin-tiles five" role="group" aria-label="Filter by match status">
             {tile("unmatched", "Unmatched", data.unmatchedCount, `${pence.format(data.unmatchedAmount)}${data.oldestUnmatched ? ` · oldest ${oldestDays} days` : ""}`, "bad")}
-            {tile("suggested", "Possible rent", suggested.length, "Same amount as overdue rent", "info")}
+            {tile("suggested", "Possible rent", suggested.length, "Looks like overdue rent", "info")}
             {tile("matched", "Matched to rent", data.matchedCount, pence.format(data.matchedAmount), "good")}
             {tile("excluded", "Excluded", data.excludedCount, "Not rent", "neutral")}
             {tile("all", "All lines", data.lines.length, "Last 12 months", "neutral")}
@@ -268,7 +268,7 @@ function ReconcilePanel({ lines, unmatched }: { lines: FinanceBankLine[]; unmatc
           })}
         </ol>
       )}
-      <p className="hh-rec-foot">Proposals are worked out here (same amount as the overdue rent, received from a week before it was due). Each one is added to COHO's Actions list every hour and completed once the payment is matched. Linking the payment is done in COHO: Transactions → Reconcile transactions → OK.</p>
+      <p className="hh-rec-foot">Proposals are worked out here: the same amount as the overdue rent, or a reference naming the property with an amount close to it, received from a week before it was due. Each one is added to COHO's Actions list every hour and completed once the payment is matched. Linking the payment is done in COHO: Transactions → Reconcile transactions → OK.</p>
     </section>
   );
 }
