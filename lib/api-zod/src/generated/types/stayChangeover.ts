@@ -20,4 +20,9 @@ export interface StayChangeover {
   sameDay: boolean;
   /** @nullable */
   cleaningFee: number | null;
+  /**
+     * The leaving guest's booking channel (Airbnb, Booking.com, Direct booking…)
+     * @nullable
+     */
+  channel: string | null;
 }

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeftRight, BedDouble, CalendarDays, ChevronDown, ChevronUp, DoorOpen, ExternalLink, LogIn, LogOut, MessageSquare, PlugZap, RefreshCw, ShieldCheck } from "lucide-react";
 import { getGetStayAvailabilityQueryKey, getGetStaysQueryKey, useGetStayAvailability, useGetStays, useSyncStays, type StayAvailability, type StayBooking, type StaysOverview } from "@workspace/api-client-react";
@@ -13,7 +13,11 @@ import "./stays.css";
 
 const SMOOBU_URL = "https://login.smoobu.com";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+// Smoobu gives message times as UK clock time without a zone ("2026-12-03T10:15:00").
+const ukClock = (local: string) => new Date(`${local.slice(0, 19)}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+// Airbnb, Booking.com and the like take the guest's payment themselves, so Smoobu never marks those paid.
+const paidByChannel = (channel: string | null) => !!channel && !/direct|website|manual|owner/i.test(channel);
 const dayLabel = (date: string, today: string) => (date === today ? "Today" : formatDate(date));
 const staysQueryOptions = { query: { queryKey: getGetStaysQueryKey(), refetchInterval: 5 * 60_000, retry: false } };
 export const availabilityQueryOptions = { query: { queryKey: getGetStayAvailabilityQueryKey(), refetchInterval: 10 * 60_000, retry: false } };
@@ -30,18 +34,20 @@ const FILTERS: Record<BookingFilter, { label: string; test: (booking: StayBookin
   notReady: { label: "Not ready to arrive", test: (b, today) => b.arrival >= today && b.arrival <= nextDay(today) && !!b.checks?.issues.length },
 };
 const scrollToId = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+const isFilter = (value: string | null): value is BookingFilter => !!value && value in FILTERS;
 
 export default function StaysPage() {
   const queryClient = useQueryClient();
   const query = useGetStays(staysQueryOptions);
   const sync = useSyncStays();
   const [syncMessage, setSyncMessage] = useState("");
-  const [filter, setFilter] = useState<BookingFilter | null>(null);
+  const show = new URLSearchParams(useSearch()).get("show");
+  const [filter, setFilter] = useState<BookingFilter | null>(() => (isFilter(show) ? show : null));
   const data = query.data;
   const availability = useGetStayAvailability(undefined, { query: { ...availabilityQueryOptions.query, enabled: !!data } });
   // The daily checklist links to /stays#today.
   const loaded = !!data;
-  useEffect(() => { const id = window.location.hash.slice(1); if (loaded && id) requestAnimationFrame(() => scrollToId(id)); }, [loaded]);
+  useEffect(() => { const id = window.location.hash.slice(1) || (isFilter(show) ? "stays-bookings" : ""); if (loaded && id) requestAnimationFrame(() => scrollToId(id)); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (next: BookingFilter) => {
     const turnOff = filter === next;
@@ -160,6 +166,10 @@ function TodayTomorrowPanel({ data, availability }: { data: StaysOverview; avail
   const rows = [...apartments.entries()].map(([key, apartment]) => ({ key, name: apartment.name, today: dayState(apartment.bookings, today), tomorrow: dayState(apartment.bookings, tomorrow) }))
     .sort((a, b) => RANK[a.today.kind] - RANK[b.today.kind] || RANK[a.tomorrow.kind] - RANK[b.tomorrow.kind] || a.name.localeCompare(b.name));
   const count = (kind: DayState["kind"], day: "today" | "tomorrow") => rows.filter((row) => row[day].kind === kind).length;
+  const busy = (state: DayState) => state.kind === "same" || state.kind === "in" || state.kind === "out";
+  const [everyApartment, setEveryApartment] = useState(false);
+  const listed = everyApartment ? rows : rows.filter((row) => busy(row.today) || busy(row.tomorrow));
+  const quiet = rows.filter((row) => !busy(row.today) && !busy(row.tomorrow));
   const summary = (day: "today" | "tomorrow") => `${count("in", day) + count("same", day)} in, ${count("out", day) + count("same", day)} out, ${count("same", day)} same day`;
   return (
     <section className="panel table-panel hh-stay-panel" id="today">
@@ -167,12 +177,13 @@ function TodayTomorrowPanel({ data, availability }: { data: StaysOverview; avail
         <div><div className="panel-title">Today and tomorrow</div><div className="panel-caption">Each apartment, busiest first. Today: {summary("today")}. Tomorrow: {summary("tomorrow")}.</div></div>
         <Link href="/checklist" className="button">Daily checklist</Link>
       </div>
-      {!rows.length ? <div className="empty-state"><BedDouble size={21} /><h3>No apartments yet</h3><p>Run Sync now to read apartments from Smoobu.</p></div> : (
+      {rows.length > 0 && !listed.length && <div className="empty-state"><BedDouble size={21} /><h3>No check-ins or check-outs today or tomorrow</h3></div>}
+      {!rows.length ? <div className="empty-state"><BedDouble size={21} /><h3>No apartments yet</h3><p>Run Sync now to read apartments from Smoobu.</p></div> : !listed.length ? null : (
         <div className="table-wrap">
           <table className="hh-tt">
             <thead><tr><th>Apartment</th><th>Today · {formatDate(today)}</th><th>Tomorrow · {formatDate(tomorrow)}</th></tr></thead>
             <tbody>
-              {rows.map((row) => (
+              {listed.map((row) => (
                 <tr key={row.key} className={row.today.kind === "empty" && row.tomorrow.kind === "empty" ? "quiet" : ""}>
                   <td><strong>{row.name}</strong></td>
                   <DayCell state={row.today} today={today} />
@@ -183,6 +194,12 @@ function TodayTomorrowPanel({ data, availability }: { data: StaysOverview; avail
           </table>
         </div>
       )}
+      {quiet.length > 0 && (
+        <p className="hh-stay-quiet">
+          {everyApartment ? "Showing every apartment." : `${quiet.filter((row) => row.today.kind === "staying").length} other apartments have guests staying and ${quiet.filter((row) => row.today.kind === "empty").length} are empty, with no check-in or check-out today or tomorrow.`}{" "}
+          <button type="button" onClick={() => setEveryApartment(!everyApartment)}>{everyApartment ? "Show only check-ins and check-outs" : "Show every apartment"}</button>
+        </p>
+      )}
     </section>
   );
 }
@@ -191,18 +208,18 @@ function GuestMessagesPanel({ messages }: { messages: StaysOverview["messages"] 
   return (
     <section className="panel hh-stay-panel" id="stays-messages">
       <div className="panel-head">
-        <div><div className="panel-title">Latest guest messages</div><div className="panel-caption">Newest Airbnb, Booking.com and direct conversations in Smoobu{messages.unreadMessages ? ` · ${messages.unreadMessages.toLocaleString("en-GB")} unread there` : ""}</div></div>
-        <a className="button" href={SMOOBU_URL} target="_blank" rel="noreferrer">Reply in Smoobu <ExternalLink size={13} /></a>
+        <div><div className="panel-title">Latest guest messages</div><div className="panel-caption">The 3 newest conversations in Smoobu{messages.unreadMessages ? ` · ${messages.unreadMessages.toLocaleString("en-GB")} unread there` : ""}. Reply in Smoobu.</div></div>
+        <Link href="/messages" className="button">All messages</Link>
       </div>
       {messages.error ? <div className="empty-state"><MessageSquare size={21} /><h3>Messages could not be loaded</h3><p>{messages.error}</p></div>
         : !messages.threads.length ? <div className="empty-state"><MessageSquare size={21} /><h3>No guest messages yet</h3></div>
           : (
             <ul className="hh-stay-threads hh-stay-list">
-              {messages.threads.map((thread, index) => (
+              {messages.threads.slice(0, 3).map((thread, index) => (
                 <li key={thread.bookingId ?? index}>
                   <div>
                     <strong>{thread.guestName ?? "Guest"}</strong>
-                    <small>{[thread.apartmentName, thread.lastMessageAt ? when(thread.lastMessageAt) : null].filter(Boolean).join(" · ")}</small>
+                    <small>{[thread.apartmentName, thread.lastMessageAt ? ukClock(thread.lastMessageAt) : null].filter(Boolean).join(" · ")}</small>
                     {thread.preview && <p>{thread.preview}</p>}
                   </div>
                 </li>
@@ -215,7 +232,7 @@ function GuestMessagesPanel({ messages }: { messages: StaysOverview["messages"] 
 
 function ChangeoversPanel({ data }: { data: StaysOverview }) {
   return (
-    <section className="panel hh-stay-panel">
+    <section className="panel hh-stay-panel" id="stays-changeovers">
       <div className="panel-head"><div><div className="panel-title">Changeovers this week</div><div className="panel-caption">Every departure needs a clean; same-day turnarounds first. The guest's cleaning fee is the cleaning allowance.</div></div></div>
       {!data.changeovers.length ? <div className="empty-state"><ArrowLeftRight size={21} /><h3>No changeovers in the next 7 days</h3></div> : (
         <ul className="hh-stay-list">
@@ -228,7 +245,7 @@ function ChangeoversPanel({ data }: { data: StaysOverview }) {
               </div>
               <div className="hh-stay-co-end">
                 {changeover.sameDay && <span className="status pending">Same day</span>}
-                <span>{changeover.cleaningFee === null ? "—" : pounds.format(changeover.cleaningFee)}</span>
+                {changeover.cleaningFee === null ? <small className="hh-stay-sub" title="Smoobu has no cleaning fee for this booking">No cleaning fee{changeover.channel ? ` (${changeover.channel})` : ""}</small> : <span>{pounds.format(changeover.cleaningFee)}</span>}
               </div>
             </li>
           ))}
@@ -267,7 +284,9 @@ function BookingsPanel({ data, filter, onClear }: { data: StaysOverview; filter:
                 <td>{booking.channel ?? "—"}</td>
                 <td>
                   {booking.price === null ? "—" : pounds.format(booking.price)}
-                  {booking.pricePaid === false && <span className="status overdue hh-stay-unpaid">Unpaid</span>}
+                  {booking.pricePaid === false && (paidByChannel(booking.channel)
+                    ? <small className="hh-stay-sub">Paid via {booking.channel}</small>
+                    : <span className="status overdue hh-stay-unpaid">Unpaid</span>)}
                 </td>
                 {data.guestChecks && <td><GuestChecksCell checks={booking.checks} arrived={booking.arrival <= data.asOf} /></td>}
               </tr>
@@ -290,7 +309,6 @@ function AvailabilityPanel({ query }: { query: { data?: StayAvailability; isLoad
     <section className="panel table-panel hh-stay-panel" id="stays-availability">
       <div className="panel-head">
         <div><div className="panel-title">Availability</div><div className="panel-caption">{data ? `${data.freeTonight} of ${data.apartments.length} apartments free tonight. ` : ""}Free nights for the next 14 nights with the nightly price and minimum stay from Smoobu, set by PriceLabs.</div></div>
-        <a className="button" href={SMOOBU_URL} target="_blank" rel="noreferrer">Open calendar in Smoobu <ExternalLink size={13} /></a>
       </div>
       {query.isLoading ? <div className="empty-state"><CalendarDays size={21} /><h3>Loading availability from Smoobu…</h3></div>
         : query.isError ? <div className="empty-state"><PlugZap size={21} /><h3>Availability could not be loaded</h3><p>{errorText(query.error)}</p></div>
@@ -356,7 +374,7 @@ export function StaysStrip() {
   const query = useGetStays(staysQueryOptions);
   const data = query.data;
   const free = useGetStayAvailability(undefined, { query: { ...availabilityQueryOptions.query, enabled: !!data } }).data;
-  const stat = (label: string, value: number, tone = "") => <div><span>{label}</span><strong className={tone}>{value}</strong></div>;
+  const stat = (href: string, label: string, value: number, tone = "") => <Link href={href} className="hh-strip-stat"><span>{label}</span><strong className={tone}>{value}</strong></Link>;
   return (
     <section className="panel hh-stay-strip" aria-label="Stays">
       <div><div className="panel-title">Stays</div><div className="panel-caption">Today, from Smoobu</div></div>
@@ -365,14 +383,12 @@ export function StaysStrip() {
           : !data ? <div><span>Smoobu isn't connected yet</span></div>
             : (
               <>
-                {stat("Arriving", data.counts.arrivingToday)}
-                {stat("Leaving", data.counts.leavingToday)}
-                {stat("In house", data.counts.inHouse)}
-                {free && stat("Free tonight", free.freeTonight)}
-                {stat("Changeovers this week", data.counts.changeoversThisWeek)}
-                {stat("Guest conversations today", data.messages.threadsToday)}
-                {data.guestChecks && stat("Not ready to arrive", data.counts.notReady, data.counts.notReady ? "warn" : "")}
-                {data.unlinkedApartments > 0 && stat("Apartments not linked", data.unlinkedApartments, "warn")}
+                {stat("/stays?show=arriving", "Arriving", data.counts.arrivingToday)}
+                {stat("/stays?show=leaving", "Leaving", data.counts.leavingToday)}
+                {stat("/stays?show=inHouse", "In house", data.counts.inHouse)}
+                {free && stat("/stays#stays-availability", "Free tonight", free.freeTonight)}
+                {data.guestChecks && stat("/stays?show=notReady", "Not ready to arrive", data.counts.notReady, data.counts.notReady ? "warn" : "")}
+                {stat("/stays#stays-changeovers", "Changeovers this week", data.counts.changeoversThisWeek)}
               </>
             )}
       </div>

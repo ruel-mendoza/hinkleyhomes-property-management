@@ -96,7 +96,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     about: "Which properties and rooms are let, which are empty and what's changing, from COHO.",
     steps: [
       "Check the figures at the top: Let, Vacant, Moving in, Ending, Rent reviews due and the monthly rent roll. Click one to show just those.",
-      "Vacant units show how long they've been empty. Check any that have been empty a long time or say No rent set.",
+      "Vacant units show how long they've been empty. Check any that have been empty a long time or say No rent set. A unit marked Used for Stays has no tenancy in COHO but is let through Smoobu.",
       "Use Tenancy type to show fixed-term, becoming-periodic or periodic tenancies.",
       "Click a property's name to see its rooms, tenants and certificates.",
     ],
@@ -111,6 +111,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Use Changeovers this week to plan cleaning.",
       "Change bookings, prices or messages in Smoobu. This page only reads them.",
     ],
+    tips: ["Unpaid only shows on direct bookings. Airbnb and Booking.com take the guest's payment themselves, so those say Paid via the channel.", "Today and tomorrow lists only apartments with a check-in or check-out. Click Show every apartment to see the rest."],
   },
   "/performance": {
     title: "Performance",

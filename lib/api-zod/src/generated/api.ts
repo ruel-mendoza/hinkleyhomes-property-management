@@ -1492,7 +1492,8 @@ export const GetStaysResponse = zod.object({
   "arrivingGuest": zod.string().nullable(),
   "checkInTime": zod.string().nullable(),
   "sameDay": zod.boolean(),
-  "cleaningFee": zod.number().nullable()
+  "cleaningFee": zod.number().nullable(),
+  "channel": zod.string().nullable().describe('The leaving guest\'s booking channel (Airbnb, Booking.com, Direct booking…)')
 })),
   "messages": zod.object({
   "threadsToday": zod.number().int().describe('Conversations among the newest 25 with a message today.'),

@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, BedDouble, DoorOpen, Download, Search, X } from "lucide-react";
 import type { OccupancyRow as Row } from "@workspace/api-client-react";
-import { getGetOccupancyQueryKey, useGetOccupancy, useGetPerformance, useGetStayAvailability } from "@workspace/api-client-react";
+import { getGetOccupancyQueryKey, getListStayApartmentsQueryKey, useGetOccupancy, useGetPerformance, useGetStayAvailability, useListStayApartments, type StayApartment } from "@workspace/api-client-react";
 import { performanceQuery } from "@/pages/performance/PerformancePage";
 import { availabilityQueryOptions } from "@/pages/stays/StaysPage";
 import { errorText } from "@/components/action-modals";
@@ -55,6 +55,13 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
     );
   }, [data, term, selectedPropertyReference]);
   const today = data?.asOf ?? "";
+  // A COHO unit with no tenancy may be let as a Stays apartment (linked on Properties > Smoobu apartments).
+  const apartments = useListStayApartments({ query: { queryKey: getListStayApartmentsQueryKey(), retry: false, staleTime: 5 * 60_000 } }).data?.items;
+  const staysFor = useMemo(() => {
+    const map = new Map<string, StayApartment[]>();
+    for (const apartment of apartments ?? []) if (apartment.cohoReference) map.set(apartment.cohoReference, [...(map.get(apartment.cohoReference) ?? []), apartment]);
+    return map;
+  }, [apartments]);
   const visible = useMemo(() => inScope.filter((row) => matchesStatus(row, status, today)), [inScope, status, today]);
   const groups = useMemo(() => groupByProperty(visible), [visible]);
 
@@ -67,6 +74,8 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
     occupied: units ? `${Math.round((letUnits / units) * 100)}% of ${units} ${units === 1 ? "unit" : "units"}` : "",
     review: `Overdue or in ${REVIEW_DAYS} days`,
   };
+  const usedForStays = inScope.filter((row) => row.status === "vacant" && staysFor.has(row.propertyReference)).length;
+  if (usedForStays) tileNote.vacant = `Including ${usedForStays} used for Stays`;
 
   const exportCsv = () => {
     downloadText(`hinkley-occupancy-${data?.asOf ?? "export"}.csv`, occupancyCsv(visible));
@@ -153,7 +162,7 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
               return (
                 <tbody key={group.reference}>
                   {!single && <tr className="hh-occ-group"><th colSpan={7} scope="colgroup">{link}</th></tr>}
-                  {group.rows.map((row) => <UnitRow key={row.tenancyGuid ?? `${row.unitReference}-vacant`} row={row} today={today} name={single ? <span className="hh-occ-name">{link}</span> : unitLabel(row)} />)}
+                  {group.rows.map((row) => <UnitRow key={row.tenancyGuid ?? `${row.unitReference}-vacant`} row={row} today={today} stays={row.status === "vacant" ? staysFor.get(row.propertyReference) : undefined} name={single ? <span className="hh-occ-name">{link}</span> : unitLabel(row)} />)}
                 </tbody>
               );
             })}
@@ -164,9 +173,10 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
   );
 }
 
-function UnitRow({ row, today, name }: { row: Row; today: string; name: ReactNode }) {
+function UnitRow({ row, today, name, stays }: { row: Row; today: string; name: ReactNode; stays?: StayApartment[] }) {
   const review = reviewState(row, today);
-  const vacantSince = row.status === "vacant" && row.availableFrom && row.availableFrom <= today ? row.availableFrom : null;
+  const vacantSince = !stays && row.status === "vacant" && row.availableFrom && row.availableFrom <= today ? row.availableFrom : null;
+  const nextArrival = stays?.map((apartment) => apartment.nextArrival).filter((date): date is string => !!date).sort()[0];
   return (
     <tr data-testid={`row-occupancy-${row.tenancyGuid ?? row.unitReference}`}>
       <td>{name}</td>
@@ -183,12 +193,15 @@ function UnitRow({ row, today, name }: { row: Row; today: string; name: ReactNod
           </>
         ) : <span className="secondary-text">—</span>}
       </td>
-      <td className="hh-nowrap">{row.status === "vacant" && row.rent === null ? <span className="status pending">No rent set</span> : rentText(row)}</td>
+      <td className="hh-nowrap">{row.status === "vacant" && row.rent === null ? (stays ? "—" : <span className="status pending">No rent set</span>) : rentText(row)}</td>
       <td className="hh-nowrap">{row.startDate ? formatDate(row.startDate) : "—"}</td>
       <td className="hh-nowrap">{row.fixedTermEnd ? formatDate(row.fixedTermEnd) : "—"}</td>
       <td className="hh-nowrap">{review ? <span className={`status ${review === "overdue" ? "overdue" : "pending"}`}>{review === "overdue" ? `Overdue (${shortDate(row.nextRentReview!)})` : formatDate(row.nextRentReview)}</span> : row.nextRentReview ? formatDate(row.nextRentReview) : "—"}</td>
       <td>
-        <span className={`status ${STATUS_TONE[row.status]}`}>{vacantSince ? `Vacant since ${shortDate(vacantSince)}` : row.status === "vacant" && row.availableFrom ? `Vacant, available ${shortDate(row.availableFrom)}` : statusText(row)}</span>
+        {stays ? <>
+          <span className="status upcoming" title="No tenancy in COHO, but linked to a Stays apartment in Smoobu">Used for Stays</span>
+          <small className="hh-occ-days"><Link href="/stays">{stays.some((apartment) => apartment.inHouse) ? "Guest in tonight" : nextArrival ? `Next guest ${shortDate(nextArrival)}` : "No Stays bookings ahead"}</Link></small>
+        </> : <span className={`status ${STATUS_TONE[row.status]}`}>{vacantSince ? `Vacant since ${shortDate(vacantSince)}` : row.status === "vacant" && row.availableFrom ? `Vacant, available ${shortDate(row.availableFrom)}` : statusText(row)}</span>}
         {vacantSince && <small className="hh-occ-days">{daysBetween(vacantSince, today)} days</small>}
       </td>
     </tr>

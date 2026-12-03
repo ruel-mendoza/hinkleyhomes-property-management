@@ -686,6 +686,7 @@ export async function staysOverview() {
         checkInTime: arriving?.checkInTime ?? null,
         sameDay: Boolean(arriving),
         cleaningFee: leaving.cleaningFee,
+        channel: leaving.channel,
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date) || Number(b.sameDay) - Number(a.sameDay) || a.apartmentName.localeCompare(b.apartmentName));

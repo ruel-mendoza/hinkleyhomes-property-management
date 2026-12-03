@@ -2299,7 +2299,10 @@ components:
           type: boolean
         cleaningFee:
           type: ["number", "null"]
-      required: [date, apartmentName, leavingGuest, checkOutTime, arrivingGuest, checkInTime, sameDay, cleaningFee]
+        channel:
+          description: The leaving guest's booking channel (Airbnb, Booking.com, Direct booking…)
+          type: ["string", "null"]
+      required: [date, apartmentName, leavingGuest, checkOutTime, arrivingGuest, checkInTime, sameDay, cleaningFee, channel]
     GuestThread:
       type: object
       properties:
