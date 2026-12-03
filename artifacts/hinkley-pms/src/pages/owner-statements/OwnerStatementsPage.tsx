@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 import { getGetOwnerStatementsQueryKey, useGetOwnerStatements, type OwnerStatement } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
@@ -33,13 +34,26 @@ function PaidCell({ statement }: { statement: OwnerStatement }) {
   return <td><span className="status overdue">Not in Xero</span></td>;
 }
 
-function flag(statement: OwnerStatement): { tone: string; label: string } | null {
-  const noPayouts = (statement.income ?? 0) > 0 && !statement.hinkleyFee && !statement.housekeeping && !statement.landlordNet && !statement.other;
-  if (noPayouts) return { tone: "overdue", label: "No payouts yet" };
-  if (statement.landlordNet < 0) return { tone: "overdue", label: "Landlord owes" };
-  if (statement.toReview) return { tone: "pending", label: "Needs review" };
-  return null;
+// What the statement needs (worked out on the server, lib/owner-statements.ts).
+const CHECK: Record<OwnerStatement["check"], { tone: string; label: string; hint: string } | null> = {
+  no_payouts: { tone: "overdue", label: "Not split yet", hint: "Rental Ninja hasn't split this income into payouts. Check the statement there." },
+  gap: { tone: "overdue", label: "Doesn't add up", hint: "" },
+  owes: { tone: "overdue", label: "Landlord owes", hint: "Costs are more than the landlord's share." },
+  no_bookings: null,
+  ok: null,
+};
+const ROLE: Record<OwnerStatement["payouts"][number]["role"], string> = { landlord: "Landlord", fee: "Hinkley fee", housekeeping: "Housekeeping", other: "Other" };
+
+// "+12% on October" style comparison; null when there's nothing to compare.
+function change(now: number, before: number | null | undefined, month?: string) {
+  if (before === null || before === undefined || before === 0) return null;
+  const pct = Math.round(((now - before) / Math.abs(before)) * 100);
+  const name = month ? ` on ${new Date(`${month}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" })}` : "";
+  return `${pct > 0 ? "+" : ""}${pct}%${name}`;
 }
+// The statement name only adds something when it isn't just the payee's name.
+const simple = (text: string) => text.toLowerCase().replace(/\b(ltd|limited|statements?)\b/g, "").replace(/[^a-z0-9]/g, "");
+const differentName = (statement: OwnerStatement) => !!statement.statementName && simple(statement.statementName) !== simple(statement.landlord);
 
 export default function OwnerStatementsPage() {
   const months = recentMonths();
@@ -51,6 +65,12 @@ export default function OwnerStatementsPage() {
   const paid = toPay.filter((statement) => statement.payment?.status === "paid");
   const notInXero = toPay.filter((statement) => statement.payment?.status === "missing");
   const notInXeroTotal = notInXero.reduce((sum, statement) => sum + statement.landlordNet, 0);
+  const waiting = toPay.filter((statement) => statement.payment?.status === "waiting").length;
+  const problems = statements.filter((statement) => statement.check === "no_payouts" || statement.check === "gap" || statement.check === "owes").length;
+  const empty = statements.filter((statement) => statement.check === "no_bookings").length;
+  const splitIncome = data ? data.income - data.notSplit.income : 0;
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const toggle = (id: number) => setOpen((current) => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; });
 
   return (
     <>
@@ -71,22 +91,22 @@ export default function OwnerStatementsPage() {
         <div className="panel metric">
           <div className="metric-top">Booking income</div>
           <div className="metric-value">{data ? whole.format(data.income) : "—"}</div>
-          <div className="metric-foot">{data ? `${statements.length} statements` : "From Rental Ninja"}</div>
+          <div className="metric-foot">{data ? [`${statements.length} statements`, change(data.income, data.previous?.income, data.previous?.month)].filter(Boolean).join(" · ") : "From Rental Ninja"}</div>
         </div>
         <div className="panel metric">
           <div className="metric-top">Due to landlords</div>
           <div className="metric-value">{data ? whole.format(data.landlordNet) : "—"}</div>
-          <div className="metric-foot">{data ? `After ${whole.format(data.landlordCosts)} of costs charged to them` : "Landlord payouts"}</div>
+          <div className={`metric-foot${data?.notSplit.count ? " os-warn" : ""}`}>{!data ? "Landlord payouts" : data.notSplit.count ? `Leaves out ${data.notSplit.count} not split yet (${whole.format(data.notSplit.income)} income)` : `After ${whole.format(data.landlordCosts)} of costs charged to them`}</div>
         </div>
         <div className="panel metric">
           <div className="metric-top">Hinkley fees</div>
           <div className="metric-value">{data ? whole.format(data.hinkleyFee) : "—"}</div>
-          <div className="metric-foot">Management and Lettings</div>
+          <div className="metric-foot">{data && splitIncome > 0 ? [`${Math.round((data.hinkleyFee / splitIncome) * 1000) / 10}% of split income`, change(data.hinkleyFee, data.previous?.hinkleyFee, data.previous?.month)].filter(Boolean).join(" · ") : "Management and Lettings"}</div>
         </div>
         <div className="panel metric">
           <div className="metric-top">Landlords paid in Xero</div>
           <div className="metric-value">{data && !data.xeroError ? `${paid.length} of ${toPay.length}` : "—"}</div>
-          <div className="metric-foot">{data?.xeroError ? "Xero couldn't be checked" : notInXero.length ? `${whole.format(notInXeroTotal)} not in Xero yet` : "Management bills and Lettings payments"}</div>
+          <div className="metric-foot">{data?.xeroError ? "Xero couldn't be checked" : notInXero.length ? `${whole.format(notInXeroTotal)} not in Xero yet` : waiting ? `${waiting} due soon: usually paid 5 to 7 days after the month` : "Management bills and Lettings payments"}</div>
         </div>
       </div>
 
@@ -96,7 +116,8 @@ export default function OwnerStatementsPage() {
         <div className="panel-head">
           <div>
             <div className="panel-title">Statements · {monthName(month)}</div>
-            <div className="panel-caption">How each landlord's booking income is split. Costs charged to the landlord are already inside the fee and housekeeping columns.</div>
+            <div className="panel-caption">How each landlord's booking income is split. Costs charged to the landlord are already inside the fee and housekeeping columns. Click a landlord to see each payout.</div>
+            {data && <div className="panel-caption">{problems ? `${problems} ${problems === 1 ? "statement needs" : "statements need"} a look in Rental Ninja.` : "Every statement adds up."}{empty ? ` ${empty} had no bookings.` : ""}{data.toReview ? ` ${data.toReview} of ${statements.length} are still marked to review there.` : ""}</div>}
           </div>
         </div>
         {query.isLoading ? <div className="empty-state"><p>Loading statements from Rental Ninja…</p></div>
@@ -110,18 +131,52 @@ export default function OwnerStatementsPage() {
                     </thead>
                     <tbody>
                       {statements.map((statement) => {
-                        const note = flag(statement);
+                        const note = CHECK[statement.check];
+                        const quiet = statement.check === "no_bookings" || statement.check === "no_payouts";
+                        const expanded = open.has(statement.id);
+                        const vsLast = statement.income !== null ? change(statement.income, statement.previousIncome) : null;
+                        const money = (value: number) => (quiet ? <span className="os-muted">—</span> : pounds.format(value));
                         return (
-                          <tr key={statement.id}>
-                            <td><strong>{statement.landlord}</strong>{statement.feeCompany === "Lettings" && <small>Fee to Lettings</small>}</td>
-                            <td className="num">{statement.income === null ? "Recalculating" : pounds.format(statement.income)}</td>
-                            <td className="num">{statement.landlordCosts ? pounds.format(statement.landlordCosts) : "—"}</td>
-                            <td className="num">{pounds.format(statement.hinkleyFee)}</td>
-                            <td className="num">{pounds.format(statement.housekeeping + statement.other)}</td>
-                            <td className={`num os-net${statement.landlordNet < 0 ? " bad" : ""}`}>{pounds.format(statement.landlordNet)}</td>
-                            <PaidCell statement={statement} />
-                            <td>{note ? <span className={`status ${note.tone}`}>{note.label}</span> : <span className="os-ok">OK</span>}</td>
-                          </tr>
+                          <Fragment key={statement.id}>
+                            <tr className={statement.check === "no_bookings" ? "os-empty" : ""}>
+                              <td>
+                                <button type="button" className="os-name" onClick={() => toggle(statement.id)} aria-expanded={expanded} title="Show each payout">
+                                  {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<strong>{statement.landlord}</strong>
+                                </button>
+                                <small>{[statement.properties > 1 ? `${statement.properties} properties` : statement.properties === 1 ? "1 property" : null, statement.feeCompany === "Lettings" ? "Fee to Lettings" : null].filter(Boolean).join(" · ")}</small>
+                                {differentName(statement) && <small>Statement: {statement.statementName}</small>}
+                              </td>
+                              <td className="num">{statement.income === null ? "Recalculating" : statement.check === "no_bookings" ? <span className="os-muted">No bookings{statement.previousIncome ? <small>{pounds.format(statement.previousIncome)} last month</small> : null}</span> : pounds.format(statement.income)}{vsLast && statement.check !== "no_bookings" && <small>{vsLast} on last month</small>}</td>
+                              <td className="num">{statement.landlordCosts && !quiet ? pounds.format(statement.landlordCosts) : <span className="os-muted">—</span>}</td>
+                              <td className="num">{money(statement.hinkleyFee)}{statement.feeRate !== null && !quiet && <small>{statement.feeRate}%</small>}</td>
+                              <td className="num">{money(statement.housekeeping + statement.other)}</td>
+                              <td className={`num os-net${statement.landlordNet < 0 ? " bad" : ""}`}>{money(statement.landlordNet)}</td>
+                              <PaidCell statement={statement} />
+                              <td>
+                                {note ? <span className={`status ${note.tone}`}>{note.label}</span> : statement.check === "no_bookings" ? <span className="os-muted">No bookings</span> : <span className="os-ok">OK</span>}
+                                {statement.check === "gap" && <small>{statement.unsplit > 0 ? `${pounds.format(statement.unsplit)} of the income isn't in any payout` : `${pounds.format(-statement.unsplit)} more is paid out than came in`}</small>}
+                              </td>
+                            </tr>
+                            {expanded && (
+                              <tr className="os-detail">
+                                <td colSpan={8}>
+                                  {note?.hint && <p className="os-hint">{note.hint}</p>}
+                                  {statement.payouts.length ? (
+                                    <table>
+                                      <thead><tr><th>Paid to</th><th>For</th><th className="num">Share of income</th><th className="num">Costs taken off</th><th className="num">Receives</th></tr></thead>
+                                      <tbody>
+                                        {statement.payouts.map((payout, index) => (
+                                          <tr key={index}><td>{payout.payee}</td><td>{ROLE[payout.role]}</td><td className="num">{pounds.format(payout.income)}</td><td className="num">{payout.costs ? pounds.format(payout.costs) : "—"}</td><td className={`num${payout.net < 0 ? " os-bad" : ""}`}>{pounds.format(payout.net)}</td></tr>
+                                        ))}
+                                        <tr className="os-detail-total"><td colSpan={4}>Paid out in total{statement.income !== null ? ` (income ${pounds.format(statement.income)})` : ""}</td><td className="num">{pounds.format(statement.payouts.reduce((sum, payout) => sum + payout.net, 0))}</td></tr>
+                                      </tbody>
+                                    </table>
+                                  ) : <p className="os-hint">No payouts on this statement.</p>}
+                                  <p className="os-hint">Rental Ninja statement: {statement.name}{statement.previousIncome !== null ? ` · last month's income ${pounds.format(statement.previousIncome)}` : ""}{statement.toReview ? " · marked to review" : ""}</p>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })}
                       {data && (
@@ -180,6 +235,7 @@ export function OwnerStatementsStrip() {
                 <div><span>Statements</span><strong>{data.statements.length}</strong></div>
                 <div><span>Due to landlords</span><strong>{whole.format(data.landlordNet)}</strong></div>
                 <div><span>Hinkley fees</span><strong className="good">{whole.format(data.hinkleyFee)}</strong></div>
+                {data.notSplit.count > 0 && <div><span>Not split yet</span><strong className="warn">{data.notSplit.count}</strong></div>}
                 {!data.xeroError && (() => {
                   const missing = data.statements.filter((statement) => statement.payment?.status === "missing").length;
                   return <div><span>Not in Xero yet</span><strong className={missing ? "warn" : "good"}>{missing}</strong></div>;

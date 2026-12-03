@@ -435,6 +435,19 @@ export const GetOwnerStatementsResponse = zod.object({
   "other": zod.number().describe('Payouts to anyone else (e.g. other cleaners)'),
   "landlordNet": zod.number().describe('What the landlord receives; negative means the landlord owes it'),
   "toReview": zod.boolean(),
+  "statementName": zod.string().describe('The statement\'s name in Rental Ninja without the month and "statements"'),
+  "properties": zod.number().int().describe('How many properties (Rental Ninja rentals) the statement covers'),
+  "feeRate": zod.number().nullable().describe('Hinkley\'s fee as a percentage of the booking income; null when there is no fee or no income'),
+  "check": zod.enum(['no_bookings', 'no_payouts', 'gap', 'owes', 'ok']).describe('no_bookings = no income this month; no_payouts = income not split into payouts yet; gap = payouts don\'t add up to the income; owes = the landlord\'s payout is negative; ok = none of these'),
+  "unsplit": zod.number().describe('Booking income not covered by the payouts (income minus the payouts\' total); about 0 when the statement adds up'),
+  "payouts": zod.array(zod.object({
+  "payee": zod.string(),
+  "role": zod.enum(['landlord', 'fee', 'housekeeping', 'other']).describe('landlord, fee (Hinkley Management or Lettings), housekeeping or other'),
+  "income": zod.number().describe('The payee\'s share of the booking income'),
+  "costs": zod.number().describe('Costs taken off this payee (positive pounds)'),
+  "net": zod.number().describe('What the payee receives')
+})).describe('Each payout on the statement'),
+  "previousIncome": zod.number().nullable().describe('The same statement\'s booking income last month; null when there was none'),
   "payment": zod.union([zod.object({
   "status": zod.enum(['paid', 'billed', 'waiting', 'missing']).describe('paid = a paid bill or a bank payment; billed = a bill not yet paid; waiting = not in Xero but still within 7 days of the period end; missing = not in Xero'),
   "company": zod.string().nullable().describe('Xero company (short name), e.g. Management or Lettings'),
@@ -452,6 +465,16 @@ export const GetOwnerStatementsResponse = zod.object({
   "housekeeping": zod.number(),
   "landlordNet": zod.number(),
   "toReview": zod.number().int(),
+  "notSplit": zod.object({
+  "count": zod.number().int(),
+  "income": zod.number()
+}).describe('Statements with income that Rental Ninja hasn\'t split into payouts yet; they aren\'t in the payout and fee totals'),
+  "previous": zod.union([zod.object({
+  "month": zod.string(),
+  "income": zod.number(),
+  "hinkleyFee": zod.number(),
+  "landlordNet": zod.number()
+}),zod.null()]).describe('Last month\'s totals for comparison; null when Rental Ninja couldn\'t be read for it'),
   "xeroError": zod.string().nullable().describe('Why landlord payouts couldn\'t be checked in Xero; null when the check ran')
 })
 

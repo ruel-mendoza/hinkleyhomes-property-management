@@ -24,3 +24,21 @@
   .os-table th, .os-table td { padding: 9px 10px }
   .os-month { width: 100% }
 }
+
+/* Row details and checks (3 Dec 2026) */
+.os-name { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer }
+.os-name svg { flex: none; color: #79cdb0 }
+.os-table tr.os-empty td { color: #6f7f96 }
+.os-table tr.os-empty td strong { color: #95a2b5 }
+.os-warn { color: #edc16b }
+.os-bad { color: #f08f91 }
+.os-table tr.os-detail > td { padding: 4px 14px 14px 33px; background: #162132 }
+.os-detail table { width: 100%; max-width: 720px; border-collapse: collapse; font-size: 12px }
+.os-detail th, .os-detail td { padding: 6px 10px; border-bottom: 1px solid #29364a; text-align: left }
+.os-detail th { color: #95a2b5; font-weight: 700 }
+.os-detail .num { text-align: right; font-variant-numeric: tabular-nums }
+.os-detail .os-detail-total td { font-weight: 700; color: #e2e9f1; border-bottom: 0 }
+.os-hint { margin: 6px 0; font-size: 12px; color: #a9b6c7 }
+@media (max-width: 760px) {
+  .os-table tr.os-detail > td { padding-left: 14px }
+}

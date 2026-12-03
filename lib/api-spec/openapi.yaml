@@ -2501,12 +2501,57 @@ components:
           type: number
         toReview:
           type: boolean
+        statementName:
+          description: The statement's name in Rental Ninja without the month and "statements"
+          type: string
+        properties:
+          description: How many properties (Rental Ninja rentals) the statement covers
+          type: integer
+        feeRate:
+          description: Hinkley's fee as a percentage of the booking income; null when there is no fee or no income
+          type: ["number", "null"]
+        check:
+          $ref: "#/components/schemas/OwnerStatementCheck"
+        unsplit:
+          description: Booking income not covered by the payouts (income minus the payouts' total); about 0 when the statement adds up
+          type: number
+        payouts:
+          description: Each payout on the statement
+          type: array
+          items:
+            $ref: "#/components/schemas/OwnerStatementPayout"
+        previousIncome:
+          description: The same statement's booking income last month; null when there was none
+          type: ["number", "null"]
         payment:
           description: Where the landlord payout was found in Xero; null when there is nothing to pay or Xero couldn't be checked
           oneOf:
             - $ref: "#/components/schemas/OwnerStatementPayment"
             - type: "null"
-      required: [id, name, landlord, start, end, income, landlordCosts, hinkleyFee, feeCompany, housekeeping, other, landlordNet, toReview, payment]
+      required: [id, name, landlord, start, end, income, landlordCosts, hinkleyFee, feeCompany, housekeeping, other, landlordNet, toReview, statementName, properties, feeRate, check, unsplit, payouts, previousIncome, payment]
+    OwnerStatementCheck:
+      description: "no_bookings = no income this month; no_payouts = income not split into payouts yet; gap = payouts don't add up to the income; owes = the landlord's payout is negative; ok = none of these"
+      type: string
+      enum: [no_bookings, no_payouts, gap, owes, ok]
+    OwnerStatementPayout:
+      type: object
+      properties:
+        payee:
+          type: string
+        role:
+          description: landlord, fee (Hinkley Management or Lettings), housekeeping or other
+          type: string
+          enum: [landlord, fee, housekeeping, other]
+        income:
+          description: The payee's share of the booking income
+          type: number
+        costs:
+          description: Costs taken off this payee (positive pounds)
+          type: number
+        net:
+          description: What the payee receives
+          type: number
+      required: [payee, role, income, costs, net]
     OwnerStatementPaymentStatus:
       description: paid = a paid bill or a bank payment; billed = a bill not yet paid; waiting = not in Xero but still within 7 days of the period end; missing = not in Xero
       type: string
@@ -3175,10 +3220,34 @@ components:
           type: number
         toReview:
           type: integer
+        notSplit:
+          description: Statements with income that Rental Ninja hasn't split into payouts yet; they aren't in the payout and fee totals
+          type: object
+          properties:
+            count:
+              type: integer
+            income:
+              type: number
+          required: [count, income]
+        previous:
+          description: Last month's totals for comparison; null when Rental Ninja couldn't be read for it
+          oneOf:
+            - type: object
+              properties:
+                month:
+                  type: string
+                income:
+                  type: number
+                hinkleyFee:
+                  type: number
+                landlordNet:
+                  type: number
+              required: [month, income, hinkleyFee, landlordNet]
+            - type: "null"
         xeroError:
           description: Why landlord payouts couldn't be checked in Xero; null when the check ran
           type: ["string", "null"]
-      required: [month, asOf, statements, income, landlordCosts, hinkleyFee, housekeeping, landlordNet, toReview, xeroError]
+      required: [month, asOf, statements, income, landlordCosts, hinkleyFee, housekeeping, landlordNet, toReview, notSplit, previous, xeroError]
     StaysOverview:
       type: object
       properties:

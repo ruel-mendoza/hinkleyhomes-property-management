@@ -5,7 +5,9 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { OwnerStatementCheck } from './ownerStatementCheck';
 import type { OwnerStatementPayment } from './ownerStatementPayment';
+import type { OwnerStatementPayout } from './ownerStatementPayout';
 
 export interface OwnerStatement {
   id: number;
@@ -35,6 +37,25 @@ export interface OwnerStatement {
   /** What the landlord receives; negative means the landlord owes it */
   landlordNet: number;
   toReview: boolean;
+  /** The statement's name in Rental Ninja without the month and "statements" */
+  statementName: string;
+  /** How many properties (Rental Ninja rentals) the statement covers */
+  properties: number;
+  /**
+     * Hinkley's fee as a percentage of the booking income; null when there is no fee or no income
+     * @nullable
+     */
+  feeRate: number | null;
+  check: OwnerStatementCheck;
+  /** Booking income not covered by the payouts (income minus the payouts' total); about 0 when the statement adds up */
+  unsplit: number;
+  /** Each payout on the statement */
+  payouts: OwnerStatementPayout[];
+  /**
+     * The same statement's booking income last month; null when there was none
+     * @nullable
+     */
+  previousIncome: number | null;
   /** Where the landlord payout was found in Xero; null when there is nothing to pay or Xero couldn't be checked */
   payment: OwnerStatementPayment | null;
 }

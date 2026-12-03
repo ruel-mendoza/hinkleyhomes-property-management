@@ -280,10 +280,12 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Owner statements",
     about: "Monthly statements for serviced-accommodation landlords, from Rental Ninja, with whether each landlord has been paid in Xero.",
     steps: [
-      "Pick the month.",
-      "Check each statement's payment status: paid, billed, waiting or missing.",
-      "For Not in Xero yet, add the bill or payment in Xero.",
+      "Pick the month. The top figures compare it with the month before.",
+      "Look at the Check column first. Not split yet and Doesn't add up mean the statement needs fixing in Rental Ninja before anyone is paid.",
+      "Click a landlord to see each payout: the landlord, Hinkley's fee, housekeeping and any costs taken off.",
+      "Check each statement's payment: paid, billed, due soon or not in Xero. For Not in Xero yet, add the bill or payment in Xero.",
     ],
+    tips: ["Statements that aren't split yet are left out of Due to landlords and Hinkley fees, so those figures will rise once they're split."],
   },
 };
 

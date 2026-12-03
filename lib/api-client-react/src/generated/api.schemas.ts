@@ -252,6 +252,45 @@ export interface StayAvailability {
 }
 
 /**
+ * no_bookings = no income this month; no_payouts = income not split into payouts yet; gap = payouts don't add up to the income; owes = the landlord's payout is negative; ok = none of these
+ */
+export type OwnerStatementCheck = typeof OwnerStatementCheck[keyof typeof OwnerStatementCheck];
+
+
+export const OwnerStatementCheck = {
+  no_bookings: 'no_bookings',
+  no_payouts: 'no_payouts',
+  gap: 'gap',
+  owes: 'owes',
+  ok: 'ok',
+} as const;
+
+/**
+ * landlord, fee (Hinkley Management or Lettings), housekeeping or other
+ */
+export type OwnerStatementPayoutRole = typeof OwnerStatementPayoutRole[keyof typeof OwnerStatementPayoutRole];
+
+
+export const OwnerStatementPayoutRole = {
+  landlord: 'landlord',
+  fee: 'fee',
+  housekeeping: 'housekeeping',
+  other: 'other',
+} as const;
+
+export interface OwnerStatementPayout {
+  payee: string;
+  /** landlord, fee (Hinkley Management or Lettings), housekeeping or other */
+  role: OwnerStatementPayoutRole;
+  /** The payee's share of the booking income */
+  income: number;
+  /** Costs taken off this payee (positive pounds) */
+  costs: number;
+  /** What the payee receives */
+  net: number;
+}
+
+/**
  * paid = a paid bill or a bank payment; billed = a bill not yet paid; waiting = not in Xero but still within 7 days of the period end; missing = not in Xero
  */
 export type OwnerStatementPaymentStatus = typeof OwnerStatementPaymentStatus[keyof typeof OwnerStatementPaymentStatus];
@@ -337,6 +376,25 @@ export interface OwnerStatement {
   /** What the landlord receives; negative means the landlord owes it */
   landlordNet: number;
   toReview: boolean;
+  /** The statement's name in Rental Ninja without the month and "statements" */
+  statementName: string;
+  /** How many properties (Rental Ninja rentals) the statement covers */
+  properties: number;
+  /**
+     * Hinkley's fee as a percentage of the booking income; null when there is no fee or no income
+     * @nullable
+     */
+  feeRate: number | null;
+  check: OwnerStatementCheck;
+  /** Booking income not covered by the payouts (income minus the payouts' total); about 0 when the statement adds up */
+  unsplit: number;
+  /** Each payout on the statement */
+  payouts: OwnerStatementPayout[];
+  /**
+     * The same statement's booking income last month; null when there was none
+     * @nullable
+     */
+  previousIncome: number | null;
   /** Where the landlord payout was found in Xero; null when there is nothing to pay or Xero couldn't be checked */
   payment: OwnerStatementPayment | null;
 }
@@ -943,6 +1001,24 @@ export interface BillApprovalSettingsInput {
   amountLimit: number | null;
 }
 
+/**
+ * Statements with income that Rental Ninja hasn't split into payouts yet; they aren't in the payout and fee totals
+ */
+export type OwnerStatementsNotSplit = {
+  count: number;
+  income: number;
+};
+
+/**
+ * Last month's totals for comparison; null when Rental Ninja couldn't be read for it
+ */
+export type OwnerStatementsPrevious = {
+  month: string;
+  income: number;
+  hinkleyFee: number;
+  landlordNet: number;
+} | null;
+
 export interface OwnerStatements {
   /** YYYY-MM */
   month: string;
@@ -955,6 +1031,10 @@ export interface OwnerStatements {
   housekeeping: number;
   landlordNet: number;
   toReview: number;
+  /** Statements with income that Rental Ninja hasn't split into payouts yet; they aren't in the payout and fee totals */
+  notSplit: OwnerStatementsNotSplit;
+  /** Last month's totals for comparison; null when Rental Ninja couldn't be read for it */
+  previous: OwnerStatementsPrevious;
   /**
      * Why landlord payouts couldn't be checked in Xero; null when the check ran
      * @nullable

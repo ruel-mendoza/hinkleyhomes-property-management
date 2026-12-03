@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OwnerStatement } from './ownerStatement';
+import type { OwnerStatementsNotSplit } from './ownerStatementsNotSplit';
+import type { OwnerStatementsPrevious } from './ownerStatementsPrevious';
 
 export interface OwnerStatements {
   /** YYYY-MM */
@@ -19,6 +21,10 @@ export interface OwnerStatements {
   housekeeping: number;
   landlordNet: number;
   toReview: number;
+  /** Statements with income that Rental Ninja hasn't split into payouts yet; they aren't in the payout and fee totals */
+  notSplit: OwnerStatementsNotSplit;
+  /** Last month's totals for comparison; null when Rental Ninja couldn't be read for it */
+  previous: OwnerStatementsPrevious;
   /**
      * Why landlord payouts couldn't be checked in Xero; null when the check ran
      * @nullable
