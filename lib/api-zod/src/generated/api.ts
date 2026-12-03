@@ -644,7 +644,7 @@ export const ListCohoActionsResponse = zod.object({
   "noDueDate": zod.number().int(),
   "assigned": zod.number().int(),
   "complianceReminders": zod.number().int().describe('COHO compliance "Add Item" reminders, shown on the Compliance page instead')
-}).describe('Counts for the quick filters, ignoring the category, due and assigned filters (repair reminders left out)'),
+}).describe('Counts for the quick filters within the selected category, ignoring the due and assigned filters (repair reminders left out of "all")'),
   "lastSync": zod.union([zod.object({
   "status": zod.enum(['running', 'succeeded', 'failed']),
   "trigger": zod.string(),

@@ -115,7 +115,8 @@ router.get("/coho/actions", async (req, res): Promise<void> => {
   // Repair reminders live on the Maintenance page, next to their job, so "all" leaves them out,
   // unless searching (a reminder link from the Maintenance page searches for its title).
   const withCategory = category ? [...quick, eq(t.category, category)] : term ? quick : [...quick, ne(t.category, "maintenance")];
-  const summaryScope = term ? shown : [...shown, ne(t.category, "maintenance")];
+  // The quick figures follow the selected tab, so they always match the list.
+  const summaryScope = category ? [...shown, eq(t.category, category)] : term ? shown : [...shown, ne(t.category, "maintenance")];
 
   const db = getDb();
   const [rows, [{ total }], counts, [summary], [{ reminders }], lastSync] = await Promise.all([

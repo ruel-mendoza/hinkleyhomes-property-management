@@ -7,7 +7,7 @@
  */
 
 /**
- * Counts for the quick filters, ignoring the category, due and assigned filters (repair reminders left out)
+ * Counts for the quick filters within the selected category, ignoring the due and assigned filters (repair reminders left out of "all")
  */
 export interface CohoActionSummary {
   overdue: number;

@@ -198,12 +198,12 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
         </Link>
         <Link href="/compliance" className="hh-act-tab hh-act-repairs" data-testid="link-actions-compliance" title="COHO's reminders to add or renew certificates and safety tests are listed on the Compliance page">
           <ShieldCheck size={18} />
-          <span><strong>Compliance reminders</strong><small>{summary ? `${summary.complianceReminders} on Compliance` : "On Compliance"}</small></span>
+          <span><strong>Compliance</strong><small>{summary ? `${summary.complianceReminders} ${summary.complianceReminders === 1 ? "reminder" : "reminders"}` : "Reminders"}</small></span>
           <ArrowRight size={14} className="hh-act-repairs-go" />
         </Link>
       </div>
 
-      <div className="hh-act-quick" role="group" aria-label="Quick filters">
+      {status === "open" && <div className="hh-act-quick" role="group" aria-label="Quick filters">
         {QUICK.map((item) => {
           const value = quickCount(item.key);
           const active = quick === item.key;
@@ -213,7 +213,7 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <section className="panel table-panel">
         <div className="table-toolbar" style={{ flexWrap: "wrap" }}>
@@ -223,7 +223,7 @@ export default function ActionsPage({ selectedPropertyReference: topBarProperty 
             {searchInput && <button className="icon-btn" onClick={() => setSearchInput("")} aria-label="Clear search"><X size={13} /></button>}
           </div>
           <div className="hh-act-filters">
-            <select className="select-control" value={status} onChange={(event) => setStatus(event.target.value as ListCohoActionsStatus)} aria-label="Status">
+            <select className="select-control" value={status} onChange={(event) => { const next = event.target.value as ListCohoActionsStatus; setStatus(next); if (next !== "open") setQuick(null); }} aria-label="Status">
               <option value="open">Open</option>
               <option value="completed">Completed</option>
               <option value="all">All (incl. archived)</option>

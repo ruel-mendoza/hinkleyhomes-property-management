@@ -5655,7 +5655,7 @@ components:
             - type: "null"
       required: [items, page, pageSize, totalCount, hasNextPage, categoryCounts, summary, lastSync]
     CohoActionSummary:
-      description: Counts for the quick filters, ignoring the category, due and assigned filters (repair reminders left out)
+      description: Counts for the quick filters within the selected category, ignoring the due and assigned filters (repair reminders left out of "all")
       type: object
       properties:
         overdue:
