@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { AlertTriangle, ArrowLeftRight, BedDouble, DoorOpen, Download, Search, Users, X } from "lucide-react";
+import { AlertTriangle, BedDouble, DoorOpen, Download, Search, X } from "lucide-react";
+import type { OccupancyRow as Row } from "@workspace/api-client-react";
 import { getGetOccupancyQueryKey, useGetOccupancy, useGetPerformance, useGetStayAvailability } from "@workspace/api-client-react";
 import { performanceQuery } from "@/pages/performance/PerformancePage";
 import { availabilityQueryOptions } from "@/pages/stays/StaysPage";
@@ -9,17 +10,24 @@ import { downloadText, formatDate } from "@/services/properties";
 import {
   STATUS_TILES,
   STATUS_TONE,
+  TERM_FILTERS,
+  REVIEW_DAYS,
+  daysBetween,
   groupByProperty,
   matchesStatus,
+  monthlyRent,
   occupancyCsv,
   rentText,
+  reviewState,
   statusText,
   unitLabel,
   type StatusFilter,
 } from "@/services/occupancy";
 import "./occupancy.css";
 
-const STATUS_KEYS = new Set<string>(["all", ...STATUS_TILES.map((tile) => tile.key)]);
+const STATUS_KEYS = new Set<string>(["all", ...STATUS_TILES.map((tile) => tile.key), ...TERM_FILTERS.map((item) => item.key)]);
+const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
+const shortDate = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export default function OccupancyPage({ selectedPropertyReference }: { selectedPropertyReference?: string }) {
   const search = useSearch();
@@ -46,13 +54,19 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
       (!needle || [row.propertyName, row.unitName, ...row.tenants.map((tenant) => tenant.name), row.tenancyNumber ?? ""].some((value) => value.toLowerCase().includes(needle))),
     );
   }, [data, term, selectedPropertyReference]);
-  const visible = useMemo(() => inScope.filter((row) => matchesStatus(row, status)), [inScope, status]);
+  const today = data?.asOf ?? "";
+  const visible = useMemo(() => inScope.filter((row) => matchesStatus(row, status, today)), [inScope, status, today]);
   const groups = useMemo(() => groupByProperty(visible), [visible]);
 
   const units = new Set(inScope.map((row) => `${row.propertyReference}/${row.unitReference}`)).size;
-  const occupants = inScope.filter((row) => matchesStatus(row, "occupied")).reduce((sum, row) => sum + row.tenants.length, 0);
-  const changes = inScope.filter((row) => row.status === "ending" || row.status === "future").length;
-  const countFor = (key: StatusFilter) => inScope.filter((row) => matchesStatus(row, key)).length;
+  const countFor = (key: StatusFilter) => inScope.filter((row) => matchesStatus(row, key, today)).length;
+  const letRows = inScope.filter((row) => matchesStatus(row, "occupied"));
+  const letUnits = new Set(letRows.map((row) => `${row.propertyReference}/${row.unitReference}`)).size;
+  const rentRoll = letRows.reduce((sum, row) => sum + monthlyRent(row), 0);
+  const tileNote: Partial<Record<StatusFilter, string>> = {
+    occupied: units ? `${Math.round((letUnits / units) * 100)}% of ${units} ${units === 1 ? "unit" : "units"}` : "",
+    review: `Overdue or in ${REVIEW_DAYS} days`,
+  };
 
   const exportCsv = () => {
     downloadText(`hinkley-occupancy-${data?.asOf ?? "export"}.csv`, occupancyCsv(visible));
@@ -83,12 +97,6 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
 
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Occupancy could not be loaded from COHO: {errorText(query.error)}</p>}
 
-      <div className="hh-occ-summary">
-        <div className="hh-occ-sum"><DoorOpen size={17} /><strong>{data ? units : "…"}</strong> {units === 1 ? "unit" : "units"}</div>
-        <div className="hh-occ-sum good"><Users size={17} /><strong>{data ? occupants : "…"}</strong> {occupants === 1 ? "occupant" : "occupants"}</div>
-        <div className={`hh-occ-sum ${changes ? "warn" : ""}`}><ArrowLeftRight size={17} /><strong>{data ? changes || "No" : "…"}</strong> tenancy {changes === 1 ? "change" : "changes"}</div>
-      </div>
-
       <div className="hh-occ-tiles" role="group" aria-label="Filter by tenancy status">
         {STATUS_TILES.map((tile) => {
           const active = status === tile.key;
@@ -99,63 +107,91 @@ export default function OccupancyPage({ selectedPropertyReference }: { selectedP
               className={`hh-occ-tile ${tile.tone} ${active ? "active" : ""}`}
               aria-pressed={active}
               onClick={() => setParams({ status: active ? "all" : tile.key })}
-              title={tile.key === "becoming_periodic" && data ? `Fixed term ends within ${data.becomingPeriodicDays} days` : undefined}
               data-testid={`tile-occupancy-${tile.key}`}
             >
               <strong>{data ? countFor(tile.key) : "…"}</strong>
               <span>{tile.label}</span>
+              {data && tileNote[tile.key] && <small>{tileNote[tile.key]}</small>}
             </button>
           );
         })}
+        <div className="hh-occ-tile neutral static">
+          <strong>{data ? pounds.format(rentRoll) : "…"}</strong>
+          <span>Rent roll a month</span>
+          <small>From the let units</small>
+        </div>
       </div>
 
-      <ul className="hh-occ-legend" aria-label="Tenant bullet colours">
-        <li><i className="joined" aria-hidden="true" /> Using the COHO tenant app</li>
-        <li><i aria-hidden="true" /> Not using the app yet (invited or not invited)</li>
-      </ul>
+      <div className="hh-occ-chips" role="group" aria-label="Filter by tenancy type">
+        <span>Tenancy type:</span>
+        {TERM_FILTERS.map((item) => {
+          const active = status === item.key;
+          return (
+            <button key={item.key} type="button" className={active ? "active" : ""} aria-pressed={active} onClick={() => setParams({ status: active ? "all" : item.key })}
+              title={item.key === "becoming_periodic" && data ? `Fixed term ends within ${data.becomingPeriodicDays} days` : undefined}>
+              {item.label} <span>{data ? countFor(item.key) : "…"}</span>
+            </button>
+          );
+        })}
+        {status !== "all" && <button type="button" onClick={() => setParams({ status: "all" })}>Show all</button>}
+      </div>
 
       <section className="panel table-panel">
         <div className="table-wrap">
           <table className="hh-occ-table">
             <thead>
-              <tr><th>Property / Unit</th><th>Tenant</th><th>Rent</th><th>Start</th><th>Fixed term</th><th>Available</th><th>Status</th></tr>
+              <tr><th>Property / Unit</th><th>Tenant</th><th>Rent</th><th>Start</th><th>Fixed term</th><th>Rent review</th><th>Status</th></tr>
             </thead>
             {query.isLoading ? (
               <tbody><tr><td colSpan={7}><div className="empty-state"><h3>Loading occupancy from COHO…</h3></div></td></tr></tbody>
             ) : !groups.length ? (
               <tbody><tr><td colSpan={7}><div className="empty-state"><h3>No units match</h3><p>Try another status or clear the filter.</p></div></td></tr></tbody>
-            ) : groups.map((group) => (
-              <tbody key={group.reference}>
-                <tr className="hh-occ-group"><th colSpan={7} scope="colgroup"><Link href={`/properties/${encodeURIComponent(group.reference)}`}>{group.name}</Link></th></tr>
-                {group.rows.map((row) => (
-                  <tr key={row.tenancyGuid ?? `${row.unitReference}-vacant`} data-testid={`row-occupancy-${row.tenancyGuid ?? row.unitReference}`}>
-                    <td>{unitLabel(row)}</td>
-                    <td className="hh-occ-tenants">
-                      {row.tenants.length ? (
-                        <>
-                          {row.tenants.map((tenant) => (
-                            <span key={tenant.name} className="hh-occ-tenant">
-                              <i className={tenant.cohoAccount === "joined" ? "joined" : ""} title={tenant.cohoAccount === "joined" ? "Using the COHO app" : `COHO app: ${tenant.cohoAccount ?? "not invited"}`} />
-                              {tenant.name}
-                            </span>
-                          ))}
-                          {row.tenancyNumber && <small>{row.tenancyNumber}</small>}
-                        </>
-                      ) : <span className="secondary-text">—</span>}
-                    </td>
-                    <td className="hh-nowrap">{rentText(row)}</td>
-                    <td className="hh-nowrap">{row.startDate ? formatDate(row.startDate) : "—"}</td>
-                    <td className="hh-nowrap">{row.fixedTermEnd ? formatDate(row.fixedTermEnd) : "—"}</td>
-                    <td className="hh-nowrap">{row.availableFrom ? formatDate(row.availableFrom) : "—"}</td>
-                    <td><span className={`status ${STATUS_TONE[row.status]}`}>{statusText(row)}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
+            ) : groups.map((group) => {
+              // A whole let is one line, the property name being the link; several rooms get a heading row.
+              const single = group.rows.length === 1 && group.rows[0].unitsInProperty === 1;
+              const link = <Link href={`/properties/${encodeURIComponent(group.reference)}`}>{group.name}</Link>;
+              return (
+                <tbody key={group.reference}>
+                  {!single && <tr className="hh-occ-group"><th colSpan={7} scope="colgroup">{link}</th></tr>}
+                  {group.rows.map((row) => <UnitRow key={row.tenancyGuid ?? `${row.unitReference}-vacant`} row={row} today={today} name={single ? <span className="hh-occ-name">{link}</span> : unitLabel(row)} />)}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       </section>
     </>
+  );
+}
+
+function UnitRow({ row, today, name }: { row: Row; today: string; name: ReactNode }) {
+  const review = reviewState(row, today);
+  const vacantSince = row.status === "vacant" && row.availableFrom && row.availableFrom <= today ? row.availableFrom : null;
+  return (
+    <tr data-testid={`row-occupancy-${row.tenancyGuid ?? row.unitReference}`}>
+      <td>{name}</td>
+      <td className="hh-occ-tenants">
+        {row.tenants.length ? (
+          <>
+            {row.tenants.map((tenant) => (
+              <span key={tenant.name} className="hh-occ-tenant">
+                <i className={tenant.cohoAccount === "joined" ? "joined" : ""} title={tenant.cohoAccount === "joined" ? "Green dot: using the COHO tenant app" : `Amber dot: not using the COHO tenant app (${tenant.cohoAccount === "invited" ? "invited" : "not invited"})`} />
+                {tenant.name}
+              </span>
+            ))}
+            {row.tenancyNumber && <small>{row.tenancyNumber}</small>}
+          </>
+        ) : <span className="secondary-text">—</span>}
+      </td>
+      <td className="hh-nowrap">{row.status === "vacant" && row.rent === null ? <span className="status pending">No rent set</span> : rentText(row)}</td>
+      <td className="hh-nowrap">{row.startDate ? formatDate(row.startDate) : "—"}</td>
+      <td className="hh-nowrap">{row.fixedTermEnd ? formatDate(row.fixedTermEnd) : "—"}</td>
+      <td className="hh-nowrap">{review ? <span className={`status ${review === "overdue" ? "overdue" : "pending"}`}>{review === "overdue" ? `Overdue (${shortDate(row.nextRentReview!)})` : formatDate(row.nextRentReview)}</span> : row.nextRentReview ? formatDate(row.nextRentReview) : "—"}</td>
+      <td>
+        <span className={`status ${STATUS_TONE[row.status]}`}>{vacantSince ? `Vacant since ${shortDate(vacantSince)}` : row.status === "vacant" && row.availableFrom ? `Vacant, available ${shortDate(row.availableFrom)}` : statusText(row)}</span>
+        {vacantSince && <small className="hh-occ-days">{daysBetween(vacantSince, today)} days</small>}
+      </td>
+    </tr>
   );
 }
 

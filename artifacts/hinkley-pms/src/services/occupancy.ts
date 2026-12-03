@@ -4,20 +4,38 @@ import { formatDate } from "@/services/properties";
 // Occupancy page helpers. Rows come from GET /api/occupancy (COHO tenancies,
 // rent review and units joined on the server).
 
-export type StatusFilter = OccupancyStatus | "occupied" | "all";
+export type StatusFilter = OccupancyStatus | "occupied" | "review" | "all";
 
+// The main figures (each filters the table) and the smaller tenancy-type filters.
 export const STATUS_TILES: { key: StatusFilter; label: string; tone: string }[] = [
-  { key: "occupied", label: "All tenancies", tone: "neutral" },
-  { key: "fixed_term", label: "Fixed term", tone: "neutral" },
-  { key: "becoming_periodic", label: "Becoming periodic", tone: "neutral" },
-  { key: "periodic", label: "Periodic", tone: "good" },
-  { key: "ending", label: "Ending", tone: "bad" },
-  { key: "future", label: "Moving in", tone: "info" },
+  { key: "occupied", label: "Let", tone: "good" },
   { key: "vacant", label: "Vacant", tone: "warn" },
+  { key: "future", label: "Moving in", tone: "info" },
+  { key: "ending", label: "Ending", tone: "bad" },
+  { key: "review", label: "Rent reviews due", tone: "neutral" },
+];
+export const TERM_FILTERS: { key: StatusFilter; label: string }[] = [
+  { key: "fixed_term", label: "Fixed term" },
+  { key: "becoming_periodic", label: "Becoming periodic" },
+  { key: "periodic", label: "Periodic" },
 ];
 
-export const matchesStatus = (row: OccupancyRow, filter: StatusFilter) =>
-  filter === "all" || (filter === "occupied" ? row.status !== "vacant" && row.status !== "future" : row.status === filter);
+// A rent review is "due" when it's overdue or within this many days.
+export const REVIEW_DAYS = 60;
+const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+export const reviewState = (row: OccupancyRow, today: string): "overdue" | "soon" | null =>
+  !row.nextRentReview || row.status === "vacant" ? null : row.nextRentReview < today ? "overdue" : row.nextRentReview <= plusDays(today, REVIEW_DAYS) ? "soon" : null;
+
+export const matchesStatus = (row: OccupancyRow, filter: StatusFilter, today = "") =>
+  filter === "all" || (filter === "occupied" ? row.status !== "vacant" && row.status !== "future"
+    : filter === "review" ? reviewState(row, today) !== null : row.status === filter);
+
+// Rent as a monthly amount, for the rent roll.
+const PER_MONTH: Record<string, number> = { monthly: 1, weekly: 52 / 12, fortnightly: 26 / 12, "four weekly": 13 / 12, quarterly: 1 / 3, annually: 1 / 12 };
+export const monthlyRent = (row: OccupancyRow) => (row.rent === null ? 0 : row.rent * (PER_MONTH[row.paymentFrequency ?? "monthly"] ?? 1));
+
+// Days between two UK dates.
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
 
 export function statusText(row: OccupancyRow): string {
   switch (row.status) {
@@ -71,7 +89,7 @@ const csvCell = (value: string | number | null) => {
 };
 
 export function occupancyCsv(rows: OccupancyRow[]): string {
-  const header = ["property", "unit", "tenancy", "tenants", "occupants", "rent", "frequency", "start", "fixedTermEnd", "endDate", "availableFrom", "nextRentReview", "status"];
+  const header = ["Property", "Unit", "Tenancy", "Tenants", "Number of tenants", "Rent", "Paid", "Start", "Fixed term ends", "Tenancy ends", "Available from", "Next rent review", "Status"];
   const lines = rows.map((row) =>
     [
       row.propertyName,

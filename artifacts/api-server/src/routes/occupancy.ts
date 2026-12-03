@@ -53,9 +53,18 @@ function tenancyStatus(today: string, start: string | null, end: string | null, 
 
 const occupancyRouter: IRouter = Router();
 
+// The joined result is kept 5 minutes: Occupancy, the Calendar and each
+// property's page all read it, and it costs three paged COHO reads (~1.7 s).
+const CACHE_MS = 5 * 60_000;
+let cached: { at: number; body: unknown } | null = null;
+
 occupancyRouter.get("/occupancy", async (req, res): Promise<void> => {
   if (!cohoApiKey()) {
     res.status(503).json({ error: "COHO_API_KEY is not configured." });
+    return;
+  }
+  if (cached && Date.now() - cached.at < CACHE_MS) {
+    res.json(cached.body);
     return;
   }
   let properties: RecordValue[];
@@ -139,7 +148,9 @@ occupancyRouter.get("/occupancy", async (req, res): Promise<void> => {
     });
   });
 
-  res.json(GetOccupancyResponse.parse({ asOf: today, becomingPeriodicDays: BECOMING_PERIODIC_DAYS, units, rows }));
+  const body = GetOccupancyResponse.parse({ asOf: today, becomingPeriodicDays: BECOMING_PERIODIC_DAYS, units, rows });
+  cached = { at: Date.now(), body };
+  res.json(body);
 });
 
 export default occupancyRouter;

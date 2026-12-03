@@ -93,12 +93,14 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   },
   "/occupancy": {
     title: "Occupancy",
-    about: "Which HMO rooms are let and which are empty, from COHO.",
+    about: "Which properties and rooms are let, which are empty and what's changing, from COHO.",
     steps: [
-      "Use the filters to show let or vacant rooms.",
-      "Check rooms ending soon so they can be re-let in time.",
-      "Click a property to see its rooms and tenants.",
+      "Check the figures at the top: Let, Vacant, Moving in, Ending, Rent reviews due and the monthly rent roll. Click one to show just those.",
+      "Vacant units show how long they've been empty. Check any that have been empty a long time or say No rent set.",
+      "Use Tenancy type to show fixed-term, becoming-periodic or periodic tenancies.",
+      "Click a property's name to see its rooms, tenants and certificates.",
     ],
+    tips: ["The dot next to a tenant is green when they use the COHO tenant app and amber when they don't. Hover over it for more."],
   },
   "/stays": {
     title: "Stays",

@@ -55,3 +55,17 @@
 .hh-occ-card-split a:hover{border-color:#4f9c88}
 .hh-occ-card-split strong{font-size:18px;font-weight:800;color:#e7edf4}
 .hh-occ-card-split strong.warn{color:#f0b35a}
+
+/* One row of figures, tenancy-type chips, one line per whole let (3 Dec 2026) */
+.hh-occ-tiles{grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:10px}
+.hh-occ-tile small{font-size:12px;font-weight:500;opacity:.8;text-align:center}
+.hh-occ-tile.static{cursor:default}.hh-occ-tile.static:hover{transform:none}
+.hh-occ-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 14px;font-size:12px;color:#95a2b5}
+.hh-occ-chips button{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid #33445c;background:none;color:#c0cad8;font:inherit;font-size:12px;cursor:pointer}
+.hh-occ-chips button span{color:#95a2b5}
+.hh-occ-chips button.active{background:#173d35;border-color:#267966;color:#bfeadb}
+.hh-occ-name a{color:#e2e9f1;font-weight:700;text-decoration:none}
+.hh-occ-name a:hover,.hh-occ-name a:focus-visible{color:#79cdb0;text-decoration:underline}
+.hh-occ-days{display:block;margin-top:3px;font-size:12px;color:#95a2b5}
+@media(max-width:1100px){.hh-occ-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.hh-occ-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
