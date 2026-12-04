@@ -509,6 +509,8 @@ export const billDraftWritesTable = pgTable(
     // attached | failed | no_file; null until a created bill has been through the attach step.
     attachment: text("attachment"),
     attempts: integer("attempts").notNull().default(0),
+    // When the invoice email in accounts@ was tagged XERO + the company's tag (live, once created).
+    emailTaggedAt: timestamp("email_tagged_at", { withTimezone: true }),
     // The Xero bill the app sent (or would send), for checking later.
     xeroBody: jsonb("xero_body").$type<Record<string, unknown>>(),
     sentAt: timestamp("sent_at", { withTimezone: true }),

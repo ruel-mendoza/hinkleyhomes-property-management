@@ -3346,12 +3346,14 @@ export const ListDraftBillPlansResponse = zod.object({
 })),
   "emailLink": zod.string().nullable(),
   "beforeStart": zod.boolean().describe('Received before the start date, so it won\'t be sent'),
+  "emailTags": zod.array(zod.string()).describe('The Outlook tags the invoice email gets once the draft is created (live only), e.g. XERO and HH Ltd'),
   "lastResult": zod.union([zod.object({
   "status": zod.string().describe('shadow (test passed) | sent | created | exists (already in Xero) | failed'),
   "mode": zod.enum(['shadow', 'live']),
   "at": zod.string(),
   "error": zod.string().nullable(),
-  "attachment": zod.string().nullable().describe('attached | failed | no_file, once a created bill has been through the attach step')
+  "attachment": zod.string().nullable().describe('attached | failed | no_file, once a created bill has been through the attach step'),
+  "emailTagged": zod.boolean().describe('The invoice email was tagged XERO + the company\'s tag')
 }).describe('The last thing n8n did with this invoice'),zod.null()])
 }))
 })
@@ -3369,6 +3371,7 @@ export const RunDraftBillsResponse = zod.object({
   "alreadyInXero": zod.number().int(),
   "failed": zod.number().int(),
   "attached": zod.number().int(),
+  "emailsTagged": zod.number().int(),
   "error": zod.string().nullable()
 })
 

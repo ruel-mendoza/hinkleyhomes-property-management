@@ -17,6 +17,8 @@ import { companyName, loadCompanyAliases } from "./bill-coding";
 import { lineKey, supplierKey } from "./bill-checks";
 import { billsInXero } from "./bills-in-xero";
 import { readBillApprovers, readDraftBillsWebhookEnv } from "./integrations-env";
+import { logger } from "./logger";
+import { inXeroTags, tagEmailByMessageId } from "./pay-run-tracker";
 
 // Supplier bills > Bill coding > Draft bills: draft bills in Xero through n8n.
 //
@@ -30,7 +32,9 @@ import { readBillApprovers, readDraftBillsWebhookEnv } from "./integrations-env"
 // plans go to the n8n "Create draft bills (PMS-controlled)" workflow, which finds the
 // supplier in that company's Xero and checks the bill isn't there already. Test mode
 // (shadow) stops there. Live, it creates the bill as a DRAFT (nothing is approved or
-// paid), then a second call attaches the invoice file from SharePoint. Results are kept
+// paid), then a second call attaches the invoice file from SharePoint, and the invoice
+// email in accounts@ is tagged XERO + the company's tag (HH Ltd, EDJ Investments...),
+// as staff do by hand. Results are kept
 // in bill_draft_writes; a created bill is saved as the invoice's Xero match, so it moves
 // to In Xero.
 
@@ -69,7 +73,7 @@ function taxTypeFor(net: number | null, vat: number | null, gross: number): stri
 }
 
 export type DraftLine = { description: string; amount: number; accountCode: string | null; taxType: string | null; vatLabel: string | null };
-type LastResult = { status: string; mode: Mode; at: string; error: string | null; attachment: string | null };
+type LastResult = { status: string; mode: Mode; at: string; error: string | null; attachment: string | null; emailTagged: boolean };
 export type DraftPlan = {
   id: string;
   receivedAt: string;
@@ -84,6 +88,8 @@ export type DraftPlan = {
   lines: DraftLine[];
   emailLink: string | null;
   lastResult: LastResult | null;
+  // The Outlook tags the invoice email gets once the draft is created (live only).
+  emailTags: string[];
 };
 // What the run needs on top of what the page shows.
 type FullPlan = DraftPlan & { tenantId: string | null; internetMessageId: string; invoiceDate: string | null; dueDate: string | null };
@@ -214,7 +220,7 @@ type Candidate = Awaited<ReturnType<typeof billsInXero>>["items"][number];
 
 function lastResultOf(write: BillDraftWrite | undefined): LastResult | null {
   if (!write) return null;
-  return { status: write.status, mode: write.mode as Mode, at: (write.doneAt ?? write.sentAt ?? write.updatedAt).toISOString(), error: write.error, attachment: write.attachment };
+  return { status: write.status, mode: write.mode as Mode, at: (write.doneAt ?? write.sentAt ?? write.updatedAt).toISOString(), error: write.error, attachment: write.attachment, emailTagged: !!write.emailTaggedAt };
 }
 
 function planOne(
@@ -231,7 +237,7 @@ function planOne(
     internetMessageId: check?.messageId ?? "", lastResult: lastResultOf(write), invoiceDate: null as string | null, dueDate: null as string | null,
   };
   const held = (tenantId: string | null = null, company: string | null = null, xeroSupplier: string | null = null, lines: DraftLine[] = []): FullPlan =>
-    ({ ...base, tenantId, company, xeroSupplier, status: "held", reasons, readyAt: null, lines });
+    ({ ...base, tenantId, company, xeroSupplier, status: "held", reasons, readyAt: null, lines, emailTags: tenantId ? inXeroTags(tenantId) : [] });
 
   const docs = check?.docs ?? [];
   if (!docs.length) { reasons.push("The invoice's reading isn't linked to this email."); return held(); }
@@ -285,7 +291,7 @@ function planOne(
 
   if (reasons.length) return held(tenantId, tenantName, supplier?.name ?? null, lines);
   const readyAt = new Date(new Date(item.receivedAt).getTime() + WAIT_HOURS * 3_600_000);
-  return { ...base, tenantId, company: tenantName, xeroSupplier: supplier!.name, status: readyAt.getTime() > Date.now() ? "waiting" : "ready", reasons, readyAt: readyAt.toISOString(), lines };
+  return { ...base, tenantId, company: tenantName, xeroSupplier: supplier!.name, status: readyAt.getTime() > Date.now() ? "waiting" : "ready", reasons, readyAt: readyAt.toISOString(), lines, emailTags: inXeroTags(tenantId!) };
 }
 
 // --- Run --------------------------------------------------------------------------
@@ -340,7 +346,7 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
     if (readDraftBillsWebhookEnv().status !== "configured") {
       const details = { trigger, mode, sent: 0, error: "N8N_DRAFT_BILLS_WEBHOOK_URL isn't set." };
       await db.update(integrationSyncRunsTable).set({ status: "failed", finishedAt: new Date(), error: details.error, details }).where(eq(integrationSyncRunsTable.id, run!.id));
-      return { status: "skipped" as const, mode, sent: 0, created: 0, tested: 0, alreadyInXero: 0, failed: 0, attached: 0, error: "The n8n Create draft bills workflow isn't set up yet." };
+      return { status: "skipped" as const, mode, sent: 0, created: 0, tested: 0, alreadyInXero: 0, failed: 0, attached: 0, emailsTagged: 0, error: "The n8n Create draft bills workflow isn't set up yet." };
     }
     const { plans, writeOf } = await planAll();
     const startFrom = s.startFrom?.getTime() ?? null;
@@ -358,7 +364,7 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
       return true;
     }).slice(0, MAX_PER_RUN);
 
-    const counts = { sent: due.length, created: 0, tested: 0, alreadyInXero: 0, failed: 0, attached: 0 };
+    const counts = { sent: due.length, created: 0, tested: 0, alreadyInXero: 0, failed: 0, attached: 0, emailsTagged: 0 };
     const byId = new Map(due.map((plan) => [plan.id, plan]));
     const sentAt = new Date();
     const items = due.map((plan) => ({
@@ -415,6 +421,7 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
     }
 
     counts.attached = await attachFiles();
+    counts.emailsTagged = await tagEmails();
     await db.update(billDraftSettingsTable).set({ lastRunAt: new Date() }).where(eq(billDraftSettingsTable.id, SETTINGS_ID));
     const details = { trigger, mode, ...counts };
     await db.update(integrationSyncRunsTable).set({ status: "succeeded", finishedAt: new Date(), recordsProcessed: due.length, details }).where(eq(integrationSyncRunsTable.id, run!.id));
@@ -426,6 +433,27 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
   } finally {
     running = false;
   }
+}
+
+// Tag the invoice email of each draft the app created (live) XERO + the company's tag,
+// as staff do by hand once a bill is in Xero. Retried on the next run if it fails.
+async function tagEmails(): Promise<number> {
+  const db = getDb();
+  const rows = await db.select({ id: billDraftWritesTable.intakeCheckId, tenantId: billDraftWritesTable.xeroTenantId, messageId: invoiceIntakeChecksTable.internetMessageId })
+    .from(billDraftWritesTable).innerJoin(invoiceIntakeChecksTable, eq(invoiceIntakeChecksTable.id, billDraftWritesTable.intakeCheckId))
+    .where(and(eq(billDraftWritesTable.status, "created"), isNull(billDraftWritesTable.emailTaggedAt)));
+  let tagged = 0;
+  for (const row of rows.slice(0, MAX_PER_RUN)) {
+    try {
+      if (await tagEmailByMessageId(row.messageId, inXeroTags(row.tenantId))) {
+        await db.update(billDraftWritesTable).set({ emailTaggedAt: new Date() }).where(eq(billDraftWritesTable.intakeCheckId, row.id));
+        tagged += 1;
+      }
+    } catch (error) {
+      logger.warn({ err: error, intakeCheckId: row.id }, "Draft bills: invoice email not tagged");
+    }
+  }
+  return tagged;
 }
 
 // Attach the invoice file (saved in SharePoint by the inbox check) to each bill just

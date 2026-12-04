@@ -869,6 +869,8 @@ export interface DraftBillResult {
      * @nullable
      */
   attachment: string | null;
+  /** The invoice email was tagged XERO + the company's tag */
+  emailTagged: boolean;
 }
 
 export interface DraftBillPlan {
@@ -904,6 +906,8 @@ export interface DraftBillPlan {
   emailLink: string | null;
   /** Received before the start date, so it won't be sent */
   beforeStart: boolean;
+  /** The Outlook tags the invoice email gets once the draft is created (live only), e.g. XERO and HH Ltd */
+  emailTags: string[];
   lastResult: DraftBillResult | null;
 }
 
@@ -954,6 +958,7 @@ export interface DraftBillRun {
   alreadyInXero: number;
   failed: number;
   attached: number;
+  emailsTagged: number;
   /** @nullable */
   error: string | null;
 }

@@ -175,7 +175,7 @@ function DraftsList({ query, flash }: { query: { data?: DraftBillPlans; isLoadin
         if (result.status === "skipped") { flash(result.error ?? "Nothing was sent."); return; }
         if (!result.sent) { flash("Nothing to send: no draft is ready, or each was checked in the last day."); return; }
         const parts = result.mode === "live"
-          ? [`${result.created} created in Xero as drafts`, result.attached ? `${result.attached} with the invoice attached` : "", result.alreadyInXero ? `${result.alreadyInXero} already in Xero` : "", result.failed ? `${result.failed} failed` : ""]
+          ? [`${result.created} created in Xero as drafts`, result.attached ? `${result.attached} with the invoice attached` : "", result.emailsTagged ? `${result.emailsTagged} emails tagged` : "", result.alreadyInXero ? `${result.alreadyInXero} already in Xero` : "", result.failed ? `${result.failed} failed` : ""]
           : [`${result.tested} would be created`, result.alreadyInXero ? `${result.alreadyInXero} already in Xero` : "", result.failed ? `${result.failed} couldn't be created` : ""];
         flash(`${result.mode === "live" ? "Sent" : "Tested"} ${result.sent}: ${parts.filter(Boolean).join(", ")}.`);
       },
@@ -224,6 +224,7 @@ function DraftsList({ query, flash }: { query: { data?: DraftBillPlans; isLoadin
                     <small key={index} className="hh-fin-sub">{pence.format(line.amount)} to {line.accountCode ? `account ${line.accountCode}` : "no account"}{line.vatLabel ? `, ${line.vatLabel}` : ""} · {line.description.replace(/\s+/g, " ").slice(0, 60)}</small>
                   ))}
                   {item.lines.length > 3 && <small className="hh-fin-sub">and {item.lines.length - 3} more lines</small>}
+                  {item.status !== "held" && item.emailTags.length > 0 && <small className="hh-fin-sub">Email tagged {item.emailTags.join(" + ")} once created</small>}
                 </td>
                 <td className="hh-chk-summary">
                   <span className={`status ${DRAFT_STATUS[item.status]![1]}`}>{DRAFT_STATUS[item.status]![0]}</span>
@@ -252,7 +253,7 @@ function LastResult({ result }: { result: NonNullable<DraftBillPlans["items"][nu
   if (result.status === "shadow") return <small className="hh-fin-sub">Tested {at}: supplier found in Xero, bill not there yet</small>;
   if (result.status === "sent") return <small className="hh-fin-sub info">Sent to n8n {at}</small>;
   if (result.status === "exists") return <small className="hh-fin-sub">Found in Xero {at}</small>;
-  if (result.status === "created") return <small className="hh-fin-sub">Draft created in Xero {at}{result.attachment === "attached" ? " with the invoice attached" : ""}</small>;
+  if (result.status === "created") return <small className="hh-fin-sub">Draft created in Xero {at}{result.attachment === "attached" ? " with the invoice attached" : ""}{result.emailTagged ? "; email tagged" : ""}</small>;
   return <small className="hh-fin-sub bad">{result.mode === "live" ? "Not created" : "Test failed"} {at}: {result.error ?? "no reason given"}</small>;
 }
 

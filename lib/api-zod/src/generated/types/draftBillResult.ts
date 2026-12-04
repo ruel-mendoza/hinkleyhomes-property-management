@@ -22,4 +22,6 @@ export interface DraftBillResult {
      * @nullable
      */
   attachment: string | null;
+  /** The invoice email was tagged XERO + the company's tag */
+  emailTagged: boolean;
 }

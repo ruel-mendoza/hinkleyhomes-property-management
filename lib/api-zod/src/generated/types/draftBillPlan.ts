@@ -42,5 +42,7 @@ export interface DraftBillPlan {
   emailLink: string | null;
   /** Received before the start date, so it won't be sent */
   beforeStart: boolean;
+  /** The Outlook tags the invoice email gets once the draft is created (live only), e.g. XERO and HH Ltd */
+  emailTags: string[];
   lastResult: DraftBillResult | null;
 }

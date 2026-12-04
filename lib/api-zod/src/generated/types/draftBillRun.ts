@@ -17,6 +17,7 @@ export interface DraftBillRun {
   alreadyInXero: number;
   failed: number;
   attached: number;
+  emailsTagged: number;
   /** @nullable */
   error: string | null;
 }

@@ -2989,11 +2989,16 @@ components:
         beforeStart:
           description: Received before the start date, so it won't be sent
           type: boolean
+        emailTags:
+          description: The Outlook tags the invoice email gets once the draft is created (live only), e.g. XERO and HH Ltd
+          type: array
+          items:
+            type: string
         lastResult:
           oneOf:
             - $ref: "#/components/schemas/DraftBillResult"
             - type: "null"
-      required: [id, receivedAt, supplier, number, total, company, xeroSupplier, status, reasons, readyAt, lines, emailLink, beforeStart, lastResult]
+      required: [id, receivedAt, supplier, number, total, company, xeroSupplier, status, reasons, readyAt, lines, emailLink, beforeStart, lastResult, emailTags]
     DraftBillResult:
       description: The last thing n8n did with this invoice
       type: object
@@ -3011,7 +3016,10 @@ components:
         attachment:
           description: attached | failed | no_file, once a created bill has been through the attach step
           type: ["string", "null"]
-      required: [status, mode, at, error, attachment]
+        emailTagged:
+          description: The invoice email was tagged XERO + the company's tag
+          type: boolean
+      required: [status, mode, at, error, attachment, emailTagged]
     DraftBillRun:
       type: object
       properties:
@@ -3033,9 +3041,11 @@ components:
           type: integer
         attached:
           type: integer
+        emailsTagged:
+          type: integer
         error:
           type: ["string", "null"]
-      required: [status, mode, sent, created, tested, alreadyInXero, failed, attached, error]
+      required: [status, mode, sent, created, tested, alreadyInXero, failed, attached, emailsTagged, error]
     DraftBillSettingsUpdate:
       type: object
       properties:

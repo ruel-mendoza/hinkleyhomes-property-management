@@ -114,7 +114,41 @@ export async function trackBills(bills: TrackerBill[]): Promise<{ byKey: Map<str
 // name. The pay run warns when a bill is in a different Xero company.
 
 const LTD_TENANT = "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef";
-const BUILT_IN_COMPANY_TAGS: Record<string, string> = { "hh ltd": LTD_TENANT, "hhl": LTD_TENANT };
+const HOLDINGS_TENANT = "3ae8a283-c7e0-4287-9bcd-4c2561295890";
+const LETTINGS_TENANT = "47f65b32-d0d7-4417-bb5c-89ff2d93651e";
+const MANAGEMENT_TENANT = "0a290129-b001-4bfb-903d-d27a8ac55738";
+const STAYS_TENANT = "4c807578-e0a7-49ad-9644-8e705aec0c2a";
+const BUILT_IN_COMPANY_TAGS: Record<string, string> = {
+  "hh ltd": LTD_TENANT, "hhl": LTD_TENANT, "edj investments": HOLDINGS_TENANT,
+  "hh lettings": LETTINGS_TENANT, "hh management": MANAGEMENT_TENANT, "hh stays": STAYS_TENANT,
+};
+
+// The Outlook tags staff put on an invoice email once it's in Xero: "XERO" plus the
+// company's tag (4 Dec 2026: HH Ltd and EDJ Investments are the ones in use; the other
+// three companies had none, so HH Lettings / HH Management / HH Stays).
+export const XERO_TAG = "XERO";
+export const EMAIL_COMPANY_TAGS: Record<string, string> = {
+  [LTD_TENANT]: "HH Ltd", [HOLDINGS_TENANT]: "EDJ Investments", [LETTINGS_TENANT]: "HH Lettings", [MANAGEMENT_TENANT]: "HH Management", [STAYS_TENANT]: "HH Stays",
+};
+export const inXeroTags = (tenantId: string): string[] => (EMAIL_COMPANY_TAGS[tenantId] ? [XERO_TAG, EMAIL_COMPANY_TAGS[tenantId]!] : [XERO_TAG]);
+
+// Adds tags to the accounts@ email with this Internet message id, keeping the tags already there.
+// Returns false when the email can't be found (e.g. deleted).
+export async function tagEmailByMessageId(internetMessageId: string, tags: string[]): Promise<boolean> {
+  const filter = encodeURIComponent(`internetMessageId eq '${internetMessageId.replace(/'/g, "''")}'`);
+  const body = await graphGet<{ value?: { id: string; categories?: string[] }[] }>(`/users/${upn()}/messages?$filter=${filter}&$select=id,categories&$top=5`, "The invoice email could not be found");
+  const mails = body.value ?? [];
+  if (!mails.length) return false;
+  for (const mail of mails) {
+    const current = mail.categories ?? [];
+    const missing = tags.filter((tag) => !current.includes(tag));
+    if (!missing.length) continue;
+    await graphSend("PATCH", `/users/${upn()}/messages/${encodeURIComponent(mail.id)}`, { categories: [...current, ...missing] }, "The invoice email could not be tagged");
+  }
+  cache.clear();
+  inboxCache = null;
+  return true;
+}
 const normTag = (value: string) => value.toLowerCase().replace(/hinckley/g, "hinkley").replace(/\blimited\b/g, "ltd").replace(/[^a-z0-9]+/g, " ").trim();
 export type CompanyTag = { tenantId: string; name: string };
 let companyTagCache: { at: number; byTag: Map<string, string> } | null = null;
