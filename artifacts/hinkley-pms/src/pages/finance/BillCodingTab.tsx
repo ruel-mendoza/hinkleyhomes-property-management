@@ -26,6 +26,7 @@ import {
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
+import { TabNote } from "./TabNote";
 import { CompanyTag } from "./XeroLedger";
 
 // Bill coding: the supplier bills the hourly n8n workflow read from Xero, which
@@ -139,7 +140,7 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
           </div>
         </section>
       )}
-      <p className="hh-fin-foot">The n8n "Route A" workflow runs every hour: it reads draft and submitted supplier bills in Xero, reads each bill's file with the AI, and sends the reading here. Bills with other problems (totals that don't match, a bill in the wrong company) are fixed in Xero; they are checked again when they change.</p>
+      <TabNote>The n8n "Route A" workflow runs every hour: it reads draft and submitted supplier bills in Xero, reads each bill's file with the AI, and sends the reading here. Bills with other problems (totals that don't match, a bill in the wrong company) are fixed in Xero; they are checked again when they change.</TabNote>
 
       {answering && <AnswerModal review={answering} onClose={() => setAnswering(null)} onDone={(message) => { setAnswering(null); flash(message); }} />}
       {settingsOpen && <CodingSettingsModal onClose={() => setSettingsOpen(false)} onSaved={(message) => { setSettingsOpen(false); flash(message); }} />}

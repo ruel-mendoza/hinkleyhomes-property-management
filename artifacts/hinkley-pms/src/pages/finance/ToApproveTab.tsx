@@ -7,6 +7,7 @@ import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
 import "./finance.css";
+import { TabNote } from "./TabNote";
 
 // Supplier bills > To approve: bills that are a draft or awaiting approval in
 // Xero, with the checks before approving each. Approvers (BILL_APPROVERS) tick
@@ -159,7 +160,7 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
           <p className="hh-fin-foot">These bills are approved in Xero and their invoice emails are tagged Red, so they can go into New pay run.</p>
         </ModalShell>
       )}
-      <p className="hh-fin-foot">Xero shows these approvals as made by the app's Xero connection; who approved each one is kept here and in the audit log.</p>
+      <TabNote>Xero shows these approvals as made by the app's Xero connection; who approved each one is kept here and in the audit log.</TabNote>
     </>
   );
 }

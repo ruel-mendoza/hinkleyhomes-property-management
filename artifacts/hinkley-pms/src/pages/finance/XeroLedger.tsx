@@ -19,6 +19,7 @@ import {
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { downloadText, formatDate } from "@/services/properties";
+import { TabNote } from "./TabNote";
 import { ReminderBanner, ReminderCell, ReminderSettingsModal, SendReminderModal } from "./ReminderControls";
 import { TellerooFileResult, useTellerooFile } from "./TellerooFile";
 import "./finance.css";
@@ -317,10 +318,10 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
               )}
             </div>
           </section>
-          <p className="hh-fin-foot">
+          <TabNote>
             Read-only from Xero{data ? `, as of ${formatDate(data.asOf)}` : ""}. {isInvoices ? "Follow-ups are kept in this app only; sending invoices is still done in Xero. " : ""}
             Priority comes from the daily check: Act now is high value with medium or high risk, or medium value with high risk. Hover over it to see why.
-          </p>
+          </TabNote>
         </>
       )}
 

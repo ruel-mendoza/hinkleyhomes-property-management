@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { TabNote } from "./TabNote";
 import {
   getGetIntakeFallbackStatusQueryKey,
   getListIntakeChecksQueryKey,
@@ -194,9 +195,9 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
           {grouped.length > shown && <div className="hh-fin-more"><button type="button" className="button" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, grouped.length - shown)} more</button><small className="hh-fin-sub">Showing {shown} of {grouped.length}</small></div>}
         </section>
       )}
-      <p className="hh-fin-foot">
+      <TabNote>
         Every email to accounts@ the intake check has looked at (the latest 500). Accounts shows the team's tags on the email in accounts@: Red is Validated, Telleroo is In Telleroo, Green or Already Paid is Paid, and a company tag such as HH Ltd or EDJ Investments shows as "For …". Saved copies open in SharePoint with your Microsoft 365 login; invoice links open the supplier's invoice page, so check the address before paying anything from it.
-      </p>
+      </TabNote>
 
       {addingAlias?.kind === "company" && <CompanyAliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}
       {addingAlias?.kind === "spelling" && <AliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}

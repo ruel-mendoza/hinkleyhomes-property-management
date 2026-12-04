@@ -18,6 +18,7 @@ import {
 } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
+import { TabNote } from "./TabNote";
 import { CompanyTag } from "./XeroLedger";
 import "./finance.css";
 
@@ -173,9 +174,9 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
           {sorted.length > shown && <div className="hh-fin-more"><button type="button" className="button" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, sorted.length - shown)} more</button><small className="hh-fin-sub">Showing {shown} of {sorted.length}</small></div>}
         </section>
       )}
-      <p className="hh-fin-foot">
+      <TabNote>
         Bank-detail alerts: phone the supplier on a number you already hold before paying. Price alerts compare each bill line's price per unit before VAT with the supplier's usual price over the last year; spend alerts compare last month with the six months before.
-      </p>
+      </TabNote>
 
       {acting && <AlertModal alert={acting.alert} status={acting.status} onClose={() => setActing(null)} onDone={(message) => { setActing(null); flash(message); }} />}
       {verifying && <VerifyBankModal alert={verifying} onClose={() => setVerifying(null)} onDone={(message) => { setVerifying(null); flash(message); }} />}
