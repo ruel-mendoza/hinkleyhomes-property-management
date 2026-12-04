@@ -238,7 +238,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         title: "Supplier bills · To approve",
         about: "Bills that are still a draft or awaiting approval in Xero, checked and approved from here.",
         steps: [
-          "Read the checks on each bill. Red notes stop it being approved here; orange notes are worth a look.",
+          "Read the checks on each bill. Red notes stop it being approved here, for example when its invoice email is tagged paid; orange notes are worth a look.",
           "Open the bill in Xero or the invoice email if anything looks wrong.",
           "Tick the bills that are right and click Approve. Live, they're approved in Xero and the invoice email is tagged Red.",
           "Approved bills move into New pay run on the Pay runs tab.",
@@ -289,8 +289,8 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         title: "Supplier bills · Alerts",
         about: "Changes the daily check found in supplier bills: prices, bank details and spending.",
         steps: [
-          "Bank-detail alerts come first. Phone the supplier on a number you already hold, click the shield and save your phone check.",
-          "A second person then clicks the shield, reads your check and approves it. Only then can the supplier be paid.",
+          "High alerts come first, 50 at a time. For new bank details, phone the supplier on a number you already hold, click Phone check and save it.",
+          "A second person then clicks Approve bank, reads your check and approves it. Only then can the supplier be paid.",
           "For price or spending alerts, check the bill, then resolve or ignore it with a short note.",
         ],
         tips: ["Two different people are always needed: you can't approve your own phone check."],

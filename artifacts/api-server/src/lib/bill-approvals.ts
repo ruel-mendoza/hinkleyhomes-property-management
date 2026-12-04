@@ -101,7 +101,9 @@ async function listFor(staffEmail: string | null) {
     for (const check of checks) (check.startsWith("The invoice total is") ? blocks : warnings).push(check);
     warnings.push(...companyMismatch(bill, track, companiesOf));
     const state = track?.state ?? "unknown";
-    if (state === "telleroo" || state === "paid") warnings.push(`The invoice email is already tagged ${state === "paid" ? "paid" : "Telleroo"} in accounts@. Check it isn't paid already.`);
+    // Tagged paid means the team has already paid it: approving would put it into New pay run again (4 Dec 2026).
+    if (state === "paid") blocks.push("The invoice email is tagged paid in accounts@. If it isn't paid, change the tag first.");
+    if (state === "telleroo") warnings.push("The invoice email is already tagged Telleroo in accounts@. Check it isn't in a pay run already.");
     if (state === "not_validated" && !track?.emails.length) warnings.push("No invoice email found in accounts@ for this bill number.");
     const record = byBill.get(key);
     return {

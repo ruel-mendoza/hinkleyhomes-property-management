@@ -27,7 +27,7 @@ export const aliasKey = (s: unknown) => tokens(s).join(" ");
 const stripDate = (s: unknown) => String(s ?? "").replace(/^\s*\d{1,2}\s*[/.-]{1,2}\s*\d{1,2}(\s*[/.-]{1,2}\s*\d{2,4})?\s*/, "");
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const money = (n: number) => `£${Number(n).toFixed(2)}`;
+const money = (n: number) => `£${Number(n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const containsSeq = (hay: string[], needle: string[]) => {
   if (!needle.length) return false;
   for (let i = 0; i + needle.length <= hay.length; i++) {
@@ -236,7 +236,8 @@ export function planBill(
   const sum = r2(amounts.reduce<number>((a, b) => a + (b ?? 0), 0));
   const allAmounts = !amounts.some((a) => a === null);
   if (totalGross !== null && allAmounts && Math.abs(sum - totalGross) > 0.02) hold("totals_mismatch", `Lines add up to ${money(sum)} but the invoice total is ${money(totalGross)}.`);
-  if (typeof xr.total === "number" && lines.length && allAmounts && Math.abs(sum - xr.total) > 0.02) hold("xero_total_mismatch", `The lines add up to ${money(sum)} but the bill in Xero is ${money(xr.total)}.`);
+  // Only when Xero differs from the invoice too; otherwise it repeats the line above.
+  if (typeof xr.total === "number" && lines.length && allAmounts && Math.abs(sum - xr.total) > 0.02 && (totalGross === null || Math.abs(xr.total - totalGross) > 0.02)) hold("xero_total_mismatch", `The lines add up to ${money(sum)} but the bill in Xero is ${money(xr.total)}.`);
   if (totalGross === null) flag("no_total", "warn", "No invoice total was read, so the lines could not be checked against it.");
   if (!x.invoice_number) flag("missing_invoice_number", "warn", "No invoice number was read.");
   if (!x.invoice_date) flag("missing_invoice_date", "warn", "No invoice date was read; the bill's date in Xero will be used.");

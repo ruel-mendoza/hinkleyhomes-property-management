@@ -308,7 +308,7 @@ export type CheckResult = {
 const esc = (v: unknown) => String(v === null || v === undefined ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const money = (n: number, c: string) => (c && c !== "GBP" ? `${c} ` : "£") + Number(n).toFixed(2);
+const money = (n: number, c: string) => (c && c !== "GBP" ? `${c} ` : "£") + Number(n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const normName = (s: unknown) => String(s || "").toLowerCase().replace(/hinckley/g, "hinkley").replace(/\blimited\b/g, "ltd").replace(/[^a-z0-9]+/g, " ").trim();
 
 const STREET = new Set(["road", "rd", "street", "st", "avenue", "ave", "lane", "ln", "drive", "dr", "close", "place", "court", "ct", "flat", "house", "property", "unit", "es", "e", "s"]);
@@ -339,7 +339,8 @@ function linkInvoice(source: Source, docs: ReadDocument[]): { invoice_number: st
   const platform = LINK_PLATFORMS.find((pl) => dom.includes(pl) || body.toLowerCase().includes(`${pl}.`));
   if (!linkPhrase.test(body) && !linkPhrase.test(subject) && !platform) return null;
   const x = docs.find((d) => d.extraction)?.extraction ?? {};
-  const numM = `${subject}\n${body}`.match(/\binv(?:oice)?\s*(?:no\.?|number|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9\-/]{2,})/i);
+  // An invoice number has a digit in it: "invoices", "investment" or "Invoice reminders" used to give "oices", "estment", "reminders" (4 Dec 2026).
+  const numM = `${subject}\n${body}`.match(/\binvoice\b\s*(?:no\.?|number|id|#)?\s*[:#]?\s*(?=[A-Z0-9\-/]*\d)([A-Z0-9][A-Z0-9\-/]{2,})/i) || `${subject}\n${body}`.match(/\b(INV(?:OICE)?[-#]?\d[A-Z0-9\-/]*)/i);
   const totM = body.match(/total[^£$€\d\n]{0,20}([£$€]\s?[\d,]+(?:\.\d{2})?)/i) || body.match(/([£$€]\s?[\d,]+\.\d{2})/);
   return { invoice_number: x.invoice_number || (numM ? numM[1] : ""), total: x.total_gross != null ? x.total_gross : totM ? totM[1].replace(/\s/g, "") : "", platform: platform || "" };
 }

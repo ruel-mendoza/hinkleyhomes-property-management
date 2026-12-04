@@ -216,7 +216,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
               return (
                 <button key={item.key} type="button" className={`hh-fin-tile button-tile ${amount ? bucketTone(item.key) : ""} ${active ? "active" : ""}`} aria-pressed={active} onClick={() => setParams({ age: active ? "" : item.key })}>
                   <span>{item.label}</span><strong>{pounds.format(amount)}</strong>
-                  <small>{inCompany.filter((row) => item.test(row.daysOverdue)).length} {isInvoices ? "invoices" : "bills"}</small>
+                  <small>{(() => { const n = inCompany.filter((row) => item.test(row.daysOverdue)).length; return `${n} ${isInvoices ? "invoice" : "bill"}${n === 1 ? "" : "s"}`; })()}</small>
                 </button>
               );
             })}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ExternalLink, XCircle } from "lucide-react";
 import {
@@ -28,8 +28,18 @@ export const intakeReviewsQueryOptions = () => ({ query: { queryKey: getListInta
 
 export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }) {
   const query = useListIntakeReviews(intakeReviewsQueryOptions());
-  const [acting, setActing] = useState<{ review: IntakeReview; outcome: IntakeReviewOutcome } | null>(null);
-  const items = query.data?.items ?? [];
+  const [acting, setActing] = useState<{ reviews: IntakeReview[]; outcome: IntakeReviewOutcome } | null>(null);
+  // A reminder or forward of the same email (same sender and subject) shows once, newest first;
+  // Done or Dismiss clears every copy.
+  const groups = useMemo(() => {
+    const byKey = new Map<string, IntakeReview[]>();
+    for (const review of query.data?.items ?? []) {
+      const subject = (review.subject ?? "").toLowerCase().replace(/^((re|fw|fwd)\s*:\s*)+/, "").trim();
+      const key = subject ? `${(review.senderEmail ?? "").toLowerCase()}|${subject}` : review.id;
+      byKey.set(key, [...(byKey.get(key) ?? []), review]);
+    }
+    return Array.from(byKey.values());
+  }, [query.data]);
 
   return (
     <>
@@ -42,13 +52,13 @@ export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }
             <table className="hh-fin-table">
               <thead><tr><th>Email</th><th>Invoice</th><th>Why it needs a person</th><th aria-label="Actions" /></tr></thead>
               <tbody>
-                {items.map((review) => (
+                {groups.map((copies) => { const review = copies[0]; return (
                   <tr key={review.id}>
                     <td>
                       <strong>{review.senderName || review.senderEmail || "Unknown sender"}</strong>
                       {review.senderName && review.senderEmail && <small className="hh-fin-sub">{review.senderEmail}</small>}
                       {review.subject && <small className="hh-fin-sub">{review.subject}</small>}
-                      <small className="hh-fin-sub">Received {when(review.receivedAt ?? review.createdAt)}</small>
+                      <small className="hh-fin-sub">Received {when(review.receivedAt ?? review.createdAt)}{copies.length > 1 ? ` · emailed ${copies.length} times` : ""}</small>
                     </td>
                     <td>
                       <strong>{review.supplierName || "—"}</strong>
@@ -69,12 +79,12 @@ export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }
                     </td>
                     <td className="hh-inv-actions">
                       {review.webLink && <a className="icon-btn" href={review.webLink} target="_blank" rel="noreferrer" title="Open the email in Outlook" aria-label="Open the email in Outlook"><ExternalLink size={15} /></a>}
-                      <button type="button" className="icon-btn" onClick={() => setActing({ review, outcome: "done" })} title="Done: checked and dealt with" aria-label="Mark done"><CheckCircle2 size={15} /></button>
-                      <button type="button" className="icon-btn" onClick={() => setActing({ review, outcome: "dismissed" })} title="Dismiss: not an invoice to deal with" aria-label="Dismiss"><XCircle size={15} /></button>
+                      <button type="button" className="button" onClick={() => setActing({ reviews: copies, outcome: "done" })} title="Checked and dealt with"><CheckCircle2 size={14} /> Done</button>
+                      <button type="button" className="button" onClick={() => setActing({ reviews: copies, outcome: "dismissed" })} title="Not an invoice to deal with"><XCircle size={14} /> Dismiss</button>
                     </td>
                   </tr>
-                ))}
-                {!items.length && <tr><td colSpan={4}><div className="empty-state"><h3>Nothing to review</h3><p>The intake check hasn't sent any invoices that need a person.</p></div></td></tr>}
+                ); })}
+                {!groups.length && <tr><td colSpan={4}><div className="empty-state"><h3>Nothing to review</h3><p>The intake check hasn't sent any invoices that need a person.</p></div></td></tr>}
               </tbody>
             </table>
           </div>
@@ -84,29 +94,34 @@ export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }
         Sent here by the accounts inbox intake check when it can't be sure it read an invoice right, or when asking the supplier to reissue it would be unsafe. The supplier hasn't been contacted. Once marked done or dismissed, once the invoice is in Xero (same invoice number with the same supplier or total), or once its email is tagged Red, Telleroo or paid in accounts@, it is removed from this list.
       </p>
 
-      {acting && <ReviewModal review={acting.review} outcome={acting.outcome} onClose={() => setActing(null)} onDone={(message) => { setActing(null); flash(message); }} />}
+      {acting && <ReviewModal reviews={acting.reviews} outcome={acting.outcome} onClose={() => setActing(null)} onDone={(message) => { setActing(null); flash(message); }} />}
     </>
   );
 }
 
-function ReviewModal({ review, outcome, onClose, onDone }: { review: IntakeReview; outcome: IntakeReviewOutcome; onClose: () => void; onDone: (message: string) => void }) {
+function ReviewModal({ reviews, outcome, onClose, onDone }: { reviews: IntakeReview[]; outcome: IntakeReviewOutcome; onClose: () => void; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
+  const review = reviews[0];
   const [note, setNote] = useState("");
-  const mutation = useResolveIntakeReview({
-    mutation: {
-      onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: getListIntakeReviewsQueryKey() });
-        onDone(outcome === "done" ? "Marked done and removed from the list." : "Dismissed and removed from the list.");
-      },
-    },
-  });
+  const mutation = useResolveIntakeReview();
+  const submit = async () => {
+    try {
+      for (const copy of reviews) await mutation.mutateAsync({ id: copy.id, data: { outcome, note: note.trim() || null } });
+    } catch {
+      return; // shown below from mutation.error
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: getListIntakeReviewsQueryKey() });
+    }
+    const copies = reviews.length > 1 ? ` (all ${reviews.length} copies)` : "";
+    onDone(outcome === "done" ? `Marked done and removed from the list${copies}.` : `Dismissed and removed from the list${copies}.`);
+  };
   const verb = outcome === "done" ? "Mark done" : "Dismiss";
   return (
     <ModalShell
       title={verb}
       caption={[review.supplierName || review.senderName || review.senderEmail, review.invoiceNumber].filter(Boolean).join(" · ")}
       onClose={onClose}
-      onSubmit={(event) => { event.preventDefault(); mutation.mutate({ id: review.id, data: { outcome, note: note.trim() || null } }); }}
+      onSubmit={(event) => { event.preventDefault(); void submit(); }}
       testId="modal-intake-review"
       footer={<>
         <button type="button" className="button" onClick={onClose}>Cancel</button>

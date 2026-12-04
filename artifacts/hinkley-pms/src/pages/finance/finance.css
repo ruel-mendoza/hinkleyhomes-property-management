@@ -22,7 +22,7 @@
 .hh-fin-table .status.na{background:#25324a;color:#95a2b5}
 .hh-fin-link{color:#e2e9f1;font-weight:600;text-decoration:none}
 .hh-fin-link:hover,.hh-fin-link:focus-visible{color:#79cdb0;text-decoration:underline}
-.hh-fin-sub{display:block;font-size:11px;color:#8f9db0;margin-top:2px;white-space:normal}
+.hh-fin-sub{display:block;font-size:12px;color:#8f9db0;margin-top:2px;white-space:normal}
 .hh-fin-sub.warn{color:#edc16b}
 .hh-fin-filter{display:flex;align-items:center;gap:7px;max-width:420px;min-height:38px;margin:14px 0 10px;padding:4px 10px;border:1px solid #314057;border-radius:7px;background:#182337;color:#8492a8}
 .hh-fin-filter input{flex:1;min-width:90px;border:0;outline:0;background:transparent;color:#e0e6ef;font:inherit;font-size:13px;padding:4px 0}
@@ -93,7 +93,7 @@
 .hh-rec-card dd a{color:#e2e9f1;font-weight:700}
 .hh-rec-card.bank{background:#141f30;border:1px solid #2a374d}
 .hh-rec-card.proposal{background:#16304d;border:1px solid #2c4a6e;border-left:4px solid #3987e5}
-.hh-rec-tag{display:inline-block;margin-bottom:8px;padding:2px 8px;border-radius:999px;background:#1f3550;color:#a9c9ef;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.hh-rec-tag{display:inline-block;margin-bottom:8px;padding:2px 8px;border-radius:999px;background:#1f3550;color:#a9c9ef;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
 .hh-rec-reason{margin:8px 0 0;font-size:12px;color:#a9c3e3}
 .hh-rec-find{margin-top:8px;font-size:12px;color:#c9d6e8}
 .hh-rec-find summary{cursor:pointer;color:#79cdb0}
@@ -114,14 +114,14 @@
 .hh-inv-company{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;border:2px solid #2a374d;background:#192538;color:#95a2b5;font:inherit;text-align:left;cursor:pointer;transition:border-color .12s,transform .12s}
 .hh-inv-company span{font-size:12px;font-weight:700}
 .hh-inv-company strong{font-size:18px;font-weight:800;color:#e7edf4;font-variant-numeric:tabular-nums}
-.hh-inv-company small{font-size:11px;color:#8f9db0}
+.hh-inv-company small{font-size:12px;color:#8f9db0}
 .hh-inv-company.has strong{color:#f3c2c4}
 .hh-inv-company:hover{transform:translateY(-1px)}
 .hh-inv-company.active{border-color:#79cdb0;box-shadow:0 0 0 2px #79cdb040}
 .hh-inv-company:focus-visible{outline:2px solid #79cdb0;outline-offset:2px}
 .hh-inv-tabs{display:flex;gap:4px;padding:3px;margin-bottom:14px;border:1px solid #2a374d;border-radius:8px;background:#141f30;width:max-content}
 .hh-inv-tabs button,.hh-inv-tabs a{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border:0;border-radius:6px;background:none;color:#b7c2d1;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none}
-.hh-inv-tabs button span,.hh-inv-tabs a span{min-width:20px;padding:1px 6px;border-radius:999px;background:#25324a;color:#c6d1de;font-size:11px}
+.hh-inv-tabs button span,.hh-inv-tabs a span{min-width:20px;padding:1px 6px;border-radius:999px;background:#25324a;color:#c6d1de;font-size:12px}
 .hh-inv-tabs button.active,.hh-inv-tabs a.active{background:#173d35;color:#a9e6cf}
 .hh-inv-tabs button:focus-visible,.hh-inv-tabs a:focus-visible{outline:2px solid #79cdb0;outline-offset:1px}
 .hh-inv-actions{white-space:nowrap;text-align:right}
@@ -146,7 +146,7 @@
 .hh-rem-banner.live{border-left-color:#3fb37f;background:#173d35}.hh-rem-banner.live>svg{color:#79d0a9}
 .hh-rem-cell{display:flex;flex-direction:column;gap:2px;font-size:12px;min-width:170px;white-space:normal}
 .hh-rem-last{color:#c6d1de}
-.hh-rem-test{margin-left:6px;padding:0 6px;border-radius:999px;background:#403421;color:#edc16b;font-style:normal;font-size:10px;font-weight:800;text-transform:uppercase}
+.hh-rem-test{margin-left:6px;padding:0 6px;border-radius:999px;background:#403421;color:#edc16b;font-style:normal;font-size:12px;font-weight:800;text-transform:uppercase}
 .hh-rem-next{color:#8f9db0}
 .hh-rem-next.due{color:#edc16b;font-weight:700}
 .hh-rem-xero{color:#a9c9ef;cursor:help}
@@ -163,7 +163,7 @@
 .hh-rem-switch.on{border-color:#2a6553;background:#173d3560}
 .hh-rem-switch p{margin:6px 0 0;font-size:12px;color:#95a2b5}
 .hh-rem-switch strong{color:#e7edf4;font-size:14px}
-.hh-rem-hint{display:block;margin-top:3px;font-size:11px;color:#8f9db0;font-weight:500}
+.hh-rem-hint{display:block;margin-top:3px;font-size:12px;color:#8f9db0;font-weight:500}
 .hh-rem-checks{display:flex;flex-direction:column;gap:7px;margin:12px 0}
 .hh-rem-checks label{display:flex;gap:8px;align-items:center;font-size:13px;color:#d0d9e5;cursor:pointer}
 .hh-rem-checks label.disabled{opacity:.55;cursor:not-allowed}
@@ -171,7 +171,7 @@
 .hh-rem-companies{border:0;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .hh-rem-companies label{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:#d0d9e5;cursor:pointer}
 .hh-rem-companies input{width:auto;margin-top:3px}
-.hh-rem-companies small{display:block;color:#8f9db0;font-size:11px}
+.hh-rem-companies small{display:block;color:#8f9db0;font-size:12px}
 
 /* Invoices tables: fixed layout so they fit the page instead of scrolling sideways */
 .hh-inv-table{table-layout:fixed;min-width:760px}
@@ -192,11 +192,11 @@
 
 /* Company tag: colour + name (colour never carries meaning alone) */
 .hh-inv-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
-.hh-co-tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--co) 60%,transparent);background:color-mix(in srgb,var(--co) 18%,transparent);color:#e7edf4;font-size:11px;font-weight:700;line-height:1.5;white-space:nowrap}
+.hh-co-tag{display:inline-flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--co) 60%,transparent);background:color-mix(in srgb,var(--co) 18%,transparent);color:#e7edf4;font-size:12px;font-weight:700;line-height:1.5;white-space:nowrap}
 .hh-co-tag i{width:7px;height:7px;border-radius:50%;background:var(--co);flex:none}
 .hh-co-chip-name{display:inline-flex;align-items:center;gap:6px}
 .hh-co-chip-name i{width:8px;height:8px;border-radius:50%;flex:none}
-.hh-rem-off{align-self:flex-start;padding:1px 7px;border-radius:999px;background:#25324a;border:1px solid #3a4a62;color:#c6d1de;font-size:11px;font-weight:700}
+.hh-rem-off{align-self:flex-start;padding:1px 7px;border-radius:999px;background:#25324a;border:1px solid #3a4a62;color:#c6d1de;font-size:12px;font-weight:700}
 /* Finance checks page */
 .hh-inv-tabs button span.hh-chk-count.bad,.hh-inv-tabs a span.hh-chk-count.bad{background:#5a1f3a;color:#f6cfe0}
 .hh-chk-matrix th[scope=row]{white-space:nowrap}
@@ -296,3 +296,6 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 .hh-fin-hint{margin:-4px 0 14px;font-size:12px;color:#95a2b5}
 .hh-fin-hint a{color:#79cdb0}
 .hh-fin-tile.warn{background:#4a3a1e;border-color:#6b5428}.hh-fin-tile.warn span,.hh-fin-tile.warn small,.hh-fin-tile.warn strong{color:#f3d9a4}
+/* "Show more" under long lists (Inbox, Alerts). */
+.hh-fin-more {display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid #26344a}
+.hh-inv-tabs button span.hh-chk-count.warn,.hh-inv-tabs a span.hh-chk-count.warn{background:#4a3a1c;color:#f1d39a}

@@ -45,6 +45,7 @@ export default function SupplierBillsPage() {
   const openPayRuns = useGetPayRuns(payRunsQueryOptions).data?.open;
   const toApprove = useGetBillApprovals(billApprovalsQueryOptions).data?.bills.length;
   const alerts = useListFinanceAlerts({ status: "open" }, { query: { queryKey: getListFinanceAlertsQueryKey({ status: "open" }), staleTime: 60_000 } }).data;
+  const coding = useListBillReviews({ view: "action" }, { query: { queryKey: getListBillReviewsQueryKey({ view: "action" }), staleTime: 60_000 } }).data?.counts.action;
   const [toast, setToast] = useState("");
   const flash = (message: string) => { setToast(message); setTimeout(() => setToast(""), 4000); };
   // Each tab starts with its own filters.
@@ -69,7 +70,7 @@ export default function SupplierBillsPage() {
       <div className="hh-inv-tabs" role="tablist" aria-label="Supplier bills">
         {tabButton("inbox", "Inbox")}
         {tabButton("review", "For review", reviewOpen !== undefined && <span className={reviewOpen ? "hh-chk-count bad" : ""}>{reviewOpen}</span>)}
-        {tabButton("coding", "Bill coding")}
+        {tabButton("coding", "Bill coding", coding !== undefined && <span className={coding ? "hh-chk-count warn" : ""}>{coding}</span>)}
         {tabButton("approve", "To approve", toApprove !== undefined && <span>{toApprove}</span>)}
         {tabButton("pay", "To pay", bills !== undefined && <span>{bills}</span>)}
         {tabButton("payruns", "Pay runs", !!openPayRuns && <span>{openPayRuns}</span>)}

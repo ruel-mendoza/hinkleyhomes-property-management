@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, RefreshCw, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
 import {
@@ -30,6 +30,8 @@ import "./finance.css";
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const checkRunsQueryOptions = { query: { queryKey: getListCheckRunsQueryKey(), staleTime: 60_000 } };
 
+const PAGE = 50;
+const RANK: Record<string, number> = { high: 0, warn: 1, info: 2 };
 const SEVERITY: Record<string, [string, string]> = { high: ["High", "overdue"], warn: ["Check", "pending"], info: ["Info", "na"] };
 const ALERT_CODES: Record<string, string> = {
   line_price_up: "Price per unit up",
@@ -107,7 +109,15 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
   const query = useListFinanceAlerts({ status }, { query: { queryKey: getListFinanceAlertsQueryKey({ status }), staleTime: 60_000 } });
   const [acting, setActing] = useState<{ alert: FinanceAlert; status: FinanceAlertStatus } | null>(null);
   const [verifying, setVerifying] = useState<FinanceAlert | null>(null);
-  const items = query.data?.items ?? [];
+  // Open alerts: high first, then newest. 50 at a time, so the list stays workable.
+  const sorted = useMemo(() => {
+    const all = query.data?.items ?? [];
+    return status === "open" ? [...all].sort((a, b) => (RANK[a.severity] ?? 3) - (RANK[b.severity] ?? 3) || b.createdAt.localeCompare(a.createdAt)) : all;
+  }, [query.data, status]);
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [status]);
+  const items = sorted.slice(0, shown);
+  const showStatus = status !== "open";
 
   return (
     <>
@@ -127,7 +137,7 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
         <section className="panel table-panel">
           <div className="table-wrap">
             <table className="hh-fin-table">
-              <thead><tr><th>Alert</th><th>What was found</th><th>Raised</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+              <thead><tr><th>Alert</th><th>What was found</th><th>Raised</th>{showStatus && <th>Status</th>}<th aria-label="Actions" /></tr></thead>
               <tbody>
                 {items.map((alert) => (
                   <tr key={alert.id}>
@@ -138,28 +148,29 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
                     </td>
                     <td className="hh-chk-summary">{alert.summary}</td>
                     <td className="hh-nowrap">{when(alert.createdAt)}</td>
-                    <td>
+                    {showStatus && <td>
                       <span className={`status ${alert.status === "open" ? "pending" : alert.status === "resolved" ? "completed" : "na"}`}>{alert.status === "open" ? "Open" : alert.status === "resolved" ? "Resolved" : "Ignored"}</span>
                       {alert.resolvedBy && <small className="hh-fin-sub">{alert.resolvedBy}{alert.resolvedAt ? ` · ${when(alert.resolvedAt)}` : ""}</small>}
                       {alert.resolution && <small className="hh-fin-sub">{alert.resolution}</small>}
-                    </td>
+                    </td>}
                     <td className="hh-inv-actions">
                       {alert.status === "open" ? (
                         <>
-                          {alert.canVerifyBank && <button type="button" className="icon-btn" onClick={() => setVerifying(alert)} title={alert.bankCheck ? `Approve bank details: phone check done by ${alert.bankCheck.by}` : "Phone check: you phoned the supplier and they confirmed the bank details"} aria-label="Verify bank details" data-testid="button-verify-bank"><ShieldCheck size={15} /></button>}
-                          <button type="button" className="icon-btn" onClick={() => setActing({ alert, status: "resolved" })} title="Resolve: checked and dealt with" aria-label="Resolve alert"><CheckCircle2 size={15} /></button>
-                          <button type="button" className="icon-btn" onClick={() => setActing({ alert, status: "ignored" })} title="Ignore: not a problem" aria-label="Ignore alert"><XCircle size={15} /></button>
+                          {alert.canVerifyBank && <button type="button" className="button" onClick={() => setVerifying(alert)} title={alert.bankCheck ? `Approve bank details: phone check done by ${alert.bankCheck.by}` : "Phone check: you phoned the supplier and they confirmed the bank details"} aria-label="Verify bank details" data-testid="button-verify-bank"><ShieldCheck size={14} /> {alert.bankCheck ? "Approve bank" : "Phone check"}</button>}
+                          <button type="button" className="button" onClick={() => setActing({ alert, status: "resolved" })} title="Checked and dealt with"><CheckCircle2 size={14} /> Resolve</button>
+                          <button type="button" className="button" onClick={() => setActing({ alert, status: "ignored" })} title="Not a problem"><XCircle size={14} /> Ignore</button>
                         </>
                       ) : (
-                        <button type="button" className="icon-btn" onClick={() => setActing({ alert, status: "open" })} title="Reopen" aria-label="Reopen alert"><RotateCcw size={15} /></button>
+                        <button type="button" className="button" onClick={() => setActing({ alert, status: "open" })}><RotateCcw size={14} /> Reopen</button>
                       )}
                     </td>
                   </tr>
                 ))}
-                {!items.length && <tr><td colSpan={5}><div className="empty-state"><h3>No alerts</h3><p>{status === "open" ? "Nothing is waiting to be checked." : "No alerts with this status."}</p></div></td></tr>}
+                {!items.length && <tr><td colSpan={showStatus ? 5 : 4}><div className="empty-state"><h3>No alerts</h3><p>{status === "open" ? "Nothing is waiting to be checked." : "No alerts with this status."}</p></div></td></tr>}
               </tbody>
             </table>
           </div>
+          {sorted.length > shown && <div className="hh-fin-more"><button type="button" className="button" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, sorted.length - shown)} more</button><small className="hh-fin-sub">Showing {shown} of {sorted.length}</small></div>}
         </section>
       )}
       <p className="hh-fin-foot">

@@ -93,7 +93,7 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
             <button type="button" className="button primary" disabled={!chosen.length || approve.isPending} onClick={() => approve.mutate({ data: { bills: chosen.map(({ tenantId, billId }) => ({ tenantId, billId })) } })} data-testid="button-approve-bills">
               <CheckCircle2 size={14} /> {approve.isPending ? (live ? "Approving in Xero…" : "Recording…") : chosen.length ? `${live ? "Approve in Xero" : "Approve (test mode)"}: ${chosen.length} · ${pounds.format(total)}` : "Pick bills to approve"}
             </button>
-            {approvable.length > 0 && <button type="button" className="button" onClick={() => setPicked(chosen.length === approvable.length ? new Set() : new Set(approvable.map(key)))}>{chosen.length === approvable.length ? "Untick all" : `Tick all without problems (${approvable.length})`}</button>}
+            {approvable.length > 0 && <button type="button" className="button" onClick={() => setPicked(chosen.length === approvable.length ? new Set() : new Set(approvable.map(key)))}>{chosen.length === approvable.length ? "Untick all" : `Tick all that can be approved (${approvable.length})`}</button>}
           </div>
         )}
       </section>

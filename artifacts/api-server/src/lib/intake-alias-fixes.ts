@@ -21,6 +21,17 @@ type StoredIssues = { issues?: { issues?: Issue[] }[]; review?: Issue[] };
 const COMPANY_CODES = new Set(["bill_to_wrong", "alias_file_unreadable"]);
 const SPELLING_CODES = new Set(["property_incomplete"]);
 
+// Names too vague to become an alias are not suggested (4 Dec 2026: "Ed", "Accounts", "Lora",
+// "13 Wood Street" were offered as company names, "38b" as a spelling). A company name needs two
+// words or a company word and can't start with a house number; a spelling needs a real word
+// besides flat, room or unit. Names already added still show as covered.
+const COMPANY_WORD = /\b(ltd|limited|llp|plc|group|investments?|holdings|homes|properties|property)\b/i;
+const ROOM_WORD = /^(flat|room|unit|apartment|apt|floor)$/i;
+export function suggestible(kind: AliasFix["kind"], text: string): boolean {
+  if (kind === "company") return !/^\d/.test(text) && (text.split(" ").length >= 2 || COMPANY_WORD.test(text));
+  return text.split(" ").some((word) => /^[a-z]{3,}$/i.test(word) && !ROOM_WORD.test(word));
+}
+
 export type AliasLookup = {
   company: (name: string) => string;
   spelling: (text: string) => string;
@@ -56,12 +67,14 @@ export function aliasFixesFor(row: { verdict: string; billTo: string | null; iss
   const all: Issue[] = [...(stored.issues ?? []).flatMap((doc) => doc?.issues ?? []), ...(stored.review ?? [])];
   const fixes: AliasFix[] = [];
   const seen = new Set<string>();
+  let vague = false; // a problem whose name is too vague to suggest still needs a corrected invoice
   const add = (kind: AliasFix["kind"], text: string) => {
     const clean = text.replace(/\s+/g, " ").trim();
     const key = `${kind}|${clean.toLowerCase()}`;
     if (!clean || seen.has(key)) return;
     seen.add(key);
     const means = kind === "company" ? lookup.company(clean) : lookup.spelling(clean);
+    if (!means && !suggestible(kind, clean)) { vague = true; return; }
     fixes.push({ kind, text: clean, added: !!means, means: means || null });
   };
   let otherProblems = false;
@@ -71,6 +84,6 @@ export function aliasFixesFor(row: { verdict: string; billTo: string | null; iss
     else if (SPELLING_CODES.has(code)) for (const line of issue.lines ?? []) add("spelling", String(line?.reference ?? ""));
     else otherProblems = true;
   }
-  const fixedByAlias = row.verdict === "bounce" && !otherProblems && fixes.length > 0 && fixes.every((fix) => fix.added);
+  const fixedByAlias = row.verdict === "bounce" && !otherProblems && !vague && fixes.length > 0 && fixes.every((fix) => fix.added);
   return { aliasFixes: fixes, fixedByAlias };
 }

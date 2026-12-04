@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import {
@@ -24,10 +24,11 @@ import "./finance.css";
 // looked at, what it decided, and where to open the invoice: the copy it saved
 // to SharePoint, or the invoice link from Xero, QuickBooks and the like.
 
+const PAGE = 50;
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-const FILTERS: [IntakeCheckFilter, string][] = [["invoices", "All invoices"], ["pass", "Passed"], ["bounce", "Bounced"], ["fixed", "Fixed by alias"], ["review", "For review"], ["not_invoice", "Not invoices"]];
+const FILTERS: [IntakeCheckFilter, string][] = [["invoices", "All invoices"], ["pass", "Passed"], ["bounce", "Bounced"], ["fixed", "Fixed by alias"], ["review", "Sent for review"], ["not_invoice", "Not invoices"]];
 const VERDICT: Record<string, [string, string]> = {
   pass: ["Passed", "completed"],
   bounce: ["Bounced", "overdue"],
@@ -89,7 +90,25 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
     const rows = query.data?.items ?? [];
     return needle ? rows.filter((row) => [row.senderEmail, row.subject, row.supplierName, row.invoiceNumber, row.billTo].some((value) => value?.toLowerCase().includes(needle))) : rows;
   }, [query.data, term]);
-  const items = tag && showTracker ? searched.filter((row) => row.tracker === tag) : searched;
+  const filtered = tag && showTracker ? searched.filter((row) => row.tracker === tag) : searched;
+  // The same invoice emailed again (a forward, a reminder) shows once: the newest, with how many times it came in.
+  const grouped = useMemo(() => {
+    const byInvoice = new Map<string, { row: (typeof filtered)[number]; times: number }>();
+    const out: { row: (typeof filtered)[number]; times: number }[] = [];
+    for (const row of filtered) {
+      const number = (row.invoiceNumber ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const key = /\d/.test(number) ? `${(row.supplierName ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${number}` : "";
+      const seen = key ? byInvoice.get(key) : undefined;
+      if (seen) { seen.times += 1; continue; }
+      const entry = { row, times: 1 };
+      if (key) byInvoice.set(key, entry);
+      out.push(entry);
+    }
+    return out;
+  }, [filtered]);
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [verdict, term, tag]);
+  const items = grouped.slice(0, shown);
   const tagCount = (key: IntakeTracker) => searched.filter((row) => row.tracker === key).length;
   const countFor = (key: IntakeCheckFilter) => (!counts ? null : key === "invoices" ? counts.pass + counts.bounce + counts.fixed + counts.review : key === "all" ? null : counts[key]);
 
@@ -131,14 +150,14 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
             <table className="hh-fin-table">
               <thead><tr><th>Email</th><th>Invoice</th><th className="num">Total</th><th>Result</th>{showTracker && <th>Accounts</th>}<th>Open</th></tr></thead>
               <tbody>
-                {items.map((row) => {
+                {items.map(({ row, times }) => {
                   const result = VERDICT[row.fixedByAlias ? "fixed" : row.verdict] ?? [row.verdict, "na"];
                   return (
                     <tr key={row.id}>
                       <td className="hh-chk-summary">
                         <strong>{row.senderEmail ?? "Unknown sender"}</strong>
                         {row.subject && <small className="hh-fin-sub">{row.subject}</small>}
-                        <small className="hh-fin-sub">Checked {when(row.processedAt)}{row.checkedBy === "pms" ? " by the PMS (backup)" : ""}</small>
+                        <small className="hh-fin-sub">Checked {when(row.processedAt)}{row.checkedBy === "pms" ? " by the PMS (backup)" : ""}{times > 1 ? ` · emailed ${times} times` : ""}</small>
                       </td>
                       <td className="hh-chk-summary">
                         <strong>{row.supplierName || "—"}</strong>
@@ -172,6 +191,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
               </tbody>
             </table>
           </div>
+          {grouped.length > shown && <div className="hh-fin-more"><button type="button" className="button" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, grouped.length - shown)} more</button><small className="hh-fin-sub">Showing {shown} of {grouped.length}</small></div>}
         </section>
       )}
       <p className="hh-fin-foot">
