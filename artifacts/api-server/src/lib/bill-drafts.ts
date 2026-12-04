@@ -352,8 +352,9 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
       if (!w) return true;
       if (w.status === "created" || w.status === "exists") return false;
       if (w.status === "sent" && w.sentAt && now - w.sentAt.getTime() < 30 * 60_000) return false;
-      // Test mode checks each draft once a day; live always sends one that wasn't created yet.
-      if (mode === "shadow" && w.mode === "shadow" && now - w.updatedAt.getTime() < RETEST_HOURS * 3_600_000) return false;
+      // Test mode checks a passed draft again once a day, and a failed one (e.g. Xero busy) on the next run;
+      // live always sends one that wasn't created yet.
+      if (mode === "shadow" && w.mode === "shadow" && w.status === "shadow" && now - w.updatedAt.getTime() < RETEST_HOURS * 3_600_000) return false;
       return true;
     }).slice(0, MAX_PER_RUN);
 
