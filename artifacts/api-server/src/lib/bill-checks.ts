@@ -169,7 +169,9 @@ export function priceFlags(bill: IncomingBill, history: PastBill[], opts: CheckO
   // 1. The same kind of line from the same supplier, compared with its usual unit price.
   const seen = new Set<string>();
   for (const line of pricedLines(historyLines(bill))) {
-    if (seen.has(line.key)) continue;
+    // "bookings" lines are booking payouts to the Stays/Management side, not a supplier's price, so a
+    // per-unit comparison means nothing (4 Dec 2026: Live in Luxury, ESK, Florin & Richard were "up 77%").
+    if (seen.has(line.key) || /^bookings?$/i.test(line.key.trim())) continue;
     seen.add(line.key);
     const prices = past.flatMap((h) => pricedLines(h.lines).filter((l) => l.key === line.key).map((l) => l.unitPrice));
     if (prices.length < opts.minHistory) continue;
@@ -211,6 +213,11 @@ export function ukAccount(bank: BankDetails | null): UkAccount | null {
   const accountNumber = String(bank?.accountNumber ?? "").replace(/\D/g, "");
   return sortCode.length === 6 && accountNumber.length >= 6 && accountNumber.length <= 10 ? { sortCode, accountNumber } : null;
 }
+
+// Xero bills booked to a placeholder contact ("No Contact", "Unknown supplier") come from many
+// different suppliers, so their prices and bank details can't be compared with each other: doing so
+// raised false "Bank details changed" alerts (4 Dec 2026).
+export const hasRealSupplier = (bill: Pick<IncomingBill, "supplier">) => !/^\s*(no contact|unknown( supplier)?|n\/?a|none|-+)?\s*$/i.test(bill.supplier ?? "");
 
 export const maskAccount = (account: UkAccount) => `${account.sortCode.slice(0, 2)}-**-** / ****${account.accountNumber.slice(-4)}`;
 

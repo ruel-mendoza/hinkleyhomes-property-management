@@ -27,7 +27,7 @@ import "./finance.css";
 // each morning (n8n "Xero daily checks") or from the button; nothing is emailed.
 // The overdue ranking they produce shows as the priority on each invoice or bill.
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 const checkRunsQueryOptions = { query: { queryKey: getListCheckRunsQueryKey(), staleTime: 60_000 } };
 
 const PAGE = 50;
@@ -221,7 +221,7 @@ export function VerifyBankModal({ alert, checkPending, onClose, onDone }: { aler
         <>
           <p className="hh-fin-foot">
             {check
-              ? <>Phone check by <strong>{check.by}</strong> on {new Date(check.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}: phoned {check.phoneNumber}. {check.note}</>
+              ? <>Phone check by <strong>{check.by}</strong> on {new Date(check.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}: phoned {check.phoneNumber}. {check.note}</>
               : "Someone has already phoned the supplier and recorded the check."}
             {" "}You're the second person: check the number phoned is one we already held, then approve. You can't approve a check you did yourself.
           </p>

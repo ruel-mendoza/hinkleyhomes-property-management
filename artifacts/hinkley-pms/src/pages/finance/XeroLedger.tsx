@@ -199,6 +199,8 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
             {data.companies.map((item) => {
               const amount = isInvoices ? item.receivableOverdue : item.billsOverdue;
               const count = isInvoices ? item.overdueCount : item.billsOverdueCount;
+              // Management and Stays hold no property money: leave their card out while there's nothing overdue.
+              if (!item.holdsPropertyMoney && !amount && !count && company !== item.tenantId) return null;
               return (
                 <button key={item.tenantId} type="button" className={`hh-inv-company ${company === item.tenantId ? "active" : ""} ${amount ? "has" : ""}`} aria-pressed={company === item.tenantId} onClick={() => setParams({ company: company === item.tenantId ? "" : item.tenantId })}>
                   <span className="hh-co-chip-name"><i style={{ background: COMPANY_COLOURS[item.tenantId] ?? "#6f7f96" }} aria-hidden="true" />{companyShortName(item.name)}</span>
@@ -448,7 +450,7 @@ function FollowUpModal({ invoice, reminders, onClose, onSaved }: { invoice: Rece
             {current.notes.map((item, index) => (
               <li key={`${item.createdAt}-${index}`}>
                 <span className={`status ${OUTCOMES[item.outcome][1]}`}>{OUTCOMES[item.outcome][0]}</span>
-                <span className="hh-inv-history-meta">{new Date(item.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{item.authorEmail ? ` · ${item.authorEmail}` : ""}</span>
+                <span className="hh-inv-history-meta">{new Date(item.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}{item.authorEmail ? ` · ${item.authorEmail}` : ""}</span>
                 {item.note && <p>{item.note}</p>}
               </li>
             ))}

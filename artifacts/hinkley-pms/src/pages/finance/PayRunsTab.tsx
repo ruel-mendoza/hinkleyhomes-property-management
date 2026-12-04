@@ -13,7 +13,7 @@ import "./finance.css";
 export const payRunsQueryOptions = { query: { queryKey: getGetPayRunsQueryKey(), staleTime: 60_000 } };
 
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
 // Telleroo status -> [label, status class].
 const STATUS: Record<string, [string, string]> = {
@@ -55,7 +55,7 @@ function BalancePanel({ data }: { data: PayRuns }) {
       {balance && (
         <div className="hh-perf-strip-stats">
           <div><span>In Telleroo</span><strong>{pounds.format(balance.available)}</strong></div>
-          <div><span>Needed for open pay runs</span><strong>{pounds.format(balance.needed)}</strong></div>
+          <div><span>Waiting for approval in Telleroo</span><strong>{pounds.format(balance.needed)}</strong></div>
           <div><span>{balance.topUp > 0 ? "Top up needed" : "After paying"}</span><strong className={balance.topUp > 0 ? "bad" : "good"}>{pounds.format(balance.topUp > 0 ? balance.topUp : balance.available - balance.needed)}</strong></div>
         </div>
       )}

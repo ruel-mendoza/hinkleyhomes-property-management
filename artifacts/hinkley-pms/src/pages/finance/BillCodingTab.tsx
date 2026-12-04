@@ -34,7 +34,7 @@ import { CompanyTag } from "./XeroLedger";
 // the next hourly run checks the bill again.
 
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
 const STATUS: Record<BillReviewStatus, [string, string]> = {
   held: ["Held: needs a decision", "overdue"],

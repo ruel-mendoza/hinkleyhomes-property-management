@@ -47,6 +47,10 @@ export const AGE_BUCKETS = [
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const gbp = (n: number) => `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// Book-keeping entries in Xero ("Balance Sheet Adjustment", "Accounts Payable Adjustment", opening
+// balances) aren't money anyone will chase or pay, so they never rank above priority 3 (4 Dec 2026).
+export const isAdjustment = (contactName: string) => /\badjustments?\b|^\s*opening balances?\b/i.test(contactName);
+
 // Most urgent first: priority, then value at risk, then amount.
 export function rankOverdue(items: OverdueInput[]): RankedOverdue[] {
   const overdue = items.filter((item) => item.daysOverdue > 0 && item.amountDue > 0);
@@ -75,7 +79,8 @@ export function rankOverdue(items: OverdueInput[]): RankedOverdue[] {
       if (amountPaid > 0) { score -= 1; reasons.push("part-paid"); }
       const riskProfile = score >= 5 ? "High" : score >= 2 ? "Medium" : "Low";
       let priority: 1 | 2 | 3 = 3;
-      if ((valueBand === "High" && riskProfile !== "Low") || (valueBand === "Medium" && riskProfile === "High")) priority = 1;
+      if (isAdjustment(item.contactName)) reasons.unshift("an accounting adjustment, not a real debt");
+      else if ((valueBand === "High" && riskProfile !== "Low") || (valueBand === "Medium" && riskProfile === "High")) priority = 1;
       else if (valueBand === "High" || (valueBand === "Medium" && riskProfile === "Medium") || (valueBand === "Low" && riskProfile === "High")) priority = 2;
       return {
         ...item,

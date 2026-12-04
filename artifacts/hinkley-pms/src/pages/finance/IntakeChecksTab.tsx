@@ -26,7 +26,7 @@ import "./finance.css";
 
 const PAGE = 50;
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
 const FILTERS: [IntakeCheckFilter, string][] = [["invoices", "All invoices"], ["pass", "Passed"], ["bounce", "Bounced"], ["fixed", "Fixed by alias"], ["review", "Sent for review"], ["not_invoice", "Not invoices"]];
 const VERDICT: Record<string, [string, string]> = {

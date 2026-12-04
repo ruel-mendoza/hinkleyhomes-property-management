@@ -20,7 +20,7 @@ import "./finance.css";
 // Reviews whose invoice is already in Xero are removed by the server. Nothing
 // is sent to the supplier from this tab.
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 const money = (amount: number, currency: string | null) =>
   new Intl.NumberFormat("en-GB", { style: "currency", currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : "GBP" }).format(amount);
 

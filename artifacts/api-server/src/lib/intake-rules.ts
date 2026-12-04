@@ -436,7 +436,13 @@ export function checkEmail(input: {
   let keepUnread = false;
   let currency = "GBP";
 
-  if (!invoices.length) {
+  // Not supplier bills (4 Dec 2026): the app's own notice emails ("[Xero watcher] ..."), and sales
+  // invoices one of our companies sent to a customer, which turned up in For review.
+  const ownNotice = /^\s*((re|fw|fwd)\s*:\s*)*\[(xero watcher|hinkley pms)\b/i.test(String(s.subject || ""));
+  const ourSalesInvoice = invoices.length > 0 && invoices.every((d) => matchCompany(d.extraction!.supplier?.name || ""));
+  if (ownNotice || ourSalesInvoice) {
+    verdict = "not_invoice";
+  } else if (!invoices.length) {
     const li = linkInvoice(s, docs);
     if (li) {
       verdict = "review"; linkOnly = true;

@@ -10,6 +10,7 @@ import {
 import {
   DEFAULT_OPTIONS,
   bankFlag,
+  hasRealSupplier,
   historyLines,
   ibanOnlyFlag,
   isCheckedStatus,
@@ -106,7 +107,8 @@ export async function checkAndRecordBills(
       supplier: bill.supplier,
       number: bill.number,
     });
-    const summary = (bill: IncomingBill, flag: Flag) => `${bill.supplier} (${bill.company}) bill ${bill.number ?? bill.billId}: ${flag.message}`;
+    const billName = (bill: IncomingBill) => (bill.number?.trim() ? `bill ${bill.number}` : `a bill with no number${bill.date ? ` dated ${bill.date.split("-").reverse().join("/")}` : ""}${bill.total !== null ? ` (£${bill.total.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : ""}`);
+    const summary = (bill: IncomingBill, flag: Flag) => `${bill.supplier} (${bill.company}) ${billName(bill)}: ${flag.message}`;
 
     // 1. Save this run's bills, then load the history they are compared with.
     const rowId = new Map<string, string>();
@@ -149,7 +151,7 @@ export async function checkAndRecordBills(
       for (const row of saved) rowId.set(`${row.tenantId}|${row.billId}`, row.id);
     }
 
-    const toCheck = bills.filter((bill) => !checkFrom || (bill.date !== null && bill.date >= checkFrom));
+    const toCheck = bills.filter((bill) => (!checkFrom || (bill.date !== null && bill.date >= checkFrom)) && hasRealSupplier(bill));
     const keys = [...new Set(toCheck.map((bill) => supplierKey(bill.supplier)))];
     const earliest = toCheck.reduce((min, bill) => (bill.date && bill.date < min ? bill.date : min), new Date().toISOString().slice(0, 10));
     const since = new Date(Date.parse(`${earliest}T00:00:00Z`) - opts.lookbackDays * 86_400_000).toISOString().slice(0, 10);

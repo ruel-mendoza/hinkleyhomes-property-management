@@ -250,7 +250,7 @@ export function ReminderSettingsModal({ onClose, onSaved }: { onClose: () => voi
             ))}
           </fieldset>
           {mutation.isError && <p className="hh-field-error" role="alert">{errorText(mutation.error)}</p>}
-          {form.updatedBy && <p className="hh-fin-foot">Last changed by {form.updatedBy} on {new Date(form.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.</p>}
+          {form.updatedBy && <p className="hh-fin-foot">Last changed by {form.updatedBy} on {new Date(form.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" })}.</p>}
         </>
       )}
     </ModalShell>

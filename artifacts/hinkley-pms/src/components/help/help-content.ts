@@ -273,7 +273,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         steps: [
           "Tag the invoice email Red in accounts@ once it's validated. Only Red-tagged bills appear in New pay run.",
           "Click New pay run and tick the bills marked Ready. Read any orange notes: they show where the invoice and Xero differ.",
-          "Check the total. The app says whether there's enough money in Telleroo or how much to top up.",
+          "Check the total. The app shows what's in Telleroo, what's waiting for approval there, and how much to top up.",
           "Click Download file. In Telleroo, choose New pay run, upload the file as Supplier - Business and approve it.",
           "The app tags the invoice emails Telleroo for you. The pay run shows in the list below until it's paid.",
         ],
