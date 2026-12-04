@@ -499,7 +499,10 @@ export function checkEmail(input: {
       // Reused invoice numbers (5.2, added 11 Nov 2026) and copies of an invoice already received.
       if (x.invoice_number && x.document_type !== "credit_note" && totalGross !== null) {
         const key = invoiceKey(x.invoice_number);
-        const sameSupplier = (p: PastInvoice) => (!!p.senderEmail && p.senderEmail.toLowerCase() === senderEmail) || (!!name && !!p.supplierName && normName(p.supplierName) === normName(name));
+        // One sender can send for many suppliers (Monzo, Xero, QuickBooks, staff forwarding), so the supplier name decides when both invoices have one.
+        const coreName = (v: unknown) => normName(v).replace(/\b(ltd|plc|llp|uk)\b/g, " ").replace(/\s+/g, " ").trim();
+        const sameName = (a: unknown, b: unknown) => { const x = coreName(a), y = coreName(b); return !!x && !!y && (x === y || (x.length >= 6 && y.includes(x)) || (y.length >= 6 && x.includes(y))); };
+        const sameSupplier = (p: PastInvoice) => (!!name && !!p.supplierName) ? sameName(p.supplierName, name) : (!!p.senderEmail && p.senderEmail.toLowerCase() === senderEmail);
         const earlier = key ? past.filter((p) => p.internetMessageId !== s.message_id && invoiceKey(p.invoiceNumber) === key && sameSupplier(p)) : [];
         const differs = earlier.find((p) => Math.abs(p.total - totalGross) > 0.01);
         if (differs) di.push({ code: "invoice_number_reused", message: `Invoice number ${x.invoice_number} was already used on an invoice for ${money(differs.total, cur)}. Please reissue this invoice with a new invoice number.` });
