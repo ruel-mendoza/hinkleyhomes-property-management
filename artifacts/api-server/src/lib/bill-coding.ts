@@ -142,7 +142,7 @@ async function loadAliases(category: string) {
 }
 
 // The five companies' own names, plus the spellings kept in company_aliases.
-async function loadCompanyAliases(): Promise<CompanyAlias[]> {
+export async function loadCompanyAliases(): Promise<CompanyAlias[]> {
   const rows = await getDb().select().from(companyAliasesTable);
   const own = orgs.map((org) => ({ key: companyKey(org.tenantName), tenantId: org.tenantId }));
   return [...own, ...rows.map((row) => ({ key: row.normalizedAlias, tenantId: row.xeroTenantId }))]

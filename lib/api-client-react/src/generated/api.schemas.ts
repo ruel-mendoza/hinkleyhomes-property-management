@@ -811,6 +811,65 @@ export interface BillsInXero {
   items: BillInXero[];
 }
 
+export type DraftBillPlanStatus = typeof DraftBillPlanStatus[keyof typeof DraftBillPlanStatus];
+
+
+export const DraftBillPlanStatus = {
+  ready: 'ready',
+  waiting: 'waiting',
+  held: 'held',
+} as const;
+
+export interface DraftBillLine {
+  description: string;
+  /** The line amount including VAT */
+  amount: number;
+  /** @nullable */
+  accountCode: string | null;
+}
+
+export interface DraftBillPlan {
+  /** The intake check's id for the email */
+  id: string;
+  receivedAt: string;
+  /** @nullable */
+  supplier: string | null;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  total: number | null;
+  /**
+     * The Xero company the invoice is addressed to
+     * @nullable
+     */
+  company: string | null;
+  /**
+     * The supplier as Xero names it in that company
+     * @nullable
+     */
+  xeroSupplier: string | null;
+  status: DraftBillPlanStatus;
+  /** Why the draft is held */
+  reasons: string[];
+  /**
+     * When the wait for Dext ends
+     * @nullable
+     */
+  readyAt: string | null;
+  lines: DraftBillLine[];
+  /** @nullable */
+  emailLink: string | null;
+}
+
+export interface DraftBillPlans {
+  /** Hours a draft waits after the email arrives, so Dext goes first */
+  waitHours: number;
+  readyCount: number;
+  waitingCount: number;
+  heldCount: number;
+  items: DraftBillPlan[];
+}
+
 export interface InvoiceTotalEntry {
   /**
      * The invoice total in pounds, including VAT

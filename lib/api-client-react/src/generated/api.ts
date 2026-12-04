@@ -65,6 +65,7 @@ import type {
   CompanyAliasInput,
   CompanyAliasList,
   ComplianceList,
+  DraftBillPlans,
   EntityList,
   FinanceAlert,
   FinanceAlertList,
@@ -7600,6 +7601,83 @@ export const useSetInvoiceTotal = <TError = ErrorType<void>,
       > => {
       return useMutation(getSetInvoiceTotalMutationOptions(options));
     }
+
+export const getListDraftBillPlansUrl = () => {
+
+
+
+
+  return `/api/bill-coding/drafts`
+}
+
+/**
+ * @summary The draft bills the app would create in Xero for passed invoices not in Xero yet (company, supplier, lines and account codes), with anything unclear held. Nothing is sent to Xero.
+ */
+export const listDraftBillPlans = async ( options?: Parameters<typeof customFetch>[1]): Promise<DraftBillPlans> => {
+
+  return customFetch<DraftBillPlans>(getListDraftBillPlansUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDraftBillPlansQueryKey = () => {
+    return [
+    `/api/bill-coding/drafts`
+    ] as const;
+    }
+
+
+export const getListDraftBillPlansQueryOptions = <TData = Awaited<ReturnType<typeof listDraftBillPlans>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDraftBillPlans>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDraftBillPlansQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDraftBillPlans>>> = ({ signal }) => listDraftBillPlans({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDraftBillPlans>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListDraftBillPlansQueryResult = NonNullable<Awaited<ReturnType<typeof listDraftBillPlans>>>
+export type ListDraftBillPlansQueryError = ErrorType<void>
+
+
+/**
+ * @summary The draft bills the app would create in Xero for passed invoices not in Xero yet (company, supplier, lines and account codes), with anything unclear held. Nothing is sent to Xero.
+ */
+
+export function useListDraftBillPlans<TData = Awaited<ReturnType<typeof listDraftBillPlans>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDraftBillPlans>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListDraftBillPlansQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListBillReviewsUrl = (params?: ListBillReviewsParams,) => {
   const normalizedParams = new URLSearchParams();

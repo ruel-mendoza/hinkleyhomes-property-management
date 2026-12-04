@@ -1938,6 +1938,20 @@ paths:
           description: The amount was read from the invoice and can't be changed here
         "503":
           description: Database is not configured
+  /bill-coding/drafts:
+    get:
+      operationId: listDraftBillPlans
+      tags: [xero]
+      summary: The draft bills the app would create in Xero for passed invoices not in Xero yet (company, supplier, lines and account codes), with anything unclear held. Nothing is sent to Xero.
+      responses:
+        "200":
+          description: Planned drafts, ready first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftBillPlans"
+        "503":
+          description: The database is not configured
   /bill-coding/reviews:
     get:
       operationId: listBillReviews
@@ -2865,6 +2879,72 @@ components:
           items:
             $ref: "#/components/schemas/BillInXero"
       required: [asOf, lastMatchedAt, inXeroCount, notFoundCount, items]
+    DraftBillPlans:
+      type: object
+      properties:
+        waitHours:
+          description: Hours a draft waits after the email arrives, so Dext goes first
+          type: integer
+        readyCount:
+          type: integer
+        waitingCount:
+          type: integer
+        heldCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftBillPlan"
+      required: [waitHours, readyCount, waitingCount, heldCount, items]
+    DraftBillPlan:
+      type: object
+      properties:
+        id:
+          description: The intake check's id for the email
+          type: string
+        receivedAt:
+          type: string
+        supplier:
+          type: ["string", "null"]
+        number:
+          type: ["string", "null"]
+        total:
+          type: ["number", "null"]
+        company:
+          description: The Xero company the invoice is addressed to
+          type: ["string", "null"]
+        xeroSupplier:
+          description: The supplier as Xero names it in that company
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [ready, waiting, held]
+        reasons:
+          description: Why the draft is held
+          type: array
+          items:
+            type: string
+        readyAt:
+          description: When the wait for Dext ends
+          type: ["string", "null"]
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftBillLine"
+        emailLink:
+          type: ["string", "null"]
+      required: [id, receivedAt, supplier, number, total, company, xeroSupplier, status, reasons, readyAt, lines, emailLink]
+    DraftBillLine:
+      type: object
+      properties:
+        description:
+          type: string
+        amount:
+          description: The line amount including VAT
+          type: number
+        accountCode:
+          type: ["string", "null"]
+      required: [description, amount, accountCode]
     BillInXero:
       type: object
       properties:

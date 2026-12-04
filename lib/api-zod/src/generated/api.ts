@@ -3314,6 +3314,35 @@ export const SetInvoiceTotalResponse = zod.object({
 
 
 /**
+ * @summary The draft bills the app would create in Xero for passed invoices not in Xero yet (company, supplier, lines and account codes), with anything unclear held. Nothing is sent to Xero.
+ */
+export const ListDraftBillPlansResponse = zod.object({
+  "waitHours": zod.number().int().describe('Hours a draft waits after the email arrives, so Dext goes first'),
+  "readyCount": zod.number().int(),
+  "waitingCount": zod.number().int(),
+  "heldCount": zod.number().int(),
+  "items": zod.array(zod.object({
+  "id": zod.string().describe('The intake check\'s id for the email'),
+  "receivedAt": zod.string(),
+  "supplier": zod.string().nullable(),
+  "number": zod.string().nullable(),
+  "total": zod.number().nullable(),
+  "company": zod.string().nullable().describe('The Xero company the invoice is addressed to'),
+  "xeroSupplier": zod.string().nullable().describe('The supplier as Xero names it in that company'),
+  "status": zod.enum(['ready', 'waiting', 'held']),
+  "reasons": zod.array(zod.string()).describe('Why the draft is held'),
+  "readyAt": zod.string().nullable().describe('When the wait for Dext ends'),
+  "lines": zod.array(zod.object({
+  "description": zod.string(),
+  "amount": zod.number().describe('The line amount including VAT'),
+  "accountCode": zod.string().nullable()
+})),
+  "emailLink": zod.string().nullable()
+}))
+})
+
+
+/**
  * @summary Supplier bills the bill coding workflow has read, latest review per bill
  */
 export const ListBillReviewsQueryParams = zod.object({

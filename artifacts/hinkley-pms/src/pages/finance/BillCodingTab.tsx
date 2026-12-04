@@ -8,16 +8,19 @@ import {
   getGetTrackingOptionsQueryKey,
   getListBillReviewsQueryKey,
   getListBillsInXeroQueryKey,
+  getListDraftBillPlansQueryKey,
   useAnswerBillReview,
   useGetBillCodingSettings,
   useGetTrackingOptions,
   useListBillReviews,
   useListBillsInXero,
+  useListDraftBillPlans,
   useSetInvoiceTotal,
   useUpdateBillCodingSettings,
   type BillCodingSettings,
   type BillInXero,
   type BillsInXero,
+  type DraftBillPlans,
   type BillReview,
   type BillReviewStatus,
   type BillReviewView,
@@ -48,7 +51,10 @@ const STATUS: Record<BillReviewStatus, [string, string]> = {
   not_invoice: ["Not an invoice", "na"],
 };
 // "done" shows every caught invoice found in Xero (InXeroList), not only bills the app wrote.
-const VIEWS: [BillReviewView, string][] = [["action", "Needs action"], ["planned", "Planned"], ["done", "In Xero"], ["ignored", "Not invoices"], ["all", "All"]];
+// "drafts" shows the draft bills the app would create for passed invoices not in Xero (DraftsList).
+type View = BillReviewView | "drafts";
+const VIEWS: [View, string][] = [["action", "Needs action"], ["planned", "Planned"], ["drafts", "Draft bills"], ["done", "In Xero"], ["ignored", "Not invoices"], ["all", "All"]];
+const DRAFT_STATUS: Record<string, [string, string]> = { ready: ["Will create draft", "upcoming"], waiting: ["Waiting for Dext", "pending"], held: ["Held: add by hand", "overdue"] };
 const XERO_STATUS: Record<string, [string, string]> = { DRAFT: ["Draft", "pending"], SUBMITTED: ["Awaiting approval", "pending"], AUTHORISED: ["Approved", "confirmed"], PAID: ["Paid", "paid"] };
 const VERDICT: Record<string, string> = { pass: "Passed the inbox check", bounce: "Sent back by the inbox check", review: "For review" };
 const NEED_REASON: Record<string, string> = {
@@ -60,13 +66,16 @@ const NEED_REASON: Record<string, string> = {
 const OVERHEAD = "__overhead__";
 
 export function BillCodingTab({ get, setParams, flash }: { get: (key: string) => string; setParams: (change: Record<string, string>) => void; flash: (message: string) => void }) {
-  const view = (VIEWS.some(([key]) => key === get("view")) ? get("view") : "action") as BillReviewView;
-  const query = useListBillReviews({ view }, { query: { queryKey: getListBillReviewsQueryKey({ view }), staleTime: 60_000 } });
+  const view = (VIEWS.some(([key]) => key === get("view")) ? get("view") : "action") as View;
+  const listView: BillReviewView = view === "drafts" ? "action" : view;
+  const query = useListBillReviews({ view: listView }, { query: { queryKey: getListBillReviewsQueryKey({ view: listView }), staleTime: 60_000 } });
   const inXero = useListBillsInXero({ query: { queryKey: getListBillsInXeroQueryKey(), staleTime: 60_000 } });
+  const drafts = useListDraftBillPlans({ query: { queryKey: getListDraftBillPlansQueryKey(), staleTime: 60_000 } });
   const [answering, setAnswering] = useState<BillReview | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const data = query.data;
-  const countFor = (key: BillReviewView): number | undefined => (key === "all" ? undefined : key === "done" ? inXero.data?.inXeroCount : data?.counts[key]);
+  const countFor = (key: View): number | undefined => (key === "all" ? undefined : key === "done" ? inXero.data?.inXeroCount : key === "drafts" ? (drafts.data ? drafts.data.readyCount + drafts.data.waitingCount : undefined) : data?.counts[key]);
+  const reviewsShown = view !== "done" && view !== "drafts";
 
   return (
     <>
@@ -94,10 +103,11 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
       </div>
 
       {view === "done" && <InXeroList query={inXero} flash={flash} />}
-      {view !== "done" && query.isLoading && <section className="panel hh-fin-note">Loading bills…</section>}
-      {view !== "done" && query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bill coding could not be loaded: {errorText(query.error)}</p>}
+      {view === "drafts" && <DraftsList query={drafts} />}
+      {reviewsShown && query.isLoading && <section className="panel hh-fin-note">Loading bills…</section>}
+      {reviewsShown && query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bill coding could not be loaded: {errorText(query.error)}</p>}
 
-      {view !== "done" && data && (
+      {reviewsShown && data && (
         <section className="panel table-panel">
           <div className="table-wrap">
             <table className="hh-fin-table">
@@ -145,6 +155,61 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
       {answering && <AnswerModal review={answering} onClose={() => setAnswering(null)} onDone={(message) => { setAnswering(null); flash(message); }} />}
       {settingsOpen && <CodingSettingsModal onClose={() => setSettingsOpen(false)} onSaved={(message) => { setSettingsOpen(false); flash(message); }} />}
     </>
+  );
+}
+
+// Draft bills: for each invoice that passed the inbox check and isn't in Xero yet, the
+// draft bill the app would create (company, supplier as Xero names it, lines with account
+// codes from the supplier's past bills). Test mode: nothing is sent to Xero yet.
+function DraftsList({ query }: { query: { data?: DraftBillPlans; isLoading: boolean; isError: boolean; error: unknown } }) {
+  const [showHeld, setShowHeld] = useState(false);
+  const data = query.data;
+  if (query.isLoading) return <section className="panel hh-fin-note">Planning draft bills…</section>;
+  if (query.isError || !data) return <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Draft bills couldn't be planned: {errorText(query.error)}</p>;
+  const rows = data.items.filter((item) => (item.status === "held") === showHeld);
+  return (
+    <section className="panel table-panel">
+      <div className="panel-head">
+        <div>
+          <div className="panel-title">{showHeld ? "Held: add these by hand" : "Draft bills to create"}</div>
+          <div className="panel-caption">Passed invoices from the last 90 days that aren't in Xero yet. Each waits {data.waitHours} hours so Dext goes first. Test mode: nothing is sent to Xero yet.</div>
+        </div>
+        <button type="button" className="button" onClick={() => setShowHeld(!showHeld)}>{showHeld ? `Show drafts (${data.readyCount + data.waitingCount})` : `Show held (${data.heldCount})`}</button>
+      </div>
+      <div className="table-wrap">
+        <table className="hh-fin-table">
+          <thead><tr><th>Invoice</th><th className="num">Total</th><th>Draft in Xero</th><th>Status</th><th aria-label="Open" /></tr></thead>
+          <tbody>
+            {rows.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <span className="hh-inv-head"><strong className="hh-nowrap">{item.number ?? "—"}</strong></span>
+                  <span className="hh-inv-contact">{item.supplier ?? "Unknown supplier"}</span>
+                  <small className="hh-fin-sub">Received {when(item.receivedAt)}</small>
+                </td>
+                <td className="num">{item.total === null ? "—" : pence.format(item.total)}</td>
+                <td className="hh-chk-summary">
+                  {item.company && <small className="hh-fin-sub"><strong>{item.company}</strong>{item.xeroSupplier ? ` · ${item.xeroSupplier}` : ""}</small>}
+                  {item.lines.slice(0, 3).map((line, index) => (
+                    <small key={index} className="hh-fin-sub">{pence.format(line.amount)} to {line.accountCode ? `account ${line.accountCode}` : "no account"} · {line.description.replace(/\s+/g, " ").slice(0, 60)}</small>
+                  ))}
+                  {item.lines.length > 3 && <small className="hh-fin-sub">and {item.lines.length - 3} more lines</small>}
+                </td>
+                <td className="hh-chk-summary">
+                  <span className={`status ${DRAFT_STATUS[item.status]![1]}`}>{DRAFT_STATUS[item.status]![0]}</span>
+                  {item.status === "waiting" && item.readyAt && <small className="hh-fin-sub">Until {when(item.readyAt)}</small>}
+                  {item.reasons.map((reason, index) => <small key={index} className="hh-fin-sub bad">{reason}</small>)}
+                </td>
+                <td className="hh-inv-actions">
+                  {item.emailLink && <a className="icon-btn" href={item.emailLink} target="_blank" rel="noreferrer" title="Open the email in accounts@" aria-label="Open the email in accounts@"><Mail size={15} /></a>}
+                </td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={5}><div className="empty-state"><h3>Nothing here</h3><p>{showHeld ? "No invoices are held." : "Every passed invoice is in Xero."}</p></div></td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

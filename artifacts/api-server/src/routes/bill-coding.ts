@@ -30,6 +30,7 @@ import {
   ListBillReviewsQueryParams,
   ListBillReviewsResponse,
   ListBillsInXeroResponse,
+  ListDraftBillPlansResponse,
   SetInvoiceTotalBody,
   SetInvoiceTotalParams,
   SetInvoiceTotalResponse,
@@ -42,6 +43,7 @@ import {
 } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { billsInXero, setInvoiceTotal } from "../lib/bills-in-xero";
+import { draftBillPlans } from "../lib/bill-drafts";
 import { aliasKey, companyKey, companyName, getCodingSettings, latestReviews, saveAnswers, saveCodingSettings, trackingOptions } from "../lib/bill-coding";
 
 // Bill coding (Finance checks > Bill coding) and the Property aliases page.
@@ -122,6 +124,15 @@ router.get("/bill-coding/in-xero", async (req, res): Promise<void> => {
   try { res.json(ListBillsInXeroResponse.parse(await billsInXero())); } catch (error) {
     req.log.error({ err: error }, "Bills in Xero could not be listed");
     res.status(503).json({ error: "Invoices couldn't be checked against Xero just now." });
+  }
+});
+
+// Bill coding > Draft bills: the drafts the app would create for passed invoices not in Xero (lib/bill-drafts.ts). Nothing is sent to Xero.
+router.get("/bill-coding/drafts", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  try { res.json(ListDraftBillPlansResponse.parse(await draftBillPlans())); } catch (error) {
+    req.log.error({ err: error }, "Draft bills could not be planned");
+    res.status(503).json({ error: "Draft bills couldn't be planned just now." });
   }
 });
 
