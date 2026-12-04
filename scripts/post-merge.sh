@@ -2,4 +2,4 @@
 set -e
 
 pnpm install --frozen-lockfile
-pnpm --filter db push
+# Database schema pushes are manual because they can require review and alter data.
