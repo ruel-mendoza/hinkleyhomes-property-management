@@ -140,6 +140,44 @@ paths:
           description: Invalid settings
         "403":
           description: Not an approver
+  /xero/connection:
+    get:
+      operationId: getXeroConnection
+      tags: [xero]
+      summary: The app's own Xero connection (used to create draft bills) - which companies it reaches and who connected it. Never returns tokens.
+      responses:
+        "200":
+          description: The connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/XeroConnection"
+    post:
+      operationId: startXeroConnection
+      tags: [xero]
+      summary: Starts connecting the app to Xero. Returns the Xero sign-in address to open; Xero sends the person back to /api/xero/callback. Approvers only.
+      responses:
+        "200":
+          description: Where to send the person
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/XeroConnectStart"
+        "403":
+          description: Not an approver
+    delete:
+      operationId: disconnectXero
+      tags: [xero]
+      summary: Disconnects the app from Xero and deletes its stored login. Approvers only. Audit-logged.
+      responses:
+        "200":
+          description: The connection, now disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/XeroConnection"
+        "403":
+          description: Not an approver
   /payments/telleroo-file:
     post:
       operationId: createTellerooFile
@@ -3117,6 +3155,54 @@ components:
           type: ["number", "null"]
           minimum: 0
       required: [mode, amountLimit]
+    XeroConnectionCompany:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        name:
+          type: string
+        connected:
+          type: boolean
+      required: [tenantId, name, connected]
+    XeroConnection:
+      type: object
+      properties:
+        configured:
+          type: boolean
+          description: The Xero app's details are set on the server
+        connected:
+          type: boolean
+        canManage:
+          type: boolean
+          description: The person asking can connect or disconnect
+        connectedBy:
+          type: ["string", "null"]
+        connectedAt:
+          type: ["string", "null"]
+          format: date-time
+        lastRenewedAt:
+          type: ["string", "null"]
+          format: date-time
+        problem:
+          type: ["string", "null"]
+          description: Why the connection needs attention, in plain English
+        companies:
+          type: array
+          items:
+            $ref: "#/components/schemas/XeroConnectionCompany"
+        otherOrganisations:
+          type: array
+          description: Xero organisations connected that aren't one of the group companies
+          items:
+            type: string
+      required: [configured, connected, canManage, connectedBy, connectedAt, lastRenewedAt, problem, companies, otherOrganisations]
+    XeroConnectStart:
+      type: object
+      properties:
+        url:
+          type: string
+      required: [url]
     PayRunToApprove:
       type: object
       properties:

@@ -320,3 +320,9 @@ td.hh-chk-summary{min-width:260px;width:60ch}
   .hh-tabnote.closed .hh-tabnote-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #2b3a52;border-radius:999px;background:#192538;color:#c6d1de;font-size:12px;cursor:pointer;box-shadow:0 6px 18px #0a121f80}
   .hh-tabnote.closed .hh-tabnote-pill:hover,.hh-tabnote.closed .hh-tabnote-pill:focus-visible{color:#79cdb0;border-color:#267966}
 }
+
+/* To approve > Settings: the app's own Xero login */
+.hh-apr-xero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:14px;padding-top:12px;border-top:1px solid #2b3a52}
+.hh-apr-xero-text{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#95a2b5;max-width:640px}
+.hh-apr-xero-text strong{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#e2e9f1}
+.hh-apr-xero-actions{display:flex;flex-wrap:wrap;gap:8px}

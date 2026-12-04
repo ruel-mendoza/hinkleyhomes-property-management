@@ -246,6 +246,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         tips: [
           "Only the people named as approvers can approve. In test mode nothing changes in Xero, so it's safe to try.",
           "If a bill changed in Xero after you opened the page, it's skipped. Reload and check it again.",
+          "Settings also shows the app's own Xero login, which will be used to create draft bills. An approver connects it once with Connect Xero and ticks the five companies.",
         ],
       },
       coding: {
