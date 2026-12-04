@@ -303,6 +303,8 @@ export type CheckResult = {
   categories: { categories: string[]; isRead?: boolean };
   bounce: { to: string; subject: string; html: string } | null;
   currency: string;
+  // The files read as invoices (empty when the email isn't treated as one): their readings are in document_readings.
+  invoiceDocs: { docHash: string; filename: string | null }[];
 };
 
 const esc = (v: unknown) => String(v === null || v === undefined ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -593,6 +595,7 @@ export function checkEmail(input: {
     issues, reviewReasons, issueCodes: allIssues.map((i) => i.code).join(", "), bounceKey, linkOnly, currency,
     categories: verdict === "bounce" || linkOnly || keepUnread ? { categories: cats, isRead: false } : verdict === "not_invoice" ? { categories: cats, isRead: true } : { categories: cats },
     bounce,
+    invoiceDocs: verdict === "not_invoice" ? [] : invoices.filter((d) => d.docHash).map((d) => ({ docHash: d.docHash, filename: d.source.filename || null })),
   };
 }
 

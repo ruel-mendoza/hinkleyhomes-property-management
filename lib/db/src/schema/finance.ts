@@ -517,6 +517,9 @@ export const invoiceIntakeChecksTable = pgTable(
     bounceKey: text("bounce_key"),
     // { issues: [...per document], review: [...] }, as the workflow builds it.
     issues: jsonb("issues").$type<Record<string, unknown>>().notNull().default({}),
+    // The invoice files in the email, by fingerprint: their full AI reading (lines, VAT,
+    // due date, supplier VAT number) is in document_readings. Used to plan draft bills in Xero.
+    invoiceDocs: jsonb("invoice_docs").$type<{ docHash: string; filename: string | null }[]>(),
     // "pms" when the app's backup check (lib/intake-fallback.ts) checked the email
     // because n8n had not; null when n8n did.
     checkedBy: text("checked_by"),

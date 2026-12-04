@@ -287,6 +287,7 @@ async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult
     mode: ctx.mode,
     bounceKey: result.bounceKey || null,
     issues: { issues: result.issues, review: result.reviewReasons },
+    invoiceDocs: result.invoiceDocs.length ? result.invoiceDocs : null,
     checkedBy: "pms",
   }).onConflictDoNothing().returning({ id: t.id });
   if (!claimed.length) return null;
