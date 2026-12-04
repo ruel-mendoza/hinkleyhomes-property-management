@@ -360,54 +360,6 @@ export const UpdateBillApprovalSettingsResponse = zod.object({
 
 
 /**
- * @summary The app's own Xero connection (used to create draft bills) - which companies it reaches and who connected it. Never returns tokens.
- */
-export const GetXeroConnectionResponse = zod.object({
-  "configured": zod.boolean().describe('The Xero app\'s details are set on the server'),
-  "connected": zod.boolean(),
-  "canManage": zod.boolean().describe('The person asking can connect or disconnect'),
-  "connectedBy": zod.string().nullable(),
-  "connectedAt": zod.coerce.date().nullable(),
-  "lastRenewedAt": zod.coerce.date().nullable(),
-  "problem": zod.string().nullable().describe('Why the connection needs attention, in plain English'),
-  "companies": zod.array(zod.object({
-  "tenantId": zod.string(),
-  "name": zod.string(),
-  "connected": zod.boolean()
-})),
-  "otherOrganisations": zod.array(zod.string()).describe('Xero organisations connected that aren\'t one of the group companies')
-})
-
-
-/**
- * @summary Starts connecting the app to Xero. Returns the Xero sign-in address to open; Xero sends the person back to /api/xero/callback. Approvers only.
- */
-export const StartXeroConnectionResponse = zod.object({
-  "url": zod.string()
-})
-
-
-/**
- * @summary Disconnects the app from Xero and deletes its stored login. Approvers only. Audit-logged.
- */
-export const DisconnectXeroResponse = zod.object({
-  "configured": zod.boolean().describe('The Xero app\'s details are set on the server'),
-  "connected": zod.boolean(),
-  "canManage": zod.boolean().describe('The person asking can connect or disconnect'),
-  "connectedBy": zod.string().nullable(),
-  "connectedAt": zod.coerce.date().nullable(),
-  "lastRenewedAt": zod.coerce.date().nullable(),
-  "problem": zod.string().nullable().describe('Why the connection needs attention, in plain English'),
-  "companies": zod.array(zod.object({
-  "tenantId": zod.string(),
-  "name": zod.string(),
-  "connected": zod.boolean()
-})),
-  "otherOrganisations": zod.array(zod.string()).describe('Xero organisations connected that aren\'t one of the group companies')
-})
-
-
-/**
  * @summary Builds a Telleroo pay run upload file (CSV) for the chosen Xero bills, after re-checking each bill in Xero and the supplier's verified bank details. Records which bills went into a file and audit-logs the download.
  */
 export const createTellerooFileBodyBillsMax = 200;

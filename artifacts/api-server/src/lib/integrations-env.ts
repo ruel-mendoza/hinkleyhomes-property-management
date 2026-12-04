@@ -200,8 +200,7 @@ const XERO_REQUIRED = [
 ] as const;
 
 const DEFAULT_XERO_SCOPES =
-  // Only what creating draft bills needs (Xero granular scopes, 4 Dec 2026): no payments, bank or payroll.
-  "offline_access accounting.invoices accounting.attachments accounting.contacts.read accounting.settings.read";
+  "offline_access accounting.settings.read accounting.contacts accounting.transactions";
 
 export type XeroEnvResult =
   | { status: "configured"; config: XeroConfig }

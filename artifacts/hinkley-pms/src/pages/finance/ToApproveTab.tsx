@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Link2, Mail, Settings } from "lucide-react";
-import { getGetBillApprovalsQueryKey, getGetXeroConnectionQueryKey, useDisconnectXero, useGetXeroConnection, useStartXeroConnection, useApproveBills, useGetBillApprovals, useUpdateBillApprovalSettings, type BillApprovalRecord, type BillApprovals, type BillToApprove } from "@workspace/api-client-react";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Mail, Settings } from "lucide-react";
+import { getGetBillApprovalsQueryKey, useApproveBills, useGetBillApprovals, useUpdateBillApprovalSettings, type BillApprovalRecord, type BillApprovals, type BillToApprove } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
@@ -47,17 +47,6 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
   const saved = (next: BillApprovals) => queryClient.setQueryData(getGetBillApprovalsQueryKey(), next);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [showSettings, setShowSettings] = useState(false);
-  // Back from the Xero sign-in (/api/xero/callback): say how it went and open Settings.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const outcome = params.get("xero");
-    if (!outcome) return;
-    const why = params.get("why") ?? "";
-    flash(outcome === "connected" ? `Xero connected (${why} ${why === "1" ? "company" : "companies"}).` : outcome === "cancelled" ? "Xero wasn't connected: the sign-in was cancelled." : `Xero wasn't connected. ${why}`);
-    setShowSettings(true);
-    params.delete("xero"); params.delete("why");
-    window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
-  }, [flash]);
   const [confirming, setConfirming] = useState(false);
   const approve = useApproveBills({ mutation: { onSuccess: (result) => { saved(result.approvals); setPicked(new Set()); setConfirming(false); flash(result.message); }, onError: () => setConfirming(false) } });
   const bills = useMemo(() => data?.bills ?? [], [data]);
@@ -72,7 +61,7 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
 
   return (
     <>
-      {data && showSettings && <ApprovalSettings data={data} flash={flash} onSaved={(next) => { saved(next); setShowSettings(false); flash(next.mode === "live" ? "Approving is live: approvals now change Xero." : "Approving is in test mode: nothing changes in Xero."); }} />}
+      {data && showSettings && <ApprovalSettings data={data} onSaved={(next) => { saved(next); setShowSettings(false); flash(next.mode === "live" ? "Approving is live: approvals now change Xero." : "Approving is in test mode: nothing changes in Xero."); }} />}
 
       <section className="panel table-panel hh-apr">
         <div className="panel-head">
@@ -177,7 +166,7 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
 }
 
 // Test mode or live, and the amount limit. Approvers only.
-function ApprovalSettings({ data, flash, onSaved }: { data: BillApprovals; flash: (message: string) => void; onSaved: (next: BillApprovals) => void }) {
+function ApprovalSettings({ data, onSaved }: { data: BillApprovals; onSaved: (next: BillApprovals) => void }) {
   const [mode, setMode] = useState(data.mode);
   const [limit, setLimit] = useState(data.amountLimit === null ? "" : String(data.amountLimit));
   useEffect(() => { setMode(data.mode); setLimit(data.amountLimit === null ? "" : String(data.amountLimit)); }, [data.mode, data.amountLimit]);
@@ -202,44 +191,7 @@ function ApprovalSettings({ data, flash, onSaved }: { data: BillApprovals; flash
       </div>
       {update.isError && <p className="hh-field-error" role="alert">{errorText(update.error)}</p>}
       {invalid && <p className="hh-field-error" role="alert">Enter an amount in pounds, or leave it empty for no limit.</p>}
-      <XeroConnectionPanel flash={flash} />
     </section>
-  );
-}
-
-// The app's own Xero login (lib/xero-direct.ts on the server), for creating draft bills.
-function XeroConnectionPanel({ flash }: { flash: (message: string) => void }) {
-  const queryClient = useQueryClient();
-  const query = useGetXeroConnection();
-  const [confirmOff, setConfirmOff] = useState(false);
-  const start = useStartXeroConnection({ mutation: { onSuccess: ({ url }) => { window.location.assign(url); } } });
-  const disconnect = useDisconnectXero({ mutation: { onSuccess: (next) => { queryClient.setQueryData(getGetXeroConnectionQueryKey(), next); setConfirmOff(false); flash("The app's Xero login was deleted. Nothing changed in Xero, and n8n is unaffected."); } } });
-  const c = query.data;
-  if (query.isError) return <p className="hh-field-error" role="alert">The Xero connection couldn't be loaded: {errorText(query.error)}</p>;
-  if (!c) return null;
-  const linked = c.companies.filter((company) => company.connected);
-  const missing = c.companies.filter((company) => !company.connected).map((company) => company.name.replace(/^Hinkley Homes /, ""));
-  const status = !c.configured ? "The Xero app's details aren't set on the server yet (XERO_CLIENT_ID and XERO_CLIENT_SECRET)."
-    : !c.connected ? "Not connected."
-    : `Connected to ${linked.length} of ${c.companies.length} companies by ${c.connectedBy} on ${formatDate(c.connectedAt ?? "")}.${missing.length ? ` Not connected: ${missing.join(", ")}.` : ""}`;
-  return (
-    <div className="hh-apr-xero">
-      <div className="hh-apr-xero-text">
-        <strong><Link2 size={14} /> The app's Xero login</strong>
-        <span>{status} Used to create draft bills; nothing is approved or paid with it.</span>
-        {c.otherOrganisations.length > 0 && <span>Also connected: {c.otherOrganisations.join(", ")} (not a group company).</span>}
-        {c.problem && <span className="hh-field-error" role="alert">{c.problem}</span>}
-      </div>
-      {c.canManage && (
-        <div className="hh-apr-xero-actions">
-          <button type="button" className="button" disabled={start.isPending} onClick={() => start.mutate()}>{start.isPending ? "Opening Xero…" : c.connected ? "Connect again" : "Connect Xero"}</button>
-          {c.connected && (confirmOff
-            ? <><button type="button" className="button" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>{disconnect.isPending ? "Disconnecting…" : "Yes, disconnect"}</button><button type="button" className="button" onClick={() => setConfirmOff(false)}>Keep</button></>
-            : <button type="button" className="button" onClick={() => setConfirmOff(true)}>Disconnect</button>)}
-        </div>
-      )}
-      {(start.isError || disconnect.isError) && <p className="hh-field-error" role="alert">{errorText(start.error ?? disconnect.error)}</p>}
-    </div>
   );
 }
 
