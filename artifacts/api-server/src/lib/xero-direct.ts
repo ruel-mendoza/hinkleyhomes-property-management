@@ -1,5 +1,5 @@
-// The app's own Xero login (4 Dec 2026, by the user's choice): a standard Xero web app
-// (XERO_CLIENT_ID / XERO_CLIENT_SECRET) that an approver connects once from Supplier bills >
+// The app's own Xero login (4 Dec 2026, by the user's choice): the same Xero web app as n8n's
+// "Xero account" login (XERO_CLIENT_ID / XERO_CLIENT_SECRET), with its own sign-in, that an approver connects once from Supplier bills >
 // To approve > Settings. It is for creating draft bills; reads still go through the n8n
 // gateway (lib/xero-gateway.ts) and nothing here pays, approves or deletes anything.
 //
@@ -18,7 +18,6 @@ import { readBillApprovers, readXeroEnv, type XeroConfig } from "./integrations-
 const ROW = "default";
 const AUTHORIZE_URL = "https://login.xero.com/identity/connect/authorize";
 const TOKEN_URL = "https://identity.xero.com/connect/token";
-const REVOKE_URL = "https://identity.xero.com/connect/revocation";
 const CONNECTIONS_URL = "https://api.xero.com/connections";
 const STATE_TTL_MS = 10 * 60_000;
 
@@ -122,11 +121,9 @@ export async function disconnectXero(staff: Staff, request: RequestInfo) {
   const db = getDb();
   const [row] = await db.select().from(xeroOauthTable).where(eq(xeroOauthTable.id, ROW));
   if (row) {
-    // Best effort: revoke in Xero too, so the login can't be used even if a copy existed.
-    try {
-      const cfg = config();
-      await fetch(REVOKE_URL, { method: "POST", headers: { Authorization: basicAuth(cfg), "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: decrypt(row.refreshToken, cfg.tokenEncryptionKey) }), signal: AbortSignal.timeout(15_000) });
-    } catch { /* the row is deleted below either way */ }
+    // Only the app's stored login is deleted: nothing is revoked or disconnected in Xero.
+    // The app shares its Xero app with n8n's "Xero account" login (the user's choice,
+    // 4 Dec 2026), and revoking or removing a connection could cut n8n off from the companies.
     await db.transaction(async (tx) => {
       await tx.delete(xeroOauthTable).where(eq(xeroOauthTable.id, ROW));
       await tx.insert(auditLogTable).values({ actorEmail: staff.email, actorUserId: staff.userId, action: "xero.disconnect", tableName: "xero_oauth", recordId: ROW, before: { companies: row.tenants.map((t) => t.tenantName), connectedBy: row.connectedBy }, requestId: request.requestId, ipAddress: request.ipAddress });

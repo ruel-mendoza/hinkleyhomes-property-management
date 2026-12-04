@@ -213,7 +213,7 @@ function XeroConnectionPanel({ flash }: { flash: (message: string) => void }) {
   const query = useGetXeroConnection();
   const [confirmOff, setConfirmOff] = useState(false);
   const start = useStartXeroConnection({ mutation: { onSuccess: ({ url }) => { window.location.assign(url); } } });
-  const disconnect = useDisconnectXero({ mutation: { onSuccess: (next) => { queryClient.setQueryData(getGetXeroConnectionQueryKey(), next); setConfirmOff(false); flash("Xero disconnected. The app's Xero login was deleted."); } } });
+  const disconnect = useDisconnectXero({ mutation: { onSuccess: (next) => { queryClient.setQueryData(getGetXeroConnectionQueryKey(), next); setConfirmOff(false); flash("The app's Xero login was deleted. Nothing changed in Xero, and n8n is unaffected."); } } });
   const c = query.data;
   if (query.isError) return <p className="hh-field-error" role="alert">The Xero connection couldn't be loaded: {errorText(query.error)}</p>;
   if (!c) return null;
