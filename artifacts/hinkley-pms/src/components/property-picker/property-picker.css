@@ -8,6 +8,5 @@
 .pp-panel [cmdk-input] {font-size:12px}
 .pp-panel [cmdk-item] {font-size:12px}
 .pp-name {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pp-rooms {color:#8492a8;font-size:12px;white-space:nowrap}
 .pp-hidden {visibility:hidden}
 .pp-note {padding:9px 10px;font-size:12px;color:#8492a8;border-top:1px solid #26344a}

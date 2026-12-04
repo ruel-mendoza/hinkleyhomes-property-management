@@ -43,7 +43,7 @@ export function PropertyPicker({ properties, selected, onSelect, status, truncat
       </button>
     </PopoverTrigger>
     <PopoverContent align="start" className="pp-panel">
-      <Command>
+      <Command filter={matchesSearch}>
         <CommandInput placeholder="Search properties or towns…" data-testid="input-property-search" />
         <CommandList className="pp-list">
           <CommandEmpty>No properties match.</CommandEmpty>
@@ -54,7 +54,6 @@ export function PropertyPicker({ properties, selected, onSelect, status, truncat
             {group.items.map(property => <CommandItem key={property.reference} value={`${label(property)} ${property.reference} ${group.location}`} onSelect={() => choose(property.reference!)}>
               <Check size={14} className={selected === property.reference ? '' : 'pp-hidden'} />
               <span className="pp-name">{label(property)}</span>
-              <span className="pp-rooms">{roomCount(property)}</span>
             </CommandItem>)}
           </CommandGroup>)}
           {notice && groups.length === 0 && <div className="pp-note">{notice}</div>}
@@ -66,4 +65,5 @@ export function PropertyPicker({ properties, selected, onSelect, status, truncat
 }
 
 const label = (property: CohoProperty) => property.name || property.reference || 'Unnamed property';
-const roomCount = (property: CohoProperty) => { const n = property.rooms?.length ?? 0; return n ? `${n} ${n === 1 ? 'room' : 'rooms'}` : ''; };
+// Plain text match on every word typed (cmdk's default is fuzzy, so "north" also found "Tudor Lodge, Taunton Road").
+const matchesSearch = (value: string, search: string) => { const text = value.toLowerCase(); return search.toLowerCase().split(/\s+/).filter(Boolean).every(word => text.includes(word)) ? 1 : 0; };
