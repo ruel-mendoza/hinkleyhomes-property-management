@@ -364,18 +364,22 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
       intakeCheckId: plan.id, tenantId: plan.tenantId!, supplierName: plan.xeroSupplier!, invoiceNumber: plan.number, total: plan.total,
       idempotencyKey: `pms-draft-${plan.id}`, invoice: xeroInvoice(plan),
     }));
-    // Mark live sends first, so a reply lost on the way isn't sent again for half an hour.
-    for (const item of items) {
-      const plan = byId.get(item.intakeCheckId)!;
+    // One row per invoice: what was sent, then what n8n answered.
+    const invoiceOf = new Map(items.map((item) => [item.intakeCheckId, item.invoice]));
+    const save = async (plan: FullPlan, set: Partial<typeof billDraftWritesTable.$inferInsert> & { status: string }) => {
       const values = {
         intakeCheckId: plan.id, xeroTenantId: plan.tenantId!, company: plan.company!, supplierName: plan.xeroSupplier!, invoiceNumber: plan.number,
-        total: plan.total === null ? null : plan.total.toFixed(2), mode, status: mode === "live" ? "sent" : "shadow", error: null, xeroBody: item.invoice, sentAt,
+        total: plan.total === null ? null : plan.total.toFixed(2), mode, xeroBody: invoiceOf.get(plan.id), sentAt, ...set,
       };
-      const prev = writeOf.get(plan.id);
-      await db.insert(billDraftWritesTable).values({ ...values, attempts: mode === "live" ? 1 : 0 }).onConflictDoUpdate({
-        target: billDraftWritesTable.intakeCheckId,
-        set: { ...values, attempts: mode === "live" ? (prev?.mode === "live" ? prev.attempts : 0) + 1 : prev?.attempts ?? 0 },
-      });
+      await db.insert(billDraftWritesTable).values(values).onConflictDoUpdate({ target: billDraftWritesTable.intakeCheckId, set: values });
+    };
+    // Live sends are marked first, so a reply lost on the way isn't sent again for half an hour.
+    // Test results are only saved once n8n answers, so a failed call never looks like a passed test.
+    if (mode === "live") {
+      for (const plan of due) {
+        const prev = writeOf.get(plan.id);
+        await save(plan, { status: "sent", error: null, xeroBillId: null, doneAt: null, attempts: (prev?.mode === "live" ? prev.attempts : 0) + 1 });
+      }
     }
 
     const results = items.length ? await callN8n({ action: "create", mode, items }) : [];
@@ -387,7 +391,7 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
       const billId = uuidOrNull(result.xeroBillId);
       const status = result.status === "created" && billId ? "created" : result.status === "exists" && billId ? "exists" : result.status === "shadow" ? "shadow" : "failed";
       const error = status === "failed" ? String(result.error || "n8n didn't say why.").slice(0, 500) : null;
-      await db.update(billDraftWritesTable).set({ status, error, xeroBillId: billId, xeroContactId: uuidOrNull(result.xeroContactId), doneAt: new Date() }).where(eq(billDraftWritesTable.intakeCheckId, plan.id));
+      await save(plan, { status, error, xeroBillId: billId, xeroContactId: uuidOrNull(result.xeroContactId), doneAt: new Date() });
       if (status === "created" || status === "exists") {
         // Saved as the invoice's Xero match, so it moves to In Xero straight away.
         await db.insert(invoiceXeroMatchesTable).values({ intakeCheckId: plan.id, xeroBillId: billId!, company: plan.company!, xeroStatus: result.xeroStatus ?? "DRAFT" }).onConflictDoUpdate({
@@ -406,7 +410,7 @@ export async function runDraftBills(trigger: "schedule" | "manual", staff: Staff
     for (const plan of due) {
       if (answered.has(plan.id)) continue;
       counts.failed += 1;
-      await db.update(billDraftWritesTable).set({ status: "failed", error: "n8n didn't answer for this invoice. It's checked in Xero before it's sent again.", doneAt: new Date() }).where(eq(billDraftWritesTable.intakeCheckId, plan.id));
+      await save(plan, { status: "failed", error: mode === "live" ? "n8n didn't answer for this invoice. It's checked in Xero before it's sent again." : "n8n didn't answer for this invoice.", doneAt: new Date() });
     }
 
     counts.attached = await attachFiles();

@@ -53,6 +53,8 @@ function syncLabel(integration: string, trigger: string): { name: string; href: 
   const prefix = trigger.split(":")[0];
   if (integration === "coho") return prefix === "rent-match-actions" ? { name: "Rent matching", href: "/rent?tab=bank" } : { name: "COHO actions sync", href: "/actions" };
   if (integration === "smoobu") return { name: "Smoobu bookings sync", href: "/stays" };
+  if (integration === "xero" && prefix === "bill_drafts") return { name: "Draft bills in Xero", href: "/bills?tab=coding&view=drafts" };
+  if (integration === "xero" && prefix === "intake_xero_match") return { name: "Invoices matched with Xero", href: "/bills?tab=coding&view=done" };
   if (integration === "xero") return { name: "Xero daily checks", href: "/bills?tab=alerts" };
   if (integration === "accounts_inbox") return { name: "Inbox backup check", href: "/bills" };
   return { name: `${integration.replaceAll("_", " ")} sync`, href: "/dashboard" };

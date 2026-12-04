@@ -21,11 +21,11 @@
       "webhookId": "1d8e3faa-6356-4e5e-ab19-24b1cbb62906",
       "credentials": {
         "httpHeaderAuth": {
-          "id": "7HiiUrr55bZW7aib",
-          "name": "Telleroo webhook token"
+          "id": "uDbyYQyAvs2lagnq",
+          "name": "Header Auth account"
         }
       },
-      "notes": "Called by the PMS (Supplier bills > Bill coding > Draft bills): hourly on weekdays and from Run now. Header Auth: the same credential as the Xero gateway webhook (X-Hinkley-Gateway-Key). Put this node's production URL in the PMS secret N8N_DRAFT_BILLS_WEBHOOK_URL."
+      "notes": "Called by the PMS (Supplier bills > Bill coding > Draft bills): hourly on weekdays and from Run now. Header Auth: \"Header Auth account\", the same credential as the Xero gateway webhook (X-Hinkley-Gateway-Key = N8N_XERO_GATEWAY_KEY). Put this node's production URL in the PMS secret N8N_DRAFT_BILLS_WEBHOOK_URL."
     },
     {
       "id": "25afa73f-d13d-4ece-bec6-10fb0535b0e2",
@@ -376,7 +376,7 @@
       "parameters": {
         "width": 760,
         "height": 260,
-        "content": "## Create draft bills (PMS-controlled)\nThe PMS (Supplier bills > Bill coding > Draft bills) sends the draft bills it planned for invoices that passed the inbox check and are not in Xero yet: hourly on weekdays (Supabase pg_cron) and from Run now.\n\n**Create** (`action: create`): finds the supplier in that company's Xero and checks the bill is not there already (same number). **Test mode** stops there and reports \"would create\". **Live** creates it as a **DRAFT** (Idempotency-Key per invoice); nothing is approved or paid.\n\n**Attach** (`action: attach`): downloads the invoice file the inbox check saved in SharePoint and attaches it to the new bill.\n\nCredentials: Xero account (all five companies; the company is the xero-tenant-id header), Microsoft Drive account, and the gateway header key. Each call is one execution; the PMS only calls when there is something to send."
+        "content": "## Create draft bills (PMS-controlled)\nThe PMS (Supplier bills > Bill coding > Draft bills) sends the draft bills it planned for invoices that passed the inbox check and are not in Xero yet: hourly on weekdays (Supabase pg_cron) and from Run now.\n\n**Create** (`action: create`): finds the supplier in that company's Xero and checks the bill is not there already (same number). **Test mode** stops there and reports \"would create\". **Live** creates it as a **DRAFT** (Idempotency-Key per invoice); nothing is approved or paid.\n\n**Attach** (`action: attach`): downloads the invoice file the inbox check saved in SharePoint and attaches it to the new bill.\n\nCredentials: Xero account (all five companies; the company is the xero-tenant-id header), Microsoft Drive account, and "Header Auth account" on the webhook (the Xero gateway key). Each call is one execution; the PMS only calls when there is something to send."
       }
     }
   ],
