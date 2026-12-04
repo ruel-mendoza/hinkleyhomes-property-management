@@ -486,6 +486,60 @@ export type XeroSnapshotRow = typeof xeroSnapshotTable.$inferSelect;
 export type BillApproval = typeof billApprovalsTable.$inferSelect;
 export type BillApprovalSettings = typeof billApprovalSettingsTable.$inferSelect;
 
+// --- Draft bills (Supplier bills > Bill coding > Draft bills) -------------------
+// The app plans a draft bill for each passed invoice not in Xero (lib/bill-drafts.ts)
+// and sends the ready ones to the n8n "Create draft bills (PMS-controlled)" workflow.
+// One row per caught invoice (intake check): the last thing n8n did with it.
+export const billDraftWritesTable = pgTable(
+  "bill_draft_writes",
+  {
+    id: id(),
+    intakeCheckId: uuid("intake_check_id").notNull().references(() => invoiceIntakeChecksTable.id, { onDelete: "cascade" }),
+    xeroTenantId: text("xero_tenant_id").notNull(),
+    company: text("company").notNull(),
+    supplierName: text("supplier_name").notNull(),
+    invoiceNumber: text("invoice_number"),
+    total: money("total"),
+    // shadow (test: supplier found, not in Xero yet) | sent (with n8n) | created | exists (already in Xero) | failed
+    status: text("status").notNull(),
+    mode: text("mode").notNull(),
+    error: text("error"),
+    xeroBillId: uuid("xero_bill_id"),
+    xeroContactId: uuid("xero_contact_id"),
+    // attached | failed | no_file; null until a created bill has been through the attach step.
+    attachment: text("attachment"),
+    attempts: integer("attempts").notNull().default(0),
+    // The Xero bill the app sent (or would send), for checking later.
+    xeroBody: jsonb("xero_body").$type<Record<string, unknown>>(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("bill_draft_writes_check_uq").on(t.intakeCheckId),
+    index("bill_draft_writes_status_idx").on(t.status),
+    check("bill_draft_writes_status_check", sql`${t.status} in ('shadow', 'sent', 'created', 'exists', 'failed')`),
+    check("bill_draft_writes_mode_check", sql`${t.mode} in ('shadow', 'live')`),
+  ],
+).enableRLS();
+
+// One row (id "default"). shadow: n8n only checks each draft against Xero; live: it creates them.
+// Only invoices received on or after start_from are sent (set when switching to live).
+export const billDraftSettingsTable = pgTable(
+  "bill_draft_settings",
+  {
+    id: text("id").primaryKey(),
+    mode: text("mode").notNull().default("shadow"),
+    startFrom: timestamp("start_from", { withTimezone: true }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    updatedBy: text("updated_by"),
+    ...timestamps,
+  },
+  (t) => [check("bill_draft_settings_mode_check", sql`${t.mode} in ('shadow', 'live')`)],
+).enableRLS();
+
+export type BillDraftWrite = typeof billDraftWritesTable.$inferSelect;
+
 // --- Inbox intake check (n8n "Hinkley Intake check") ---------------------------
 // Emails to accounts@ the intake check could not pass or bounce on its own
 // (verdict "review"): a person looks at them on the Invoices page. One row per

@@ -31,6 +31,8 @@ import {
   ListBillReviewsResponse,
   ListBillsInXeroResponse,
   ListDraftBillPlansResponse,
+  RunDraftBillsResponse,
+  UpdateDraftBillSettingsBody,
   SetInvoiceTotalBody,
   SetInvoiceTotalParams,
   SetInvoiceTotalResponse,
@@ -43,7 +45,7 @@ import {
 } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { billsInXero, setInvoiceTotal } from "../lib/bills-in-xero";
-import { draftBillPlans } from "../lib/bill-drafts";
+import { DraftBillsError, draftBillPlans, runDraftBills, updateDraftSettings } from "../lib/bill-drafts";
 import { aliasKey, companyKey, companyName, getCodingSettings, latestReviews, saveAnswers, saveCodingSettings, trackingOptions } from "../lib/bill-coding";
 
 // Bill coding (Finance checks > Bill coding) and the Property aliases page.
@@ -130,9 +132,35 @@ router.get("/bill-coding/in-xero", async (req, res): Promise<void> => {
 // Bill coding > Draft bills: the drafts the app would create for passed invoices not in Xero (lib/bill-drafts.ts). Nothing is sent to Xero.
 router.get("/bill-coding/drafts", async (req, res): Promise<void> => {
   if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
-  try { res.json(ListDraftBillPlansResponse.parse(await draftBillPlans())); } catch (error) {
+  try { res.json(ListDraftBillPlansResponse.parse(await draftBillPlans(staffOf(res)?.email ?? null))); } catch (error) {
     req.log.error({ err: error }, "Draft bills could not be planned");
     res.status(503).json({ error: "Draft bills couldn't be planned just now." });
+  }
+});
+
+// Run now: send the ready drafts to n8n (test: checked against Xero only; live: created as drafts).
+router.post("/bill-coding/drafts/run", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { notConfigured(res); return; }
+  const staff = staffOf(res);
+  try { res.json(RunDraftBillsResponse.parse(await runDraftBills("manual", staff?.email ? { email: staff.email, userId: staff.userId ?? null } : null))); } catch (error) {
+    if (error instanceof DraftBillsError) { res.status(error.status).json({ error: error.message }); return; }
+    req.log.error({ err: error }, "Draft bills run failed");
+    res.status(502).json({ error: `Draft bills couldn't be sent to n8n: ${error instanceof Error ? error.message : "unknown error"}` });
+  }
+});
+
+router.put("/bill-coding/drafts/settings", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { notConfigured(res); return; }
+  const body = UpdateDraftBillSettingsBody.safeParse(req.body);
+  const staff = staffOf(res);
+  if (!body.success || !staff?.email) { res.status(400).json({ error: "Choose test or live." }); return; }
+  try {
+    await updateDraftSettings({ mode: body.data.mode, startFrom: body.data.startFrom?.trim() || null }, { email: staff.email, userId: staff.userId ?? null }, { requestId: requestIdOf(req), ipAddress: req.ip ?? null });
+    res.json({ ok: true });
+  } catch (error) {
+    if (error instanceof DraftBillsError) { res.status(error.status).json({ error: error.message }); return; }
+    req.log.error({ err: error }, "Draft bill settings could not be saved");
+    res.status(503).json({ error: "The settings couldn't be saved." });
   }
 });
 

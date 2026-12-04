@@ -3318,6 +3318,11 @@ export const SetInvoiceTotalResponse = zod.object({
  */
 export const ListDraftBillPlansResponse = zod.object({
   "waitHours": zod.number().int().describe('Hours a draft waits after the email arrives, so Dext goes first'),
+  "mode": zod.enum(['shadow', 'live']).describe('shadow (test, nothing is created in Xero) or live'),
+  "startFrom": zod.string().nullable().describe('Only invoices received from this time are sent (null = all ready ones)'),
+  "lastRunAt": zod.string().nullable(),
+  "webhookConfigured": zod.boolean().describe('N8N_DRAFT_BILLS_WEBHOOK_URL is set'),
+  "canChange": zod.boolean().describe('The signed-in person may change the settings (BILL_APPROVERS)'),
   "readyCount": zod.number().int(),
   "waitingCount": zod.number().int(),
   "heldCount": zod.number().int(),
@@ -3335,10 +3340,49 @@ export const ListDraftBillPlansResponse = zod.object({
   "lines": zod.array(zod.object({
   "description": zod.string(),
   "amount": zod.number().describe('The line amount including VAT'),
-  "accountCode": zod.string().nullable()
+  "accountCode": zod.string().nullable(),
+  "taxType": zod.string().nullable().describe('Xero tax rate (NONE, INPUT2, RRINPUT)'),
+  "vatLabel": zod.string().nullable()
 })),
-  "emailLink": zod.string().nullable()
+  "emailLink": zod.string().nullable(),
+  "beforeStart": zod.boolean().describe('Received before the start date, so it won\'t be sent'),
+  "lastResult": zod.union([zod.object({
+  "status": zod.string().describe('shadow (test passed) | sent | created | exists (already in Xero) | failed'),
+  "mode": zod.enum(['shadow', 'live']),
+  "at": zod.string(),
+  "error": zod.string().nullable(),
+  "attachment": zod.string().nullable().describe('attached | failed | no_file, once a created bill has been through the attach step')
+}).describe('The last thing n8n did with this invoice'),zod.null()])
 }))
+})
+
+
+/**
+ * @summary Send the ready draft bills to the n8n Create draft bills workflow now. In test mode n8n only checks each one against Xero; live, it creates them as drafts and attaches the invoice file.
+ */
+export const RunDraftBillsResponse = zod.object({
+  "status": zod.enum(['succeeded', 'skipped']),
+  "mode": zod.enum(['shadow', 'live']),
+  "sent": zod.number().int(),
+  "created": zod.number().int(),
+  "tested": zod.number().int(),
+  "alreadyInXero": zod.number().int(),
+  "failed": zod.number().int(),
+  "attached": zod.number().int(),
+  "error": zod.string().nullable()
+})
+
+
+/**
+ * @summary Switch draft bills between test and live, and set the first day invoices are created from (BILL_APPROVERS only)
+ */
+export const UpdateDraftBillSettingsBody = zod.object({
+  "mode": zod.enum(['shadow', 'live']),
+  "startFrom": zod.string().nullable().describe('ISO date or time; empty when going live means from now')
+})
+
+export const UpdateDraftBillSettingsResponse = zod.object({
+  "ok": zod.boolean()
 })
 
 

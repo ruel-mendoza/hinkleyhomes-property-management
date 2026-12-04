@@ -148,6 +148,20 @@ export function readReminderWebhookEnv(): ReminderWebhookEnvResult {
 
 // The n8n "Approve bills" workflow's webhook (n8n/Hinkley Approve bills (PMS-controlled).json),
 // which sets supplier bills to AUTHORISED in Xero. It shares the gateway's key.
+// The n8n "Create draft bills (PMS-controlled)" webhook (Supplier bills > Bill coding > Draft bills).
+// Uses the Xero gateway key as its header key, like the other PMS-controlled workflows.
+export function readDraftBillsWebhookEnv(): ReminderWebhookEnvResult {
+  const url = read("N8N_DRAFT_BILLS_WEBHOOK_URL");
+  const gateway = readXeroGatewayEnv();
+  if (!url || gateway.status !== "configured") return { status: "unconfigured" };
+  try {
+    if (new URL(url).protocol !== "https:") return { status: "unconfigured" };
+  } catch {
+    return { status: "unconfigured" };
+  }
+  return { status: "configured", url, key: gateway.key };
+}
+
 export function readApproveWebhookEnv(): ReminderWebhookEnvResult {
   const url = read("N8N_APPROVE_WEBHOOK_URL");
   const gateway = readXeroGatewayEnv();

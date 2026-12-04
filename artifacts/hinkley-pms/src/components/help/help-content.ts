@@ -256,7 +256,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Pick the property (or overhead) each held line is for.",
           "Your answer is remembered, so the same line is coded automatically next time.",
           "In Xero lists the invoices from accounts@ that are already in Xero, with their company and status (draft, awaiting approval, approved or paid). The list is matched with Xero every morning at 9am. If an invoice shows Add amount, its total couldn't be read: click it and type the total from the invoice. Click Show not found for the ones still to enter.",
-          "Draft bills shows the draft the app would create in Xero for each passed invoice that isn't there yet: the company, the supplier and the account code for each line. It waits a day so Dext goes first. Click Show held for the ones to add by hand. It's in test mode, so nothing is sent to Xero yet.",
+          "Draft bills shows the draft the app would create in Xero for each passed invoice that isn't there yet: the company, the supplier and the account code for each line. It waits a day so Dext goes first. Click Show held for the ones to add by hand. In test mode, Test now asks n8n to check each one in Xero without creating anything; once it's live, ready drafts are created every hour on weekdays and still need approving in Xero.",
         ],
       },
       pay: {

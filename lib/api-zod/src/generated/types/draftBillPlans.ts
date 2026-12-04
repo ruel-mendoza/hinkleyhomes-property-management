@@ -6,10 +6,24 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DraftBillPlan } from './draftBillPlan';
+import type { DraftBillPlansMode } from './draftBillPlansMode';
 
 export interface DraftBillPlans {
   /** Hours a draft waits after the email arrives, so Dext goes first */
   waitHours: number;
+  /** shadow (test, nothing is created in Xero) or live */
+  mode: DraftBillPlansMode;
+  /**
+     * Only invoices received from this time are sent (null = all ready ones)
+     * @nullable
+     */
+  startFrom: string | null;
+  /** @nullable */
+  lastRunAt: string | null;
+  /** N8N_DRAFT_BILLS_WEBHOOK_URL is set */
+  webhookConfigured: boolean;
+  /** The signed-in person may change the settings (BILL_APPROVERS) */
+  canChange: boolean;
   readyCount: number;
   waitingCount: number;
   heldCount: number;

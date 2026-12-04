@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
-import { billCodingReviewsTable, getDb, integrationSyncRunsTable, invoiceIntakeChecksTable, invoiceXeroMatchesTable } from "@workspace/db";
+import { billCodingReviewsTable, billDraftWritesTable, getDb, integrationSyncRunsTable, invoiceIntakeChecksTable, invoiceXeroMatchesTable } from "@workspace/db";
 import { receivablesSnapshot } from "../routes/receivables";
 import { findXeroBill, invoiceKey, xeroBillsNumbered, type XeroBill } from "./intake-reviews";
 import { intakeTrackers } from "./pay-run-tracker";
@@ -49,6 +49,9 @@ export async function billsInXero() {
   const coded = await getDb().select({ ids: billCodingReviewsTable.xeroInvoiceIds, billId: billCodingReviewsTable.xeroBillId }).from(billCodingReviewsTable)
     .where(inArray(billCodingReviewsTable.status, ["created_draft", "updated_draft"]));
   for (const row of coded) { written.add(String(row.billId).toLowerCase()); for (const id of row.ids ?? []) written.add(id.toLowerCase()); }
+  // ...and draft bills the app created through n8n (Bill coding > Draft bills).
+  const drafted = await getDb().select({ billId: billDraftWritesTable.xeroBillId }).from(billDraftWritesTable).where(eq(billDraftWritesTable.status, "created"));
+  for (const row of drafted) if (row.billId) written.add(row.billId.toLowerCase());
 
   const saved = new Map<string, XeroBill>();
   if (invoices.length) {

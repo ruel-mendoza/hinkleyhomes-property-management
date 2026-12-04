@@ -320,3 +320,8 @@ td.hh-chk-summary{min-width:260px;width:60ch}
   .hh-tabnote.closed .hh-tabnote-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #2b3a52;border-radius:999px;background:#192538;color:#c6d1de;font-size:12px;cursor:pointer;box-shadow:0 6px 18px #0a121f80}
   .hh-tabnote.closed .hh-tabnote-pill:hover,.hh-tabnote.closed .hh-tabnote-pill:focus-visible{color:#79cdb0;border-color:#267966}
 }
+
+/* Bill coding > Draft bills */
+.hh-drafts-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.hh-drafts-note{margin:0;padding:0 20px 12px}
+@media (max-width:760px){.hh-drafts-actions{justify-content:flex-start}}

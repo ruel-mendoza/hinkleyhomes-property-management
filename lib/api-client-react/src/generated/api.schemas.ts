@@ -811,6 +811,17 @@ export interface BillsInXero {
   items: BillInXero[];
 }
 
+/**
+ * shadow (test, nothing is created in Xero) or live
+ */
+export type DraftBillPlansMode = typeof DraftBillPlansMode[keyof typeof DraftBillPlansMode];
+
+
+export const DraftBillPlansMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
 export type DraftBillPlanStatus = typeof DraftBillPlanStatus[keyof typeof DraftBillPlanStatus];
 
 
@@ -826,6 +837,38 @@ export interface DraftBillLine {
   amount: number;
   /** @nullable */
   accountCode: string | null;
+  /**
+     * Xero tax rate (NONE, INPUT2, RRINPUT)
+     * @nullable
+     */
+  taxType: string | null;
+  /** @nullable */
+  vatLabel: string | null;
+}
+
+export type DraftBillResultMode = typeof DraftBillResultMode[keyof typeof DraftBillResultMode];
+
+
+export const DraftBillResultMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+/**
+ * The last thing n8n did with this invoice
+ */
+export interface DraftBillResult {
+  /** shadow (test passed) | sent | created | exists (already in Xero) | failed */
+  status: string;
+  mode: DraftBillResultMode;
+  at: string;
+  /** @nullable */
+  error: string | null;
+  /**
+     * attached | failed | no_file, once a created bill has been through the attach step
+     * @nullable
+     */
+  attachment: string | null;
 }
 
 export interface DraftBillPlan {
@@ -859,15 +902,77 @@ export interface DraftBillPlan {
   lines: DraftBillLine[];
   /** @nullable */
   emailLink: string | null;
+  /** Received before the start date, so it won't be sent */
+  beforeStart: boolean;
+  lastResult: DraftBillResult | null;
 }
 
 export interface DraftBillPlans {
   /** Hours a draft waits after the email arrives, so Dext goes first */
   waitHours: number;
+  /** shadow (test, nothing is created in Xero) or live */
+  mode: DraftBillPlansMode;
+  /**
+     * Only invoices received from this time are sent (null = all ready ones)
+     * @nullable
+     */
+  startFrom: string | null;
+  /** @nullable */
+  lastRunAt: string | null;
+  /** N8N_DRAFT_BILLS_WEBHOOK_URL is set */
+  webhookConfigured: boolean;
+  /** The signed-in person may change the settings (BILL_APPROVERS) */
+  canChange: boolean;
   readyCount: number;
   waitingCount: number;
   heldCount: number;
   items: DraftBillPlan[];
+}
+
+export type DraftBillRunStatus = typeof DraftBillRunStatus[keyof typeof DraftBillRunStatus];
+
+
+export const DraftBillRunStatus = {
+  succeeded: 'succeeded',
+  skipped: 'skipped',
+} as const;
+
+export type DraftBillRunMode = typeof DraftBillRunMode[keyof typeof DraftBillRunMode];
+
+
+export const DraftBillRunMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+export interface DraftBillRun {
+  status: DraftBillRunStatus;
+  mode: DraftBillRunMode;
+  sent: number;
+  created: number;
+  tested: number;
+  alreadyInXero: number;
+  failed: number;
+  attached: number;
+  /** @nullable */
+  error: string | null;
+}
+
+export type DraftBillSettingsUpdateMode = typeof DraftBillSettingsUpdateMode[keyof typeof DraftBillSettingsUpdateMode];
+
+
+export const DraftBillSettingsUpdateMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+export interface DraftBillSettingsUpdate {
+  mode: DraftBillSettingsUpdateMode;
+  /**
+     * ISO date or time; empty when going live means from now
+     * @nullable
+     */
+  startFrom: string | null;
 }
 
 export interface InvoiceTotalEntry {

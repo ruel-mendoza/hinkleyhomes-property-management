@@ -7,6 +7,7 @@
  */
 import type { DraftBillLine } from './draftBillLine';
 import type { DraftBillPlanStatus } from './draftBillPlanStatus';
+import type { DraftBillResult } from './draftBillResult';
 
 export interface DraftBillPlan {
   /** The intake check's id for the email */
@@ -39,4 +40,7 @@ export interface DraftBillPlan {
   lines: DraftBillLine[];
   /** @nullable */
   emailLink: string | null;
+  /** Received before the start date, so it won't be sent */
+  beforeStart: boolean;
+  lastResult: DraftBillResult | null;
 }

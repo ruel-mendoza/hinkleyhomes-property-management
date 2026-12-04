@@ -15,6 +15,8 @@ import {
   useListBillReviews,
   useListBillsInXero,
   useListDraftBillPlans,
+  useRunDraftBills,
+  useUpdateDraftBillSettings,
   useSetInvoiceTotal,
   useUpdateBillCodingSettings,
   type BillCodingSettings,
@@ -103,7 +105,7 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
       </div>
 
       {view === "done" && <InXeroList query={inXero} flash={flash} />}
-      {view === "drafts" && <DraftsList query={drafts} />}
+      {view === "drafts" && <DraftsList query={drafts} flash={flash} />}
       {reviewsShown && query.isLoading && <section className="panel hh-fin-note">Loading bills…</section>}
       {reviewsShown && query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Bill coding could not be loaded: {errorText(query.error)}</p>}
 
@@ -161,21 +163,49 @@ export function BillCodingTab({ get, setParams, flash }: { get: (key: string) =>
 // Draft bills: for each invoice that passed the inbox check and isn't in Xero yet, the
 // draft bill the app would create (company, supplier as Xero names it, lines with account
 // codes from the supplier's past bills). Test mode: nothing is sent to Xero yet.
-function DraftsList({ query }: { query: { data?: DraftBillPlans; isLoading: boolean; isError: boolean; error: unknown } }) {
+function DraftsList({ query, flash }: { query: { data?: DraftBillPlans; isLoading: boolean; isError: boolean; error: unknown }; flash: (message: string) => void }) {
+  const queryClient = useQueryClient();
   const [showHeld, setShowHeld] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const run = useRunDraftBills({
+    mutation: {
+      onSuccess: (result) => {
+        void queryClient.invalidateQueries({ queryKey: getListDraftBillPlansQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListBillsInXeroQueryKey() });
+        if (result.status === "skipped") { flash(result.error ?? "Nothing was sent."); return; }
+        if (!result.sent) { flash("Nothing to send: no draft is ready, or each was checked in the last day."); return; }
+        const parts = result.mode === "live"
+          ? [`${result.created} created in Xero as drafts`, result.attached ? `${result.attached} with the invoice attached` : "", result.alreadyInXero ? `${result.alreadyInXero} already in Xero` : "", result.failed ? `${result.failed} failed` : ""]
+          : [`${result.tested} would be created`, result.alreadyInXero ? `${result.alreadyInXero} already in Xero` : "", result.failed ? `${result.failed} couldn't be created` : ""];
+        flash(`${result.mode === "live" ? "Sent" : "Tested"} ${result.sent}: ${parts.filter(Boolean).join(", ")}.`);
+      },
+      onError: (error) => flash(`Draft bills couldn't be sent: ${errorText(error)}`),
+    },
+  });
   const data = query.data;
   if (query.isLoading) return <section className="panel hh-fin-note">Planning draft bills…</section>;
   if (query.isError || !data) return <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Draft bills couldn't be planned: {errorText(query.error)}</p>;
+  const live = data.mode === "live";
   const rows = data.items.filter((item) => (item.status === "held") === showHeld);
   return (
     <section className="panel table-panel">
       <div className="panel-head">
         <div>
-          <div className="panel-title">{showHeld ? "Held: add these by hand" : "Draft bills to create"}</div>
-          <div className="panel-caption">Passed invoices from the last 90 days that aren't in Xero yet. Each waits {data.waitHours} hours so Dext goes first. Test mode: nothing is sent to Xero yet.</div>
+          <div className="panel-title">{showHeld ? "Held: add these by hand" : "Draft bills to create"} <span className={`status ${live ? "confirmed" : "upcoming"}`}>{live ? "Live" : "Test mode"}</span></div>
+          <div className="panel-caption">
+            Passed invoices from the last 90 days that aren't in Xero yet. Each waits {data.waitHours} hours so Dext goes first.{" "}
+            {live ? "Ready ones are created in Xero as drafts every hour on weekdays; nothing is approved or paid." : "Test mode: n8n checks each one in Xero, but creates nothing."}
+            {data.startFrom ? ` Only invoices received from ${when(data.startFrom)}.` : ""}
+            {data.lastRunAt ? ` Last run ${when(data.lastRunAt)}.` : ""}
+          </div>
         </div>
-        <button type="button" className="button" onClick={() => setShowHeld(!showHeld)}>{showHeld ? `Show drafts (${data.readyCount + data.waitingCount})` : `Show held (${data.heldCount})`}</button>
+        <div className="hh-drafts-actions">
+          {data.canChange && <button type="button" className="button" onClick={() => setSettingsOpen(true)}><Settings size={14} /> Settings</button>}
+          <button type="button" className="button" disabled={!data.webhookConfigured || run.isPending} title={data.webhookConfigured ? undefined : "The n8n workflow isn't connected yet (N8N_DRAFT_BILLS_WEBHOOK_URL)"} onClick={() => run.mutate()}>{run.isPending ? "Sending…" : live ? "Run now" : "Test now"}</button>
+          <button type="button" className="button" onClick={() => setShowHeld(!showHeld)}>{showHeld ? `Show drafts (${data.readyCount + data.waitingCount})` : `Show held (${data.heldCount})`}</button>
+        </div>
       </div>
+      {!data.webhookConfigured && <p className="hh-fin-sub warn hh-drafts-note">The n8n Create draft bills workflow isn't connected yet, so nothing is checked or created. Add its webhook URL as N8N_DRAFT_BILLS_WEBHOOK_URL.</p>}
       <div className="table-wrap">
         <table className="hh-fin-table">
           <thead><tr><th>Invoice</th><th className="num">Total</th><th>Draft in Xero</th><th>Status</th><th aria-label="Open" /></tr></thead>
@@ -191,14 +221,16 @@ function DraftsList({ query }: { query: { data?: DraftBillPlans; isLoading: bool
                 <td className="hh-chk-summary">
                   {item.company && <small className="hh-fin-sub"><strong>{item.company}</strong>{item.xeroSupplier ? ` · ${item.xeroSupplier}` : ""}</small>}
                   {item.lines.slice(0, 3).map((line, index) => (
-                    <small key={index} className="hh-fin-sub">{pence.format(line.amount)} to {line.accountCode ? `account ${line.accountCode}` : "no account"} · {line.description.replace(/\s+/g, " ").slice(0, 60)}</small>
+                    <small key={index} className="hh-fin-sub">{pence.format(line.amount)} to {line.accountCode ? `account ${line.accountCode}` : "no account"}{line.vatLabel ? `, ${line.vatLabel}` : ""} · {line.description.replace(/\s+/g, " ").slice(0, 60)}</small>
                   ))}
                   {item.lines.length > 3 && <small className="hh-fin-sub">and {item.lines.length - 3} more lines</small>}
                 </td>
                 <td className="hh-chk-summary">
                   <span className={`status ${DRAFT_STATUS[item.status]![1]}`}>{DRAFT_STATUS[item.status]![0]}</span>
                   {item.status === "waiting" && item.readyAt && <small className="hh-fin-sub">Until {when(item.readyAt)}</small>}
+                  {item.status !== "held" && item.beforeStart && <small className="hh-fin-sub">Received before the start date, so it won't be sent</small>}
                   {item.reasons.map((reason, index) => <small key={index} className="hh-fin-sub bad">{reason}</small>)}
+                  {item.lastResult && <LastResult result={item.lastResult} />}
                 </td>
                 <td className="hh-inv-actions">
                   {item.emailLink && <a className="icon-btn" href={item.emailLink} target="_blank" rel="noreferrer" title="Open the email in accounts@" aria-label="Open the email in accounts@"><Mail size={15} /></a>}
@@ -209,7 +241,61 @@ function DraftsList({ query }: { query: { data?: DraftBillPlans; isLoading: bool
           </tbody>
         </table>
       </div>
+      {settingsOpen && <DraftSettingsModal data={data} onClose={() => setSettingsOpen(false)} onSaved={(message) => { setSettingsOpen(false); flash(message); }} />}
     </section>
+  );
+}
+
+// What n8n last did with the invoice.
+function LastResult({ result }: { result: NonNullable<DraftBillPlans["items"][number]["lastResult"]> }) {
+  const at = when(result.at);
+  if (result.status === "shadow") return <small className="hh-fin-sub">Tested {at}: supplier found in Xero, bill not there yet</small>;
+  if (result.status === "sent") return <small className="hh-fin-sub info">Sent to n8n {at}</small>;
+  if (result.status === "exists") return <small className="hh-fin-sub">Found in Xero {at}</small>;
+  if (result.status === "created") return <small className="hh-fin-sub">Draft created in Xero {at}{result.attachment === "attached" ? " with the invoice attached" : ""}</small>;
+  return <small className="hh-fin-sub bad">{result.mode === "live" ? "Not created" : "Test failed"} {at}: {result.error ?? "no reason given"}</small>;
+}
+
+// Test or live, and the first day invoices are created from (BILL_APPROVERS only).
+function DraftSettingsModal({ data, onClose, onSaved }: { data: DraftBillPlans; onClose: () => void; onSaved: (message: string) => void }) {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"shadow" | "live">(data.mode);
+  const [startFrom, setStartFrom] = useState(data.startFrom ? data.startFrom.slice(0, 10) : "");
+  const [confirmLive, setConfirmLive] = useState(false);
+  const goingLive = data.mode === "shadow" && mode === "live";
+  const mutation = useUpdateDraftBillSettings({
+    mutation: {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListDraftBillPlansQueryKey() });
+        onSaved(mode === "live" ? "Draft bills are live: ready ones are created in Xero as drafts every hour on weekdays." : "Draft bills are in test mode: nothing is created in Xero.");
+      },
+    },
+  });
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    mutation.mutate({ data: { mode, startFrom: startFrom || null } });
+  };
+  return (
+    <ModalShell
+      title="Draft bill settings"
+      caption="How the app creates draft bills in Xero through n8n"
+      onClose={onClose}
+      onSubmit={submit}
+      testId="modal-draft-bill-settings"
+      footer={<>
+        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button primary" disabled={mutation.isPending || (goingLive && !confirmLive)}>{mutation.isPending ? "Saving…" : "Save settings"}</button>
+      </>}
+    >
+      <div className="hh-rem-checks">
+        <label><input type="radio" name="draft-mode" checked={mode === "shadow"} onChange={() => setMode("shadow")} /> Test mode: n8n checks each draft in Xero but creates nothing</label>
+        <label><input type="radio" name="draft-mode" checked={mode === "live"} disabled={!data.webhookConfigured} onChange={() => setMode("live")} /> Live: create ready drafts in Xero every hour on weekdays</label>
+        {goingLive && <label className="hh-fin-sub warn"><input type="checkbox" checked={confirmLive} onChange={(event) => setConfirmLive(event.target.checked)} /> I understand draft bills will be created in Xero. They still need approving there.</label>}
+        <label className="field">Only invoices received from<input type="date" value={startFrom} onChange={(event) => setStartFrom(event.target.value)} /></label>
+        <small className="hh-fin-sub">Leave it empty when going live to start from today, so older invoices aren't added.</small>
+      </div>
+      {mutation.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> {errorText(mutation.error)}</p>}
+    </ModalShell>
   );
 }
 

@@ -12,4 +12,11 @@ export interface DraftBillLine {
   amount: number;
   /** @nullable */
   accountCode: string | null;
+  /**
+     * Xero tax rate (NONE, INPUT2, RRINPUT)
+     * @nullable
+     */
+  taxType: string | null;
+  /** @nullable */
+  vatLabel: string | null;
 }

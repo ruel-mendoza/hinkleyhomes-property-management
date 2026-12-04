@@ -81,7 +81,7 @@ revoke all on function private.pms_call(text, int[], int[], int) from public, an
 -- 3. The jobs (same times as the n8n workflows they replace, UK time).
 select cron.unschedule(jobname) from cron.job where jobname in (
   'pms-coho-actions-sync', 'pms-rent-match-actions', 'pms-smoobu-sync', 'pms-coho-unit-snapshot', 'pms-xero-daily-checks',
-  'pms-intake-fallback', 'pms-whatsapp-leads', 'pms-intake-xero-match'
+  'pms-intake-fallback', 'pms-whatsapp-leads', 'pms-intake-xero-match', 'pms-bill-drafts'
 );
 
 -- COHO actions mirror: hourly 7am-7pm, every day.
@@ -115,6 +115,12 @@ select cron.schedule('pms-intake-fallback', '*/15 * * * *',
 -- the Xero daily checks. Saves matches for Supplier bills > Bill coding > In Xero.
 select cron.schedule('pms-intake-xero-match', '0 8,9 * * *',
   $$select private.pms_call('/api/integrations/intake/xero-match', array[9], null, 300000)$$);
+
+-- Draft bills in Xero (Supplier bills > Bill coding > Draft bills): hourly at :50,
+-- 9am-5pm, Monday to Friday. Ready drafts go to the n8n Create draft bills workflow
+-- (test mode: checked in Xero only). No n8n execution when nothing is ready.
+select cron.schedule('pms-bill-drafts', '50 * * * *',
+  $$select private.pms_call('/api/integrations/bill-drafts/run', array[9,10,11,12,13,14,15,16,17], array[1,2,3,4,5], 240000)$$);
 
 -- Possible leads from WhatsApp: hourly at :40, 8am-8pm, every day. OpenAI rates
 -- contacts with new messages (up to 15 a run); nothing is sent when none are waiting.

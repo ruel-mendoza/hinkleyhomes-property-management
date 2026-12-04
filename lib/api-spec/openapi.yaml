@@ -1952,6 +1952,44 @@ paths:
                 $ref: "#/components/schemas/DraftBillPlans"
         "503":
           description: The database is not configured
+  /bill-coding/drafts/run:
+    post:
+      operationId: runDraftBills
+      tags: [xero]
+      summary: Send the ready draft bills to the n8n Create draft bills workflow now. In test mode n8n only checks each one against Xero; live, it creates them as drafts and attaches the invoice file.
+      responses:
+        "200":
+          description: What the run did
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftBillRun"
+        "409":
+          description: A run is already in progress
+        "503":
+          description: The database or the n8n workflow is not set up
+  /bill-coding/drafts/settings:
+    put:
+      operationId: updateDraftBillSettings
+      tags: [xero]
+      summary: Switch draft bills between test and live, and set the first day invoices are created from (BILL_APPROVERS only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftBillSettingsUpdate"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResult"
+        "400":
+          description: Invalid settings
+        "403":
+          description: Not an approver
   /bill-coding/reviews:
     get:
       operationId: listBillReviews
@@ -2885,6 +2923,21 @@ components:
         waitHours:
           description: Hours a draft waits after the email arrives, so Dext goes first
           type: integer
+        mode:
+          description: shadow (test, nothing is created in Xero) or live
+          type: string
+          enum: [shadow, live]
+        startFrom:
+          description: Only invoices received from this time are sent (null = all ready ones)
+          type: ["string", "null"]
+        lastRunAt:
+          type: ["string", "null"]
+        webhookConfigured:
+          description: N8N_DRAFT_BILLS_WEBHOOK_URL is set
+          type: boolean
+        canChange:
+          description: The signed-in person may change the settings (BILL_APPROVERS)
+          type: boolean
         readyCount:
           type: integer
         waitingCount:
@@ -2895,7 +2948,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DraftBillPlan"
-      required: [waitHours, readyCount, waitingCount, heldCount, items]
+      required: [waitHours, mode, startFrom, lastRunAt, webhookConfigured, canChange, readyCount, waitingCount, heldCount, items]
     DraftBillPlan:
       type: object
       properties:
@@ -2933,7 +2986,66 @@ components:
             $ref: "#/components/schemas/DraftBillLine"
         emailLink:
           type: ["string", "null"]
-      required: [id, receivedAt, supplier, number, total, company, xeroSupplier, status, reasons, readyAt, lines, emailLink]
+        beforeStart:
+          description: Received before the start date, so it won't be sent
+          type: boolean
+        lastResult:
+          oneOf:
+            - $ref: "#/components/schemas/DraftBillResult"
+            - type: "null"
+      required: [id, receivedAt, supplier, number, total, company, xeroSupplier, status, reasons, readyAt, lines, emailLink, beforeStart, lastResult]
+    DraftBillResult:
+      description: The last thing n8n did with this invoice
+      type: object
+      properties:
+        status:
+          description: shadow (test passed) | sent | created | exists (already in Xero) | failed
+          type: string
+        mode:
+          type: string
+          enum: [shadow, live]
+        at:
+          type: string
+        error:
+          type: ["string", "null"]
+        attachment:
+          description: attached | failed | no_file, once a created bill has been through the attach step
+          type: ["string", "null"]
+      required: [status, mode, at, error, attachment]
+    DraftBillRun:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [succeeded, skipped]
+        mode:
+          type: string
+          enum: [shadow, live]
+        sent:
+          type: integer
+        created:
+          type: integer
+        tested:
+          type: integer
+        alreadyInXero:
+          type: integer
+        failed:
+          type: integer
+        attached:
+          type: integer
+        error:
+          type: ["string", "null"]
+      required: [status, mode, sent, created, tested, alreadyInXero, failed, attached, error]
+    DraftBillSettingsUpdate:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [shadow, live]
+        startFrom:
+          description: ISO date or time; empty when going live means from now
+          type: ["string", "null"]
+      required: [mode, startFrom]
     DraftBillLine:
       type: object
       properties:
@@ -2944,7 +3056,12 @@ components:
           type: number
         accountCode:
           type: ["string", "null"]
-      required: [description, amount, accountCode]
+        taxType:
+          description: Xero tax rate (NONE, INPUT2, RRINPUT)
+          type: ["string", "null"]
+        vatLabel:
+          type: ["string", "null"]
+      required: [description, amount, accountCode, taxType, vatLabel]
     BillInXero:
       type: object
       properties:

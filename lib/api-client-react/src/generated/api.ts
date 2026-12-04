@@ -66,6 +66,8 @@ import type {
   CompanyAliasList,
   ComplianceList,
   DraftBillPlans,
+  DraftBillRun,
+  DraftBillSettingsUpdate,
   EntityList,
   FinanceAlert,
   FinanceAlertList,
@@ -7678,6 +7680,168 @@ export function useListDraftBillPlans<TData = Awaited<ReturnType<typeof listDraf
 
 
 
+
+export const getRunDraftBillsUrl = () => {
+
+
+
+
+  return `/api/bill-coding/drafts/run`
+}
+
+/**
+ * @summary Send the ready draft bills to the n8n Create draft bills workflow now. In test mode n8n only checks each one against Xero; live, it creates them as drafts and attaches the invoice file.
+ */
+export const runDraftBills = async ( options?: Parameters<typeof customFetch>[1]): Promise<DraftBillRun> => {
+
+  return customFetch<DraftBillRun>(getRunDraftBillsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRunDraftBillsMutationKey = () => ['runDraftBills'] as const;
+
+export const getRunDraftBillsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runDraftBills>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runDraftBills>>, TError,void, TContext> => {
+
+const mutationKey = getRunDraftBillsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runDraftBills>>, void> = () => {
+
+
+          return  runDraftBills(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunDraftBillsMutationResult = NonNullable<Awaited<ReturnType<typeof runDraftBills>>>
+
+    export type RunDraftBillsMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Send the ready draft bills to the n8n Create draft bills workflow now. In test mode n8n only checks each one against Xero; live, it creates them as drafts and attaches the invoice file.
+ */
+export const useRunDraftBills = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runDraftBills>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runDraftBills>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunDraftBillsMutationOptions(options));
+    }
+
+export const getUpdateDraftBillSettingsUrl = () => {
+
+
+
+
+  return `/api/bill-coding/drafts/settings`
+}
+
+/**
+ * @summary Switch draft bills between test and live, and set the first day invoices are created from (BILL_APPROVERS only)
+ */
+export const updateDraftBillSettings = async (draftBillSettingsUpdate: DraftBillSettingsUpdate, options?: Parameters<typeof customFetch>[1]): Promise<OkResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OkResult>(getUpdateDraftBillSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(draftBillSettingsUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateDraftBillSettingsMutationKey = () => ['updateDraftBillSettings'] as const;
+
+export const getUpdateDraftBillSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDraftBillSettings>>, TError,UpdateDraftBillSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDraftBillSettings>>, TError,UpdateDraftBillSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateDraftBillSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDraftBillSettings>>, UpdateDraftBillSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateDraftBillSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDraftBillSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateDraftBillSettings>>>
+    export type UpdateDraftBillSettingsMutationBody = BodyType<DraftBillSettingsUpdate>
+    export type UpdateDraftBillSettingsMutationError = ErrorType<void>
+    export type UpdateDraftBillSettingsMutationVariables = {data: BodyType<DraftBillSettingsUpdate>}
+
+    /**
+ * @summary Switch draft bills between test and live, and set the first day invoices are created from (BILL_APPROVERS only)
+ */
+export const useUpdateDraftBillSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDraftBillSettings>>, TError,UpdateDraftBillSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDraftBillSettings>>,
+        TError,
+        UpdateDraftBillSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateDraftBillSettingsMutationOptions(options));
+    }
 
 export const getListBillReviewsUrl = (params?: ListBillReviewsParams,) => {
   const normalizedParams = new URLSearchParams();
