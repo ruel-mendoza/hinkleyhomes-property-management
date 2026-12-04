@@ -87,6 +87,7 @@ export const GetPayRunCandidatesResponse = zod.object({
   "account": zod.string().nullable().describe('Masked bank account, e.g. 12-**-** / ****1234'),
   "alertId": zod.string().nullable().describe('Open bank-details alert that can be verified from here'),
   "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('The invoice email\'s tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read)'),
+  "approvedInApp": zod.string().nullish().describe('Who approved this bill on Supplier bills > To approve (Xero confirmed it). With no Red-tagged invoice email, this counts as validated and tracker is reported as validated.'),
   "checks": zod.array(zod.string()).describe('Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying'),
   "bankMatchesInvoice": zod.boolean().describe('The bank details being paid are the ones printed on the invoice'),
   "emailLink": zod.string().nullable().describe('Outlook link to the invoice email in accounts@')

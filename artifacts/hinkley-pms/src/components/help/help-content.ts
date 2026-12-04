@@ -238,10 +238,10 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         title: "Supplier bills · To approve",
         about: "Bills that are still a draft or awaiting approval in Xero, checked and approved from here.",
         steps: [
-          "Read the checks on each bill. Red notes stop it being approved here, for example when its invoice email is tagged paid; orange notes are worth a look.",
+          "Read the checks on each bill. Red notes stop it being approved here; orange notes are worth a look. A bill tagged paid in accounts@ is approved in Xero instead, where you record the payment.",
           "Open the bill in Xero or the invoice email if anything looks wrong.",
-          "Tick the bills that are right and click Approve. Live, they're approved in Xero and the invoice email is tagged Red.",
-          "Approved bills move into New pay run on the Pay runs tab.",
+          "Tick the bills that are right and click Approve. Live, you confirm the list first; they're approved in Xero and the invoice email is tagged Red.",
+          "Approved bills move into New pay run on the Pay runs tab, even when there's no invoice email in accounts@ (it shows who approved it).",
         ],
         tips: [
           "Only the people named as approvers can approve. In test mode nothing changes in Xero, so it's safe to try.",

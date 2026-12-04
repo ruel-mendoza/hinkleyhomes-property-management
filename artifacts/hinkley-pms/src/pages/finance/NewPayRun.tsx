@@ -105,6 +105,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
                         {bill.reason && bill.state !== "verify" && <small className="hh-fin-sub">{bill.reason}{bill.state === "repeat" ? " Tick it only to pay it again." : ""}</small>}
                         {bill.state === "verify" && <small className="hh-fin-sub">{phoneChecked(bill) ? `${bill.account ? `${bill.account}. ` : ""}${bill.reason}` : bill.account ? `${bill.account}. Phone the supplier to confirm it.` : bill.reason}</small>}
                         {bill.state === "ready" && bill.bankMatchesInvoice && <small className="hh-fin-sub">Bank details match the invoice.</small>}
+                        {bill.approvedInApp && <small className="hh-fin-sub">Approved in the app by {bill.approvedInApp} (no invoice email in accounts@).</small>}
                         {bill.checks.map((check) => <small key={check} className="hh-fin-sub warn">{check}</small>)}
                         {bill.warning && <small className="hh-fin-sub warn">{bill.warning}</small>}
                       </td>

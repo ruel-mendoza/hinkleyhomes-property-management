@@ -40,6 +40,11 @@ export interface PayRunCandidate {
   alertId: string | null;
   /** The invoice email's tags in accounts@. validated (Red, not yet in Telleroo or paid), telleroo (already uploaded), paid (Green or Already Paid), not_validated (no Red-tagged email found), unknown (the tags could not be read) */
   tracker: PayRunCandidateTracker;
+  /**
+     * Who approved this bill on Supplier bills > To approve (Xero confirmed it). With no Red-tagged invoice email, this counts as validated and tracker is reported as validated.
+     * @nullable
+     */
+  approvedInApp?: string | null;
   /** Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying */
   checks: string[];
   /** The bank details being paid are the ones printed on the invoice */

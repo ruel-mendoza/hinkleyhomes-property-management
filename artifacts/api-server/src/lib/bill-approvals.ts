@@ -96,15 +96,17 @@ async function listFor(staffEmail: string | null) {
     if (limit !== null && bill.amountDue > limit) blocks.push(`Over the ${pounds.format(limit)} limit: approve it in Xero.`);
     // A warning, not a block: bill coding is still in test mode and nobody answers it yet,
     // so blocking on it would stop every draft being approved (seen 2 Dec 2026).
-    if (held.has(key)) warnings.push("Bill coding couldn't place every line on a property (Supplier bills › Bill coding). Check the property in Xero.");
+    if (held.has(key)) warnings.push("Bill coding couldn't place every line on a property. Check the property in Xero.");
+    // The bill number is the Telleroo payment reference, so the supplier can match the payment.
+    if (!bill.number?.trim()) warnings.push("No bill number in Xero, so the payment would have no reference. Add the invoice number in Xero first.");
     if (verdicts.get(normNumber(bill.number)) === "bounce") blocks.push("The inbox check asked the supplier to reissue this invoice.");
     for (const check of checks) (check.startsWith("The invoice total is") ? blocks : warnings).push(check);
     warnings.push(...companyMismatch(bill, track, companiesOf));
     const state = track?.state ?? "unknown";
     // Tagged paid means the team has already paid it: approving would put it into New pay run again (4 Dec 2026).
-    if (state === "paid") blocks.push("The invoice email is tagged paid in accounts@. If it isn't paid, change the tag first.");
+    if (state === "paid") blocks.push("Tagged paid in accounts@, so it isn't approved here (it would go into a pay run). If it's paid, approve it in Xero and record the payment there. If it isn't, change the tag first.");
     if (state === "telleroo") warnings.push("The invoice email is already tagged Telleroo in accounts@. Check it isn't in a pay run already.");
-    if (state === "not_validated" && !track?.emails.length) warnings.push("No invoice email found in accounts@ for this bill number.");
+    if (state === "not_validated" && !track?.emails.length) warnings.push("No invoice email in accounts@: check the invoice in Xero before approving. Once approved here it can go into New pay run.");
     const record = byBill.get(key);
     return {
       tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, amount: bill.amountDue,

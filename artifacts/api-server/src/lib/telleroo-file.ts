@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
-import { exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
+import { billApprovalsTable, exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
 import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-verification";
@@ -161,6 +161,16 @@ const billKey = (tenantId: string, billId: string) => `${tenantId}|${billId.toLo
 // Bills that can go in a file: validated in the accounts@ tracker, or any bill if the tags can't be read.
 const payable = (state: TrackerState) => state === "validated" || state === "unknown";
 
+// Bills an approver approved on Supplier bills > To approve and Xero confirmed, by bill key -> approver.
+// With no Red-tagged invoice email (approving tags it Red when there is one), the approval is the
+// validation, so these bills aren't left out of New pay run (4 Dec 2026). Paid or Telleroo tags still win.
+async function approvedInApp(): Promise<Map<string, string>> {
+  const rows = await getDb().select({ tenantId: billApprovalsTable.xeroTenantId, billId: billApprovalsTable.xeroBillId, by: billApprovalsTable.approvedBy })
+    .from(billApprovalsTable).where(eq(billApprovalsTable.status, "approved"));
+  return new Map(rows.map((row) => [billKey(row.tenantId, row.billId), row.by]));
+}
+const withApproval = (state: TrackerState, by: string | undefined): TrackerState => (state === "not_validated" && by ? "validated" : state);
+
 // Supplier bills > Pay runs > New pay run: every bill approved in Xero with
 // whether it can be paid through Telleroo now, from the cached To pay list (no
 // extra Xero reads), its accounts@ tracker state and how it compares with the
@@ -172,9 +182,9 @@ export async function payRunCandidates() {
   const pending = [...snapshot.bills.filter((bill) => bill.status === "SUBMITTED"), ...(snapshot.drafts ?? [])];
   const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
   const pendingKeyed = pending.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [ctx, readings, tracker, companiesOf, notInXero] = await Promise.all([
+  const [ctx, readings, tracker, companiesOf, notInXero, approved] = await Promise.all([
     payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills([...keyed, ...pendingKeyed]), companyTagLookup(),
-    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]),
+    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(),
   ]);
   const toApprove = pending
     .filter((bill) => tracker.byKey.get(billKey(bill.tenantId, bill.billId))?.state === "validated")
@@ -198,7 +208,7 @@ export async function payRunCandidates() {
         const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, invoiceBank: reading?.bank }, false);
         return {
           tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue,
-          ...check, tracker: track.state, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyMismatch(bill, track, companiesOf)], emailLink: track.link,
+          ...check, tracker: withApproval(track.state, approved.get(key)), approvedInApp: track.state === "not_validated" ? approved.get(key) ?? null : null, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyMismatch(bill, track, companiesOf)], emailLink: track.link,
         };
       })
       .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),
@@ -268,7 +278,7 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
   // 2. What the database knows about each supplier and bill, the invoice as it
   // was read, and the invoice email's tags in accounts@.
   const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
-  const [ctx, readings, tracker] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed)]);
+  const [ctx, readings, tracker, approved] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp()]);
 
   const included: (FileBill & { row: string; reference: string; amount: number })[] = [];
   const skipped: FileBill[] = [];
@@ -286,7 +296,7 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     if (base.amount > PAYMENT_MAX) { skip("Over Telleroo's £250,000 limit for one payment."); continue; }
 
     const key = billKey(choice.tenantId, choice.billId);
-    const track = tracker.byKey.get(key)?.state ?? "unknown";
+    const track = withApproval(tracker.byKey.get(key)?.state ?? "unknown", approved.get(key));
     if (track === "paid") { skip("Tagged as paid in accounts@."); continue; }
     if (track === "not_validated") { skip("Not validated yet: its invoice email in accounts@ isn't tagged Red."); continue; }
     if (track === "telleroo" && !repeatOk.has(key)) { skip("Already tagged Telleroo in accounts@.", true); continue; }
