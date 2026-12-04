@@ -89,13 +89,13 @@ const rulesSettings = (s: BillCodingSettings): CodingSettings => ({
   categoryAccountMap: s.categoryAccountMap ?? {},
 });
 
-// --- Xero tracking options (cached 10 minutes) ---------------------------------------
+// --- Xero tracking options (cached 6 hours; a failed read is retried after 15 minutes) ---
 
 type OrgCategories = Org & { categories: Json[] | null; error: string | null };
-let trackingCache: { at: number; orgs: OrgCategories[] } | null = null;
+let trackingCache: { at: number; orgs: OrgCategories[]; complete: boolean } | null = null;
 
 export async function trackingCategories(refresh = false): Promise<OrgCategories[]> {
-  if (!refresh && trackingCache && Date.now() - trackingCache.at < 10 * 60_000) return trackingCache.orgs;
+  if (!refresh && trackingCache && Date.now() - trackingCache.at < (trackingCache.complete ? 6 * 3_600_000 : 15 * 60_000)) return trackingCache.orgs;
   const result = await Promise.all(
     orgs.map(async (org) => {
       try {
@@ -107,7 +107,8 @@ export async function trackingCategories(refresh = false): Promise<OrgCategories
       }
     }),
   );
-  if (result.every((org) => !org.error)) trackingCache = { at: Date.now(), orgs: result };
+  // Property names rarely change, so a full read is kept 6 hours; a partial one 15 minutes, not re-read on every page.
+  trackingCache = { at: Date.now(), orgs: result, complete: result.every((org) => !org.error) };
   return result;
 }
 

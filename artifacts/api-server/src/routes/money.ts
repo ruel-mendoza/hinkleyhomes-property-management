@@ -453,9 +453,10 @@ let cache: { at: number; body: unknown } | null = null;
 // Each Xero read through n8n counts towards n8n's monthly execution limit (about
 // 20 reads for the five companies), so the banking figures are kept 30 minutes
 // while COHO's rent figures are refreshed every 5. A failed read is retried
-// after 2 minutes rather than on every page load.
+// after 15 minutes rather than on every page load (each retry is several gateway
+// executions, and a company Xero is rate-limiting would only be refused again).
 const XERO_CACHE_MS = 30 * 60_000;
-const XERO_RETRY_MS = 2 * 60_000;
+const XERO_RETRY_MS = 15 * 60_000;
 const SAVED_CACHE_MS = 60_000;
 // Companies whose banking was read live (not from the snapshot) in the current load.
 const bankingLive = new Set<string>();
