@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { billCodingReviewsTable, billDraftWritesTable, getDb, integrationSyncRunsTable, invoiceIntakeChecksTable, invoiceXeroMatchesTable } from "@workspace/db";
-import { receivablesSnapshot } from "../routes/receivables";
+import { savedReceivablesSnapshot } from "../routes/receivables";
 import { findXeroBill, invoiceKey, xeroBillsNumbered, type XeroBill } from "./intake-reviews";
 import { intakeTrackers } from "./pay-run-tracker";
 
@@ -9,7 +9,9 @@ import { intakeTrackers } from "./pay-run-tracker";
 // (same invoice number, and the same supplier or total). Xero's bills come from
 // the open bills in the Xero snapshot (current status: draft, awaiting approval,
 // approved) and the daily checks' bill history (incl. paid); voided and deleted
-// bills don't count. No extra Xero reads.
+// bills don't count. No extra Xero reads: only the saved snapshot (or the one already
+// in memory) is used, never a live read (4 Dec 2026), so opening Bill coding or the
+// hourly draft bills run costs no n8n executions.
 //
 // Once a day (Supabase pg_cron, 9am UK, after the Xero daily checks) matchIntakeWithXero()
 // saves each match in invoice_xero_matches, so an invoice stays "in Xero" after its bill
@@ -36,7 +38,7 @@ export async function billsInXero() {
   });
 
   const keys = [...new Set(invoices.map((row) => invoiceKey(row.invoiceNumber!)))];
-  const [snapshot, history, trackers] = await Promise.all([receivablesSnapshot(), keys.length ? xeroBillsNumbered(keys) : Promise.resolve([] as XeroBill[]), intakeTrackers(invoices)]);
+  const [snapshot, history, trackers] = await Promise.all([savedReceivablesSnapshot(), keys.length ? xeroBillsNumbered(keys) : Promise.resolve([] as XeroBill[]), intakeTrackers(invoices)]);
   // Open bills first, so their current status wins over an older history row.
   const open: XeroBill[] = [...snapshot.bills, ...(snapshot.drafts ?? [])].map((bill) => ({
     source: "snapshot", xeroBillId: bill.billId, company: bill.company, supplierName: bill.contactName, billNumber: bill.number, total: bill.total, status: bill.status,

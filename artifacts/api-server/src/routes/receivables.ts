@@ -95,7 +95,7 @@ async function cohoPropertyKeys(): Promise<{ key: string; propertyReference: str
 
 export type Snapshot = Awaited<ReturnType<typeof loadXero>>;
 export type SnapshotInvoice = Snapshot["invoices"][number];
-async function loadXero() {
+async function loadXero(savedOnly = false) {
   const today = ukToday();
   const properties = await cohoPropertyKeys().catch(() => [] as Awaited<ReturnType<typeof cohoPropertyKeys>>);
   // The saved Xero snapshot (lib/xero-snapshot.ts) when there is one; a live
@@ -107,6 +107,10 @@ async function loadXero() {
       try {
         const [salesSaved, billsSaved] = await Promise.all([snapshotData(company.tenantId, "sales_open"), snapshotData(company.tenantId, "bills_open")]);
         for (const saved of [salesSaved, billsSaved]) if (saved) fetched.push(saved.fetchedAt.getTime());
+        // Saved only (pages that must not cost Xero calls): a company without a saved copy is left out.
+        if (savedOnly && (!salesSaved || !billsSaved)) {
+          return { company, sales: salesSaved ? list(salesSaved.data) : [], bills: billsSaved ? list(billsSaved.data) : [], error: "No saved copy from Xero yet." as string | null };
+        }
         if (!salesSaved || !billsSaved) live = true;
         const [sales, bills] = await Promise.all([
           salesSaved ? list(salesSaved.data) : xeroPages(company.tenantId, 'Type=="ACCREC"&&AmountDue>0', "AUTHORISED"),
@@ -195,6 +199,8 @@ async function loadXero() {
     xeroAt: live || !fetched.length ? Date.now() : Math.min(...fetched),
     live,
     complete: results.every((result) => !result.error),
+    // Xero refused a read for making too many calls: wait longer before trying again.
+    rateLimited: results.some((result) => result.error?.includes("rate limiting")),
     asOf: today,
     companies,
     // Newest invoice first; ISO dates compare as strings.
@@ -208,15 +214,17 @@ async function loadXero() {
 // Built from the saved Xero snapshot, so a load normally costs no n8n execution
 // and is kept 1 minute. Without a snapshot it's about 10 live gateway reads (one
 // execution each), so it's kept 10 minutes; an incomplete one 2 minutes. Requests
-// that arrive while a load is running share it.
+// that arrive while a load is running share it. When Xero says too many calls, the
+// next try waits 15 minutes, so a busy company isn't asked again every 2 minutes.
 const SAVED_CACHE_MS = 60_000;
 const CACHE_MS = 10 * 60_000;
 const RETRY_MS = 2 * 60_000;
+const RATE_LIMIT_MS = 15 * 60_000;
 let cache: Snapshot | null = null;
 let loading: Promise<Snapshot> | null = null;
 
 export async function receivablesSnapshot(refresh = false, log?: Request["log"]): Promise<Snapshot> {
-  const ttl = cache ? (!cache.complete ? RETRY_MS : cache.live ? CACHE_MS : SAVED_CACHE_MS) : 0;
+  const ttl = cache ? (!cache.complete ? (cache.rateLimited ? RATE_LIMIT_MS : RETRY_MS) : cache.live ? CACHE_MS : SAVED_CACHE_MS) : 0;
   if (!refresh && cache && Date.now() - cache.at < ttl) return cache;
   if (loading) return loading;
   loading = loadXero()
@@ -229,9 +237,20 @@ export async function receivablesSnapshot(refresh = false, log?: Request["log"])
   return loading;
 }
 
+// For lists that must never cost Xero calls (Bill coding > In Xero and Draft bills): the
+// snapshot already in memory when there is one, else only the saved Xero copy.
+let savedCache: Snapshot | null = null;
+export async function savedReceivablesSnapshot(): Promise<Snapshot> {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache;
+  if (savedCache && Date.now() - savedCache.at < SAVED_CACHE_MS) return savedCache;
+  savedCache = await loadXero(true);
+  return savedCache;
+}
+
 // After the app changes bills in Xero (e.g. approves them), so the next read is fresh.
 export function forgetReceivablesSnapshot(): void {
   cache = null;
+  savedCache = null;
   forgetXeroSnapshot();
 }
 
