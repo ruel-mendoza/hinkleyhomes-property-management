@@ -18,7 +18,6 @@ import { Link } from "wouter";
 import {
   getGetCohoStatusQueryKey,
   getListCohoCalendarQueryKey,
-  getListCohoPropertiesQueryKey,
   getGetStayAvailabilityQueryKey,
   getGetOccupancyQueryKey,
   type CohoCalendarEntry,
@@ -29,6 +28,7 @@ import {
   useListCohoProperties,
   useGetStayAvailability,
 } from "@workspace/api-client-react";
+import { allCohoPropertiesParams, allCohoPropertiesQueryKey } from "@/lib/coho-properties";
 import { BookViewingModal } from "@/components/book-viewing-modal";
 import { complianceQuery } from "@/pages/compliance/CompliancePage";
 import "./calendar.css";
@@ -139,8 +139,8 @@ export default function CalendarPage({ selectedPropertyReference }: CalendarProp
     },
   });
   // Same query as the app shell's property selector, so it comes from cache.
-  const propertiesQuery = useListCohoProperties({ page: 1, pageSize: 100 }, {
-    query: { queryKey: getListCohoPropertiesQueryKey({ page: 1, pageSize: 100 }), enabled: configured },
+  const propertiesQuery = useListCohoProperties(allCohoPropertiesParams, {
+    query: { queryKey: allCohoPropertiesQueryKey, enabled: configured },
   });
   const properties = propertiesQuery.data?.items ?? [];
 

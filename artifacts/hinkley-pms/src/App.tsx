@@ -9,13 +9,12 @@ import { shadcn } from '@clerk/themes';
 import NotFound from '@/pages/not-found';
 import { Link, Redirect, Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
 import {
-  AlertTriangle, ArrowUpRight, BedDouble, BookOpenCheck, Building2, CalendarDays, ClipboardList, FileSearch, ListChecks, FileText, UserPlus, House, Landmark, LayoutDashboard, LogOut, Menu, MessagesSquare, PlugZap, PoundSterling, ScrollText, Search, ShieldCheck, Tags, TrendingUp, Users, Wallet, Wrench, X,
+  AlertTriangle, ArrowUpRight, BedDouble, BookOpenCheck, Building2, CalendarDays, ClipboardList, FileSearch, ListChecks, FileText, UserPlus, House, Landmark, LayoutDashboard, LogOut, Menu, MessagesSquare, PlugZap, PoundSterling, ScrollText, ShieldCheck, Tags, TrendingUp, Users, Wallet, Wrench,
 } from 'lucide-react';
 import {
   getGetCohoStatusQueryKey,
   getGetMoneyOverviewQueryKey,
   getListCohoCalendarQueryKey,
-  getListCohoPropertiesQueryKey,
   type CohoProperty,
   useGetCohoStatus,
   useGetCompliance,
@@ -53,6 +52,8 @@ import { NeedsAttention } from '@/components/overview/NeedsAttention';
 import { PresenceIndicator, usePresenceHeartbeat } from '@/components/presence/PresenceIndicator';
 import { BackgroundNotices, NoticeBell } from '@/components/notices/BackgroundNotices';
 import { HelpButton } from '@/components/help/HelpButton';
+import { PropertyPicker } from '@/components/property-picker/PropertyPicker';
+import { allCohoPropertiesParams, allCohoPropertiesQueryKey } from '@/lib/coho-properties';
 import {
   AccessRestrictedPage,
   AuthLandingPage,
@@ -63,6 +64,9 @@ import { isAllowedStaffEmail } from '@/lib/staff-email';
 
 // Browsers that used the old prototype still hold its demo records under this key.
 const LEGACY_DEMO_STORAGE = 'hinkley-pms-demo-v1';
+const PROPERTY_STORAGE = 'hinkley-pms-property';
+// Pages that filter by the property chosen in the top bar; elsewhere the picker shows All properties and is disabled.
+const PROPERTY_FILTERED_PATHS = new Set(['/dashboard', '/calendar', '/actions', '/occupancy', '/performance', '/compliance', '/rent', '/maintenance', '/properties']);
 const navGroups = [
   { label: 'CORE', items: [['/dashboard', 'Overview', LayoutDashboard], ['/properties', 'Properties', Building2], ['/property-aliases', 'Property aliases', Tags]] },
   { label: 'OPERATIONS', items: [['/checklist', 'Daily checklist', ListChecks], ['/messages', 'Messages', MessagesSquare], ['/leads', 'Leads', UserPlus], ['/calendar', 'Calendar', CalendarDays], ['/occupancy', 'Occupancy', Users], ['/stays', 'Stays', BedDouble], ['/performance', 'Performance', TrendingUp], ['/compliance', 'Compliance', ShieldCheck], ['/actions', 'Actions', ClipboardList], ['/maintenance', 'Maintenance', Wrench]] },
@@ -81,8 +85,8 @@ function AppShell() {
   const profileName = metadataName || user?.fullName || profileEmail.split('@')[0] || 'Hinkley staff';
   const profileInitials = initials(profileName);
   usePresenceHeartbeat(profileName);
-  const [global, setGlobal] = useState('');
-  const [branch, setBranch] = useState('all');
+  const [branch, setBranchState] = useState(() => { try { return localStorage.getItem(PROPERTY_STORAGE) || 'all'; } catch { return 'all'; } });
+  const setBranch = (reference: string) => { setBranchState(reference); try { localStorage.setItem(PROPERTY_STORAGE, reference); } catch { /* storage unavailable */ } };
   const [toast, setToast] = useState('');
   const [sideOpen, setSideOpen] = useState(false);
   const allCompliance = complianceQuery();
@@ -90,38 +94,23 @@ function AppShell() {
   const rentToMatch = useGetFinanceBankFeed(bankFeedQueryOptions).data?.lines.filter(line => line.possibleMatch).length ?? 0;
   const cohoStatusQuery = useGetCohoStatus({ query: { queryKey: getGetCohoStatusQueryKey(), refetchInterval: 15_000 } });
   const cohoConfigured = cohoStatusQuery.data?.configured === true;
-  const cohoPropertiesQuery = useListCohoProperties({ page: 1, pageSize: 100 }, { query: { queryKey: getListCohoPropertiesQueryKey({ page: 1, pageSize: 100 }), enabled: cohoConfigured, refetchInterval: 60_000 } });
+  const cohoPropertiesQuery = useListCohoProperties(allCohoPropertiesParams, { query: { queryKey: allCohoPropertiesQueryKey, enabled: cohoConfigured, staleTime: 10 * 60_000, refetchInterval: 15 * 60_000 } });
   const cohoProperties = cohoPropertiesQuery.data?.items ?? [];
-  const cohoLocationGroups = useMemo(() => {
-    const grouped = new Map<string, CohoProperty[]>();
-    for (const property of cohoProperties) {
-      const location = property.location?.trim() || 'Other locations';
-      const group = grouped.get(location) ?? [];
-      group.push(property);
-      grouped.set(location, group);
-    }
-    return Array.from(grouped.entries())
-      .map(([location, properties]) => ({ location, properties: properties.sort((a, b) => (a.name ?? a.reference ?? '').localeCompare(b.name ?? b.reference ?? '')) }))
-      .sort((a, b) => a.location.localeCompare(b.location));
-  }, [cohoProperties]);
+  const pickerStatus = cohoStatusQuery.isLoading || cohoPropertiesQuery.isLoading ? 'loading' : !cohoConfigured ? 'not-configured' : cohoPropertiesQuery.isError ? 'error' : 'ready';
+  const pageFilters = PROPERTY_FILTERED_PATHS.has(path);
   const selectedProperty = branch === 'all' ? undefined : cohoProperties.find(property => property.reference === branch);
+  // A saved property that COHO no longer lists falls back to All properties.
+  useEffect(() => { if (branch !== 'all' && cohoPropertiesQuery.isSuccess && !selectedProperty) setBranch('all'); }, [branch, cohoPropertiesQuery.isSuccess, selectedProperty]);
   const selectedPropertyName = selectedProperty?.name ?? 'All properties';
   const selectedPropertyReference = branch === 'all' ? undefined : branch;
   useEffect(() => { try { localStorage.removeItem(LEGACY_DEMO_STORAGE); } catch { /* storage unavailable */ } }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2600); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { setSideOpen(false); }, [path]);
   const nav = <>{navGroups.map(group => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(([href, label, Icon]) => <Link href={href} key={href} className={'nav-link ' + (path === href || path.startsWith(`${href}/`) ? 'active' : '')} data-testid={`link-nav-${label.toLowerCase().replaceAll(' ', '-')}`}><Icon size={15} /><span>{label}</span>{href === '/compliance' && expiredCount > 0 && <span className="nav-badge" title={`${expiredCount} expired compliance ${expiredCount === 1 ? 'item' : 'items'}`} aria-label={`${expiredCount} expired`}>{expiredCount}</span>}{href === '/rent' && rentToMatch > 0 && <span className="nav-badge info" title={`${rentToMatch} ${rentToMatch === 1 ? 'payment looks' : 'payments look'} like overdue rent, ready to match in COHO`} aria-label={`${rentToMatch} ready to match`}>{rentToMatch}</span>}</Link>)}</div>)}</>;
-  const term = global.trim().toLowerCase();
-  const globalResults = term
-    ? cohoProperties
-      .filter(property => `${property.name ?? ''} ${property.reference ?? ''} ${property.location ?? ''}`.toLowerCase().includes(term))
-      .slice(0, 6)
-    : [];
-  const chooseProperty = (property: CohoProperty) => {
-    if (!property.reference) return;
-    setBranch(property.reference);
-    setGlobal('');
-    setToast(`Showing ${property.name || property.reference}`);
+  const chooseProperty = (reference: string) => {
+    setBranch(reference);
+    const property = cohoProperties.find(item => item.reference === reference);
+    setToast(property ? `Showing ${property.name || property.reference}` : 'Showing all properties');
   };
   return <div className="app-shell">
     {sideOpen && <div className="mobile-overlay show" onClick={() => setSideOpen(false)} />}
@@ -130,12 +119,8 @@ function AppShell() {
     </aside>
     <div className="main-area">
       <header className="topbar"><button className="icon-btn mobile-toggle" onClick={() => setSideOpen(true)} aria-label="Open navigation"><Menu size={19} /></button>
-        <div className="global-search"><Search size={15} /><input value={global} onChange={e => setGlobal(e.target.value)} placeholder="Search COHO properties…" aria-label="Search properties" data-testid="input-global-search" />{global && <button className="icon-btn" onClick={() => setGlobal('')} aria-label="Clear search"><X size={13} /></button>}</div>
-        <div className="top-spacer" /><select className="top-branch" value={branch} onChange={e => setBranch(e.target.value)} aria-label="Location and property"><option value="all">All properties</option>{cohoLocationGroups.map(group => <optgroup key={group.location} label={group.location}>{group.properties.map(property => <option key={property.reference ?? property.name} value={property.reference ?? ''} disabled={!property.reference}>{property.name || property.reference || 'Unnamed property'}</option>)}</optgroup>)}{cohoProperties.length === 0 && <option value="unavailable" disabled>{cohoStatusQuery.isLoading || cohoPropertiesQuery.isLoading ? 'Loading COHO properties…' : cohoConfigured ? 'No COHO properties available' : 'COHO key needed'}</option>}</select><HelpButton /><NoticeBell /><PresenceIndicator /><div className="top-profile" data-testid="user-profile-badge"><div className="avatar">{profileInitials}</div><div className="top-profile-copy"><strong>{profileName}</strong><span>{profileEmail}</span></div><button className="top-signout" type="button" title="Sign out" aria-label="Sign out" onClick={() => void signOut({ redirectUrl: basePath || '/' })} data-testid="button-signout"><LogOut size={14} /></button></div>
-        {term && <div style={{ position: 'absolute', top: 52, left: 62, width: 390, maxWidth: 'calc(100vw - 85px)', background: '#fff', border: '1px solid #e4e9ed', borderRadius: 8, boxShadow: '0 12px 34px #1b29361c', zIndex: 50, padding: 5 }}>
-          {globalResults.length ? globalResults.map(property => <button key={property.reference ?? property.name} type="button" onClick={() => chooseProperty(property)} disabled={!property.reference} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '9px 10px', background: 'none', border: 0, color: '#344256', borderRadius: 5, cursor: 'pointer', font: 'inherit' }}><b style={{ fontSize: 13 }}>{property.name || property.reference}</b><span style={{ display: 'block', fontSize: 12, color: '#8793a0', marginTop: 3 }}>{[property.location, `${property.rooms?.length ?? 0} rooms`].filter(Boolean).join(' · ')}</span></button>)
-            : <div style={{ padding: '9px 10px', fontSize: 12, color: '#8793a0' }}>{cohoConfigured ? 'No COHO properties match.' : 'COHO is not configured.'}</div>}
-        </div>}
+        <PropertyPicker properties={cohoProperties} selected={branch} onSelect={chooseProperty} status={pickerStatus} truncated={cohoPropertiesQuery.data?.hasNextPage === true} filters={pageFilters} />
+        <div className="top-spacer" /><HelpButton /><NoticeBell /><PresenceIndicator /><div className="top-profile" data-testid="user-profile-badge"><div className="avatar">{profileInitials}</div><div className="top-profile-copy"><strong>{profileName}</strong><span>{profileEmail}</span></div><button className="top-signout" type="button" title="Sign out" aria-label="Sign out" onClick={() => void signOut({ redirectUrl: basePath || '/' })} data-testid="button-signout"><LogOut size={14} /></button></div>
       </header>
       <main className="content">
         <Switch>

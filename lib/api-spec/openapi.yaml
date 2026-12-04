@@ -235,7 +235,7 @@ paths:
     get:
       operationId: listCohoProperties
       tags: [coho]
-      summary: List COHO properties for maintenance issue mapping
+      summary: List COHO properties (every COHO page, cached 15 minutes)
       parameters:
         - name: page
           in: query
@@ -247,7 +247,7 @@ paths:
           schema:
             type: integer
             minimum: 1
-            maximum: 100
+            maximum: 500
       responses:
         "200":
           description: Paginated COHO property list

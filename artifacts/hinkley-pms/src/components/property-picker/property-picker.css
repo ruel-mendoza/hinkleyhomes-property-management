@@ -1,0 +1,13 @@
+/* Top bar property picker (pp-). The trigger reuses .global-search for its size and colours. */
+.pp-trigger {cursor:pointer;font:inherit;font-size:12px;color:#d2dbe7;text-align:left}
+.pp-trigger:hover:not(:disabled) {border-color:#3a4b66}
+.pp-trigger:disabled {cursor:default;color:#8492a8}
+.pp-current {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-panel {width:min(390px,calc(100vw - 28px));padding:0}
+.pp-list {max-height:min(420px,60vh)}
+.pp-panel [cmdk-input] {font-size:12px}
+.pp-panel [cmdk-item] {font-size:12px}
+.pp-name {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-rooms {color:#8492a8;font-size:12px;white-space:nowrap}
+.pp-hidden {visibility:hidden}
+.pp-note {padding:9px 10px;font-size:12px;color:#8492a8;border-top:1px solid #26344a}

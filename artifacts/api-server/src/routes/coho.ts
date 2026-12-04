@@ -39,6 +39,16 @@ const calendarCache = new Map<string, { at: number; items: CohoCalendarEntry[] }
 // the list is kept 2 minutes per property filter and cleared by any change.
 const MAINTENANCE_TTL_MS = 2 * 60_000;
 const maintenanceCache = new Map<string, { at: number; items: unknown[] }>();
+// Property list cache (see /coho/properties): every COHO page, kept 15 minutes.
+const PROPERTIES_TTL_MS = 15 * 60_000;
+const PROPERTIES_MAX_PAGES = 20;
+type CohoPropertyItem = {
+  reference: string | null;
+  name: string | null;
+  location: string | null;
+  rooms: { reference: string | null; name: string | null }[];
+};
+let propertiesCache: { at: number; items: CohoPropertyItem[] } | undefined;
 router.use((req, _res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") {
     calendarCache.clear();
@@ -162,6 +172,8 @@ router.get("/coho/status", (_req, res): void => {
   );
 });
 
+// Property list: every COHO page is read and kept 15 minutes (the top bar, Calendar,
+// Maintenance and the new-action form all share it), then paged here.
 router.get("/coho/properties", async (req, res): Promise<void> => {
   const params = ListCohoPropertiesQueryParams.safeParse(req.query);
   if (!params.success) {
@@ -171,48 +183,55 @@ router.get("/coho/properties", async (req, res): Promise<void> => {
 
   const page = params.data.page ?? 1;
   const pageSize = params.data.pageSize ?? 100;
-  const query = new URLSearchParams({
-    page: String(page),
-    pageSize: String(pageSize),
-    includeRooms: "true",
-  });
-  const payload = await requestCoho(req, res, `/properties?${query}`);
-  if (payload === undefined) return;
+  let all = propertiesCache && Date.now() - propertiesCache.at < PROPERTIES_TTL_MS ? propertiesCache.items : undefined;
+  if (!all) {
+    const items: CohoPropertyItem[] = [];
+    for (let cohoPage = 1; cohoPage <= PROPERTIES_MAX_PAGES; cohoPage += 1) {
+      const query = new URLSearchParams({ page: String(cohoPage), pageSize: "100", includeRooms: "true" });
+      const payload = await requestCoho(req, res, `/properties?${query}`);
+      if (payload === undefined) return;
+      const source = asRecord(payload);
+      const sourceItems = Array.isArray(source.items) ? source.items : [];
+      items.push(...sourceItems.map(normalizeCohoProperty));
+      if (source.hasNextPage !== true || sourceItems.length === 0) break;
+    }
+    all = items;
+    propertiesCache = { at: Date.now(), items };
+  }
 
-  const source = asRecord(payload);
-  const sourceItems = Array.isArray(source.items) ? source.items : [];
-  const normalized = {
-    items: sourceItems.map((item) => {
-      const property = asRecord(item);
-      const address = asRecord(property.address);
-      const rooms = Array.isArray(property.rooms) ? property.rooms : [];
+  sendParsed(req, res, ListCohoPropertiesResponse, {
+    items: all.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    pageSize,
+    totalCount: all.length,
+    hasNextPage: page * pageSize < all.length,
+    hasPreviousPage: page > 1,
+  });
+});
+
+function normalizeCohoProperty(item: unknown): CohoPropertyItem {
+  const property = asRecord(item);
+  const address = asRecord(property.address);
+  const rooms = Array.isArray(property.rooms) ? property.rooms : [];
+  return {
+    reference: stringOrNull(property.reference),
+    name: stringOrNull(property.name),
+    location: firstNonEmptyString(
+      address.city,
+      address.district,
+      address.neighbourhood,
+      address.adminAreaName,
+      address.provinceName,
+    ),
+    rooms: rooms.map((room) => {
+      const roomRecord = asRecord(room);
       return {
-        reference: stringOrNull(property.reference),
-        name: stringOrNull(property.name),
-        location: firstNonEmptyString(
-          address.city,
-          address.district,
-          address.neighbourhood,
-          address.adminAreaName,
-          address.provinceName,
-        ),
-        rooms: rooms.map((room) => {
-          const roomRecord = asRecord(room);
-          return {
-            reference: stringOrNull(roomRecord.reference),
-            name: stringOrNull(roomRecord.name),
-          };
-        }),
+        reference: stringOrNull(roomRecord.reference),
+        name: stringOrNull(roomRecord.name),
       };
     }),
-    page: positiveInteger(source.page, page),
-    pageSize: positiveInteger(source.pageSize, pageSize),
-    totalCount: Number.isInteger(source.totalCount) ? source.totalCount : 0,
-    hasNextPage: source.hasNextPage === true,
-    hasPreviousPage: source.hasPreviousPage === true,
   };
-  sendParsed(req, res, ListCohoPropertiesResponse, normalized);
-});
+}
 
 // Calendar: five COHO calendar feeds read at once and kept 5 minutes per
 // start date (the Calendar page and the Overview's "Coming up" share them).

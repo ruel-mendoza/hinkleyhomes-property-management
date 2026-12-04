@@ -20,7 +20,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Start with Needs attention. It lists what is overdue or stuck today.",
       "Each strip shows one area's key figures. Click a figure or the strip's button to open that page.",
       "The four figures at the top open Rent, the rent bank feed and Accounts.",
-      "Use the property picker at the top to see one property instead of all of them.",
+      "Use the property box at the top to see one property instead of all of them. Type a name or town to find it. The app remembers your choice.",
     ],
     tips: ["Figures refresh on their own every few minutes. You don't need to reload the page."],
   },

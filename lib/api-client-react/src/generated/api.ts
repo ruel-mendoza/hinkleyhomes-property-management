@@ -1165,7 +1165,7 @@ export const getListCohoPropertiesUrl = (params?: ListCohoPropertiesParams,) => 
 }
 
 /**
- * @summary List COHO properties for maintenance issue mapping
+ * @summary List COHO properties (every COHO page, cached 15 minutes)
  */
 export const listCohoProperties = async (params?: ListCohoPropertiesParams, options?: Parameters<typeof customFetch>[1]): Promise<CohoPropertiesPage> => {
 
@@ -1212,7 +1212,7 @@ export type ListCohoPropertiesQueryError = ErrorType<void>
 
 
 /**
- * @summary List COHO properties for maintenance issue mapping
+ * @summary List COHO properties (every COHO page, cached 15 minutes)
  */
 
 export function useListCohoProperties<TData = Awaited<ReturnType<typeof listCohoProperties>>, TError = ErrorType<void>>(

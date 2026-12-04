@@ -60,7 +60,7 @@ button {cursor:pointer}
 .topbar {height:62px;background:#fff;border-bottom:1px solid #e5e9ef;display:flex;align-items:center;padding:0 30px;gap:18px;position:sticky;top:0;z-index:20}
 .global-search {height:34px;width:min(390px,45vw);border:1px solid #e2e7ed;border-radius:7px;display:flex;align-items:center;gap:9px;padding:0 11px;color:#8793a2;background:#fafbfd}
 .global-search input {border:0;outline:0;background:transparent;width:100%;font-size:12px;color:#243148}
-.top-spacer {flex:1}.top-branch {border:1px solid #e3e8ed;border-radius:7px;padding:7px 10px;background:#fff;color:#344256;font-size:12px}
+.top-spacer {flex:1}
 .icon-btn {border:0;background:transparent;color:#667489;padding:6px;display:grid;place-items:center}
 .mobile-toggle {display:none}
 .content {padding:26px 30px 40px;max-width:1600px;margin:auto}
@@ -117,7 +117,7 @@ button {cursor:pointer}
 .mobile-overlay{display:none}
 @keyframes fade{from{opacity:0}to{opacity:1}}@keyframes rise{from{transform:translateY(8px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media(max-width:1100px){.metrics{grid-template-columns:repeat(2,1fr)}.metric-row2{grid-template-columns:repeat(3,1fr)}.content{padding-left:22px;padding-right:22px}}
-@media(max-width:760px){.sidebar{transform:translateX(-100%);width:248px}.sidebar.open{transform:translateX(0)}.mobile-overlay.show{display:block;position:fixed;inset:0;background:#101e3370;z-index:25}.main-area{margin-left:0;width:100%}.topbar{padding:0 14px;height:56px;gap:10px}.mobile-toggle{display:grid}.global-search{width:100%;max-width:none}.top-branch{display:none}.top-profile-copy{display:none}.top-profile{gap:5px}.content{padding:20px 14px 32px}.page-title{font-size:22px}.page-head{align-items:center}.head-actions .button span{display:none}.dash-grid{grid-template-columns:1fr}.metric-row2{grid-template-columns:repeat(2,1fr)}.list-grid{grid-template-columns:repeat(2,1fr)}.arrival-row{grid-template-columns:1fr auto}.arrival-row>div:nth-child(2),.arrival-row>div:nth-child(3){display:none}.page-head .head-actions{gap:5px}.button{padding:8px 9px}.dashboard-hero{align-items:flex-start}.filter-bar{width:100%}}
+@media(max-width:760px){.sidebar{transform:translateX(-100%);width:248px}.sidebar.open{transform:translateX(0)}.mobile-overlay.show{display:block;position:fixed;inset:0;background:#101e3370;z-index:25}.main-area{margin-left:0;width:100%}.topbar{padding:0 14px;height:56px;gap:10px}.mobile-toggle{display:grid}.global-search{width:100%;max-width:none}.top-profile-copy{display:none}.top-profile{gap:5px}.content{padding:20px 14px 32px}.page-title{font-size:22px}.page-head{align-items:center}.head-actions .button span{display:none}.dash-grid{grid-template-columns:1fr}.metric-row2{grid-template-columns:repeat(2,1fr)}.list-grid{grid-template-columns:repeat(2,1fr)}.arrival-row{grid-template-columns:1fr auto}.arrival-row>div:nth-child(2),.arrival-row>div:nth-child(3){display:none}.page-head .head-actions{gap:5px}.button{padding:8px 9px}.dashboard-hero{align-items:flex-start}.filter-bar{width:100%}}
 @media(max-width:460px){.metrics{gap:8px}.metric{padding:12px}.metric-value{font-size:21px}.metric-row2{gap:8px}.list-grid{grid-template-columns:1fr}.page-head{display:block}.page-head .head-actions{margin-top:13px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.topbar .icon-btn:not(.mobile-toggle){display:none}}
 
 /* Hinkley night desk: dark workspace surfaces inspired by the supplied PMS reference */
@@ -152,7 +152,7 @@ body { background:#0d1421; color:#d9e1eb }
 .global-search { background:#10192a; border-color:#26344a; color:#8492a8 }
 .global-search input { color:#e0e6ef }
 .global-search input::placeholder { color:#77859a }
-.top-branch,.select-control,.filter-input { background:#182337; color:#d2dbe7; border-color:#314057 }
+.select-control,.filter-input { background:#182337; color:#d2dbe7; border-color:#314057 }
 .icon-btn { color:#9eacc0 }
 .page-title,.metric-value,.panel-title,.capacity strong,.room-number { color:#e3eaf2 }
 .page-sub,.eyebrow,.metric-top,.metric-foot,.panel-caption,.secondary-text { color:#95a2b5 }

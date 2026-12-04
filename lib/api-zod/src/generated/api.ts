@@ -511,10 +511,10 @@ export const GetCohoStatusResponse = zod.object({
 
 
 /**
- * @summary List COHO properties for maintenance issue mapping
+ * @summary List COHO properties (every COHO page, cached 15 minutes)
  */
 
-export const listCohoPropertiesQueryPageSizeMax = 100;
+export const listCohoPropertiesQueryPageSizeMax = 500;
 
 
 

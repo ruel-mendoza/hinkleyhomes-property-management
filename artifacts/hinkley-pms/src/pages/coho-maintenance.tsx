@@ -21,7 +21,6 @@ import {
   getGetCohoStatusQueryKey,
   getListCohoMaintenanceQueryKey,
   getListCohoMaintenanceCategoriesQueryKey,
-  getListCohoPropertiesQueryKey,
   listCohoMaintenance,
   type CohoMaintenance,
   type CohoMaintenanceComplete,
@@ -38,6 +37,7 @@ import {
   useMergeCohoMaintenance,
   useUpdateCohoMaintenance,
 } from "@workspace/api-client-react";
+import { allCohoPropertiesParams, allCohoPropertiesQueryKey } from "@/lib/coho-properties";
 import "./coho-maintenance.css";
 
 const PAGE_SIZE = 50;
@@ -204,11 +204,11 @@ export default function CohoMaintenancePage({ selectedPropertyReference }: { sel
   });
   const configured = statusQuery.data?.configured === true;
   const propertiesQuery = useListCohoProperties(
-    { page: 1, pageSize: 100 },
+    allCohoPropertiesParams,
     {
       query: {
         enabled: configured,
-        queryKey: getListCohoPropertiesQueryKey({ page: 1, pageSize: 100 }),
+        queryKey: allCohoPropertiesQueryKey,
       },
     },
   );

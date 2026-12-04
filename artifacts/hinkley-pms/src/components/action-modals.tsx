@@ -5,7 +5,6 @@ import {
   getListCohoActionAssigneesQueryKey,
   getListCohoActionsQueryKey,
   getListCohoCalendarQueryKey,
-  getListCohoPropertiesQueryKey,
   type CohoActionItem,
   type CohoActionStatusChangeStatus,
   useAssignCohoAction,
@@ -17,6 +16,7 @@ import {
   useUpdateCohoAction,
   useUpdateCohoActionStatus,
 } from "@workspace/api-client-react";
+import { allCohoPropertiesParams, allCohoPropertiesQueryKey } from '@/lib/coho-properties';
 
 const UK = "Europe/London";
 
@@ -279,8 +279,7 @@ export function CreateActionModal({ initialPropertyReference, onClose, onCreated
   const refreshViews = useRefreshActionViews();
   const createMutation = useCreateCohoAction();
   const assigneesQuery = useListCohoActionAssignees();
-  const propertyParams = { page: 1, pageSize: 100 };
-  const propertiesQuery = useListCohoProperties(propertyParams, { query: { queryKey: getListCohoPropertiesQueryKey(propertyParams) } });
+  const propertiesQuery = useListCohoProperties(allCohoPropertiesParams, { query: { queryKey: allCohoPropertiesQueryKey } });
   const properties = propertiesQuery.data?.items ?? [];
   const [propertyReference, setPropertyReference] = useState(initialPropertyReference ?? "");
   const property = properties.find((item) => item.reference === propertyReference);
