@@ -31,6 +31,13 @@
 .hh-intake-tools .hh-fin-filter{flex:1 1 260px}
 .hh-intake-tag{height:38px;max-width:240px;padding:0 10px;border:1px solid #314057;border-radius:7px;background:#182337;color:#e0e6ef;font:inherit;font-size:13px}
 .hh-intake-tag:focus{outline:0;border-color:#4f9c88;box-shadow:0 0 0 2px #4f9c8840}
+.hh-intake-statusbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin:0 0 12px;padding:7px 12px;border:1px solid #26344a;border-radius:8px;background:#141e2f;color:#9aa7bb;font-size:12px}
+.hh-intake-stat{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.hh-intake-stat>svg{color:#79cdb0;flex:none}
+.hh-intake-stat strong{color:#dfe6ef;font-weight:600}
+.hh-intake-stat strong.bad{color:#f08a7a}
+.hh-intake-stat .button{min-height:28px;padding:0 10px;font-size:12px}
+@media (max-width:760px){.hh-intake-statusbar{gap:8px}.hh-intake-stat{width:100%}}
 .hh-intake-files .hh-intake-files{margin-top:0}
 .hh-fin-foot{margin:12px 0 0;font-size:12px;color:#8f9db0}
 

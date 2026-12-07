@@ -150,17 +150,21 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
             {TRACKER_FILTERS.map((key) => <option key={key} value={key}>{TRACKER[key][0]} ({tagCount(key)})</option>)}
           </select>
         )}
+        {showTracker && query.data && dext.data && <button type="button" className={`button${dextTodo ? " primary" : ""}`} aria-pressed={dextTodo} onClick={() => setParams({ dext: dextTodo ? "" : "todo" })} title="Passed or validated invoices not yet sent to Dext" data-testid="button-dext-todo"><Send size={14} /> {dextTodo ? "Show all invoices" : `To send to Dext (${dextTodoCount})`}</button>}
         {verdict === "not_invoice" && !!counts?.not_invoice && <button type="button" className="button" onClick={() => setClearing(true)} data-testid="button-clear-not-invoices"><Trash2 size={14} /> Clear all</button>}
       </div>
 
-      <BackupCheck flash={flash} />
-      {dext.data && (
-        <div className="hh-intake-tools" data-testid="intake-dext">
-          <small className="hh-fin-sub">{dextReady.length ? `Send to Dext is set up for ${dextReady.map((inbox) => inbox.company).join(", ")}.` : "Send to Dext needs each company's Dext email address first."}</small>
-          {showTracker && query.data && <button type="button" className={`button${dextTodo ? " primary" : ""}`} aria-pressed={dextTodo} onClick={() => setParams({ dext: dextTodo ? "" : "todo" })} title="Passed or validated invoices not yet sent to Dext" data-testid="button-dext-todo"><Send size={14} /> {dextTodo ? "Show all invoices" : `To send to Dext (${dextTodoCount})`}</button>}
-          <button type="button" className="button" onClick={() => setDextSetup(true)} data-testid="button-dext-addresses"><Settings2 size={14} /> Dext addresses</button>
-        </div>
-      )}
+      {/* One quiet status line: how the inbox check is running, and where Send to Dext goes. */}
+      <div className="hh-intake-statusbar">
+        <BackupCheck flash={flash} />
+        {dext.data && (
+          <div className="hh-intake-stat" data-testid="intake-dext" title={dextReady.length ? `Send to Dext goes to: ${dextReady.map((inbox) => inbox.company).join(", ")}` : undefined}>
+            <Send size={13} aria-hidden="true" />
+            <span>Dext <strong>{dextReady.length ? `${dextReady.length} of ${dext.data.inboxes.length} companies set up` : "not set up yet"}</strong></span>
+            <button type="button" className="button" onClick={() => setDextSetup(true)} data-testid="button-dext-addresses"><Settings2 size={13} /> Dext addresses</button>
+          </div>
+        )}
+      </div>
 
       {query.isLoading && <section className="panel hh-fin-note">Loading the inbox log…</section>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> The inbox log could not be loaded: {errorText(query.error)}</p>}
@@ -273,22 +277,24 @@ function BackupCheck({ flash }: { flash: (message: string) => void }) {
   const data = status.data;
   if (!data) return null;
   const last = data.lastRun;
-  const text = !data.configured
-    ? data.mode === "off" ? "Backup check is switched off." : `Backup check isn't set up yet (needs ${data.missing.join(", ")} in Replit Secrets).`
-    : [
-      `If n8n misses an email for 15 minutes, the PMS checks it (${MODE[data.mode] ?? data.mode}).`,
-      data.lastN8nCheckAt ? `n8n last checked an email ${when(data.lastN8nCheckAt)}.` : null,
-      last && last.status !== "skipped" ? (last.status === "failed" ? `Last backup run ${when(last.checkedAt)} failed: ${last.error}` : `Last backup run ${when(last.checkedAt)}: ${last.checked} checked.`) : null,
-      data.checkedByAppLastWeek ? `${data.checkedByAppLastWeek} checked by the PMS this week.` : null,
-    ].filter(Boolean).join(" ");
+  if (!data.configured) {
+    return <div className="hh-intake-stat" data-testid="intake-backup"><Mail size={13} aria-hidden="true" /><span>{data.mode === "off" ? "Backup check is switched off." : `Backup check isn't set up yet (needs ${data.missing.join(", ")} in Replit Secrets).`}</span></div>;
+  }
+  const failed = last?.status === "failed";
+  // The full explanation sits in the tooltip; the line itself shows only the times.
+  const explain = [
+    `If n8n misses an email for 15 minutes, the PMS checks it (${MODE[data.mode] ?? data.mode}).`,
+    failed ? `The last backup run failed: ${last?.error}` : null,
+    data.checkedByAppLastWeek ? `${data.checkedByAppLastWeek} checked by the PMS this week.` : null,
+  ].filter(Boolean).join(" ");
   return (
-    <div className="hh-intake-tools" data-testid="intake-backup">
-      <small className="hh-fin-sub">{text}</small>
-      {data.configured && (
-        <button type="button" className="button" disabled={run.isPending || data.running} onClick={() => run.mutate()} data-testid="button-intake-backup-run">
-          <RefreshCw size={14} /> {run.isPending || data.running ? "Checking…" : "Check now"}
-        </button>
-      )}
+    <div className="hh-intake-stat" data-testid="intake-backup" title={explain}>
+      <Mail size={13} aria-hidden="true" />
+      {data.lastN8nCheckAt && <span>n8n last read an email <strong>{when(data.lastN8nCheckAt)}</strong></span>}
+      {last && last.status !== "skipped" && <span>Backup <strong className={failed ? "bad" : ""}>{when(last.checkedAt)}{failed ? ", failed" : `, ${last.checked} checked`}</strong></span>}
+      <button type="button" className="button" disabled={run.isPending || data.running} onClick={() => run.mutate()} data-testid="button-intake-backup-run">
+        <RefreshCw size={13} /> {run.isPending || data.running ? "Checking…" : "Check now"}
+      </button>
     </div>
   );
 }
