@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { getListBillReviewsQueryKey, getListFinanceAlertsQueryKey, useGetBillApprovals, useGetPayRuns, useGetReceivables, useListBillReviews, useListFinanceAlerts, useListIntakeReviews } from "@workspace/api-client-react";
+import { getListBillReviewsQueryKey, getListFinanceAlertsQueryKey, getListIntakeChecksQueryKey, useGetBillApprovals, useGetPayRuns, useGetReceivables, useListBillReviews, useListFinanceAlerts, useListIntakeChecks, useListIntakeReviews } from "@workspace/api-client-react";
 import { ToApproveTab, billApprovalsQueryOptions } from "./ToApproveTab";
 import { XeroFreshness } from "./XeroFreshness";
 import { AlertsTab, ChecksRunButton, RunStatus } from "./FinanceChecks";
 import { BillCodingTab } from "./BillCodingTab";
-import { IntakeChecksTab } from "./IntakeChecksTab";
+import { IntakeChecksTab, needsDext } from "./IntakeChecksTab";
 import { IntakeReviewsTab, intakeReviewsQueryOptions } from "./IntakeReviewsTab";
 import { LedgerView, receivablesQueryOptions } from "./XeroLedger";
 import { PayRunsTab, payRunsQueryOptions } from "./PayRunsTab";
@@ -95,6 +95,9 @@ export default function SupplierBillsPage() {
 const whole = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 export function SupplierBillsStrip() {
   const review = useListIntakeReviews(intakeReviewsQueryOptions()).data;
+  // Same read as the Inbox tab's "All invoices", so its To send to Dext count matches.
+  const inbox = useListIntakeChecks({ verdict: "invoices" }, { query: { queryKey: getListIntakeChecksQueryKey({ verdict: "invoices" }), staleTime: 60_000 } }).data;
+  const dextTodo = inbox?.items.filter(needsDext).length;
   const coding = useListBillReviews({ view: "action" }, { query: { queryKey: getListBillReviewsQueryKey({ view: "action" }), staleTime: 60_000 } }).data;
   const approve = useGetBillApprovals(billApprovalsQueryOptions).data;
   const receivables = useGetReceivables(receivablesQueryOptions).data;
@@ -111,6 +114,7 @@ export function SupplierBillsStrip() {
       <div><div className="panel-title">Supplier bills</div><div className="panel-caption">From accounts@ to Xero to Telleroo</div></div>
       <div className="hh-perf-strip-stats">
         {stat("/bills?tab=review", "For review", review?.openCount, review?.openCount ? "warn" : "")}
+        {stat("/bills?dext=todo", "To send to Dext", dextTodo, dextTodo ? "warn" : "")}
         {stat("/bills?tab=coding", "Bill coding to answer", coding?.counts.action, coding?.counts.action ? "warn" : "")}
         {stat("/bills?tab=approve", "To approve", approve?.bills.length)}
         {stat("/bills?tab=pay&order=act", "Bills overdue", billsOverdue === undefined ? undefined : whole.format(billsOverdue), billsOverdue ? "warn" : "good")}
