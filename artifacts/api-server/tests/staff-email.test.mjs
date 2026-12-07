@@ -14,3 +14,15 @@ test("rejects addresses outside the staff domain and malformed addresses", () =>
   assert.equal(isAllowedStaffEmail("@hinkleyhomes.co.uk"), false);
   assert.equal(isAllowedStaffEmail("staff@@hinkleyhomes.co.uk"), false);
 });
+
+test("allows only the exact addresses in STAFF_EMAIL_EXCEPTIONS", () => {
+  process.env.STAFF_EMAIL_EXCEPTIONS = "Outside.Person@example.org, other@example.net";
+  try {
+    assert.equal(isAllowedStaffEmail(" outside.person@EXAMPLE.org "), true);
+    assert.equal(isAllowedStaffEmail("someone@example.org"), false);
+    assert.equal(isAllowedStaffEmail("outside.person@example.org.evil.test"), false);
+  } finally {
+    delete process.env.STAFF_EMAIL_EXCEPTIONS;
+  }
+  assert.equal(isAllowedStaffEmail("outside.person@example.org"), false);
+});
