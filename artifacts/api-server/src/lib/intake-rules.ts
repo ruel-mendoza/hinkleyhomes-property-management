@@ -423,6 +423,16 @@ function emailBodyText(docs: ReadDocument[]): string {
   return body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ");
 }
 
+// Suspicious emails (Ed's rules, 7 Dec 2026): never passed and never answered on the same thread,
+// so a person checks them first.
+//  - an outside address using one of our names as its display name ("Edward James" on Gmail);
+//  - a foreign government address billing us (the £35,800 "Rivervox Ltd" invoice from a .gov.sl address);
+//  - an email saying the supplier's bank details have changed or are new.
+// Bank details simply printed on an invoice, "Pay now" links and reminders are not bank changes.
+const OUR_NAMES = ["edward james", "ed james", "ed hinkley", "hinkley homes", "michelle de leon", "ruel mendoza", "lora rogers"];
+const SENDER_PLATFORMS = /(^|\.)(xero\.com|intuit\.com|quickbooks\.com|invoicesimple\.com|getinvoicesimple\.com|squareup\.com|sumup\.com|zoho\.(com|eu)|freeagent\.com|stripe\.com|paypal\.com|sage\.com|dext\.cc|monzo\.com)$/i;
+const BANK_CHANGE = /\b(bank|account|payment)\s+details\s+(have\s+|has\s+)?(changed|been\s+(changed|updated))|\bnew\s+(bank|account)\s+details\b|\bchange\s+of\s+(bank|account)\b|\b(changed|switched|moved)\s+(our|my)\s+bank\b|\bupdate\s+(your\s+records|the\s+bank\s+details|our\s+bank\s+details)\b|\bpay(ment)?\s+(in)?to\s+(our|my)\s+new\s+(bank|account)\b/i;
+
 // A supplier asking to be paid by bank transfer before they invoice, in the
 // email itself (e.g. AO Business "Your pending BACS order": "This is not a Tax
 // invoice"). Michelle pays these through Telleroo with no Xero bill, so they go
@@ -644,7 +654,15 @@ export function checkEmail(input: {
     }
     issues = docIssues;
     // Bank details in the email itself are always checked by a person, never passed (5.1).
-    if (BANK_IN_BODY.test(emailBodyText(docs))) reviewReasons.push({ code: "bank_details_in_email", message: "The email itself gives bank details. Check them against the invoice and the supplier's usual details before paying." });
+    const bodyText = emailBodyText(docs);
+    if (BANK_IN_BODY.test(bodyText)) reviewReasons.push({ code: "bank_details_in_email", message: "The email itself gives bank details. Check them against the invoice and the supplier's usual details before paying." });
+    // Suspicious emails go to a person and are never answered on the same thread (Ed's rules, 7 Dec 2026).
+    const senderDomain = senderEmail.split("@")[1] || "";
+    const outside = !!senderDomain && senderDomain !== cfg.internalDomain && !SENDER_PLATFORMS.test(senderDomain);
+    const shownName = ` ${normName(senderName)} `;
+    if (outside && OUR_NAMES.some((n) => shownName.includes(` ${n} `))) reviewReasons.push({ code: "impersonation", message: `The sender calls themselves "${senderName}" but writes from ${senderDomain}, which isn't one of ours. Treat it as possible fraud: don't reply or pay until it's checked by phone.` });
+    if (/\.gov(\.[a-z]{2})?$/i.test(senderDomain) && !/\.gov\.uk$/i.test(senderDomain)) reviewReasons.push({ code: "suspicious_sender", message: `Sent from a foreign government address (${senderDomain}). Government bodies don't bill us for services, so treat it as possible fraud: don't reply or pay until it's checked.` });
+    if (BANK_CHANGE.test(`${s.subject || ""}\n${bodyText}`)) reviewReasons.push({ code: "bank_change", message: "The email says the supplier's bank details have changed. Confirm the new details by phone, on a number we already have, before paying." });
     const flat = docIssues.flatMap((d) => d.issues);
     if (!flat.length && !reviewReasons.length) verdict = "pass";
     else if (!flat.length) verdict = "review";
