@@ -338,6 +338,23 @@ const subjectNamesProperty = (subject: unknown) => {
 const SUMMARY_LINE = /^\s*(vat|v\.a\.t\.?|tax|sub\s*-?\s*total|total|discount|less\b|deposit\s+(paid|received)|amount\s+paid|balance(\s+due)?)\b/i;
 // Rows that add up other lines rather than being a charge of their own (Ed's rules, 7 Dec 2026).
 const SUBTOTAL_LINE = /^\s*(sub\s*-?\s*total|((weekly|grand|invoice)\s+)?total|balance\s+(due|owing|carried|brought)|carried\s+forward|brought\s+forward)\b/i;
+// A row headed "Total", "Subtotal" or "Balance" is only dropped when it adds up the lines before it (all of
+// them, or those since the last subtotal), so a charge such as "Total labour £200" still counts (7 Dec 2026).
+const lineAmount = (l: Extraction): number | null => {
+  const gross = num(l.gross); if (gross !== null) return gross;
+  const n = num(l.net), v = num(l.vat); return n !== null ? r2(n + (v || 0)) : null;
+};
+const chargeLines = (lines: Extraction[]) => {
+  const out: Extraction[] = []; let all = 0, since = 0;
+  for (const l of lines) {
+    const a = lineAmount(l);
+    if (out.length && SUBTOTAL_LINE.test(String(l.description || "")) && (a === null || Math.abs(a - since) < 1 || Math.abs(a - all) < 1)) { since = 0; continue; }
+    out.push(l); if (a !== null) { all += a; since += a; }
+  }
+  return out;
+};
+// Warnings a person must see even on a copy of an invoice that already passed (a scam often re-sends a real invoice).
+const MUST_SEE = new Set(["impersonation", "suspicious_sender", "bank_change", "bank_details_in_email"]);
 // Cleaning lines with no property go back to the cleaner; anyone else's go to a person (Ed's rules).
 const isCleaning = (l: Extraction) => String(l?.suggested_category || "") === "Cleaning" || /^(changeover|midstay|deep clean)$/i.test(String(l?.suggested_job_type || ""));
 // Letters that differ between two names (for "Hinkley Holmes", "EDJ Investements").
@@ -357,13 +374,13 @@ const editDistance = (a: string, b: string) => {
 const PROP_ABBR: Record<string, string> = { rd: "road", st: "street", ave: "avenue", av: "avenue", cl: "close", cres: "crescent", ct: "court", dr: "drive", ln: "lane", pl: "place", sq: "square", tce: "terrace", gdns: "gardens", pk: "park" };
 const PROP_GENERIC = new Set("road street avenue close crescent court drive lane place square terrace gardens park way walk view house flat apt apartment unit room the and of new east west north south upper lower".split(" "));
 const propWords = (text: unknown) => String(text || "").toLowerCase().replace(/&/g, " and ").replace(/\b(\d+)\s+([a-h])\b/g, "$1$2").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map((w) => PROP_ABBR[w] ?? w);
-export function propertyMatcher(names: string[], aliases: string[] = []): (text: unknown) => boolean {
+export function propertyMatcher(names: string[], aliases: string[] = []): (text: unknown, propertyField?: boolean) => boolean {
   const entries = names.map((raw) => propWords(raw)).filter((w) => w.length).map((w) => ({ numbers: w.filter((x) => /^\d+[a-z]?$/.test(x)), cores: w.filter((x) => /^[a-z]{3,}$/.test(x) && !PROP_GENERIC.has(x)) }));
   const aliasPhrases = aliases.map((a) => propWords(a).join(" ")).filter((p) => p.length >= 4);
   const close = (a: string, b: string, share: number) => a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 2) === b.slice(0, 2) && editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) * (1 - share)));
   const coreCount = new Map<string, number>(), numberCount = new Map<string, number>();
   for (const e of entries) { for (const c of new Set(e.cores)) coreCount.set(c, (coreCount.get(c) ?? 0) + 1); for (const n of new Set(e.numbers)) numberCount.set(n, (numberCount.get(n) ?? 0) + 1); }
-  return (text: unknown) => {
+  return (text: unknown, propertyField = false) => {
     const w = propWords(text); if (!w.length) return false;
     const joined = ` ${w.join(" ")} `;
     if (aliasPhrases.some((p) => joined.includes(` ${p} `))) return true;
@@ -373,7 +390,8 @@ export function propertyMatcher(names: string[], aliases: string[] = []): (text:
         const digits = t.replace(/[a-z]$/, "");
         const next = w.slice(i + 1, i + 4).filter((x) => /^[a-z]{3,}$/.test(x) && !PROP_GENERIC.has(x));
         if (next.length && entries.some((e) => (e.numbers.includes(t) || e.numbers.includes(digits)) && e.cores.some((c) => next.some((x) => close(x, c, 0.8))))) return true;
-        if ((/[a-z]$/.test(t) || t.length >= 3) && numberCount.get(t) === 1) return true;
+        // A bare 3+ digit number only counts in the property field, not in a description (quantities, job numbers).
+        if ((/[a-z]$/.test(t) || (propertyField && t.length >= 3)) && numberCount.get(t) === 1) return true;
       } else if (/^[a-z]{5,}$/.test(t) && !PROP_GENERIC.has(t)) {
         const hits = [...coreCount].filter(([c]) => close(t, c, 0.85));
         if (hits.length === 1 && hits[0]![1] === 1) return true;
@@ -459,25 +477,27 @@ function paymentRequest(source: Source, docs: ReadDocument[]): { reference: stri
 // Property aliases > Company names. Longest (most specific) match wins. Same
 // rule as the n8n "Check invoice" step.
 export function intakeCompanyMatcher(aliases: { alias: string; organisation: string }[] | null) {
-  const nameEntries: { pat: string; org: string }[] = [];
+  const nameEntries: { pat: string; org: string; short?: boolean }[] = [];
   // "Hinkley Homes" without Ltd is Hinkley Homes Ltd (Ed's rules, 7 Dec 2026), and likewise for each company.
   for (const c of INTAKE_CONFIG.companyNames) {
     const n = normName(c); if (!n) continue;
     nameEntries.push({ pat: n, org: c });
     const short = n.replace(/ ltd$/, "");
-    if (short !== n && short.split(" ").length >= 2) nameEntries.push({ pat: short, org: c });
+    if (short !== n && short.split(" ").length >= 2) nameEntries.push({ pat: short, org: c, short: true });
   }
   for (const { alias, organisation } of aliases ?? []) {
     const n = normName(alias); if (!n || !organisation) continue;
     nameEntries.push({ pat: n, org: organisation });
     const short = n.replace(/ ltd$/, "");
-    if (short !== n && short.split(" ").length >= 2) nameEntries.push({ pat: short, org: organisation });
+    if (short !== n && short.split(" ").length >= 2) nameEntries.push({ pat: short, org: organisation, short: true });
   }
   nameEntries.sort((a, b) => b.pat.length - a.pat.length);
   // A near miss counts too ("Hinkley Holmes", "EDJ Investements"): the same words with at most one letter in nine different.
-  const match = (raw: unknown) => {
+  // strict: full names and aliases only, used to spot our own sales invoices, where a near miss would drop a supplier's bill.
+  const match = (raw: unknown, strict = false) => {
     const norm = normName(raw); const bt = ` ${norm} `;
-    const e = nameEntries.find((x) => bt.includes(` ${x.pat} `)); if (e) return e.org;
+    const e = nameEntries.find((x) => !(strict && x.short) && bt.includes(` ${x.pat} `)); if (e) return e.org;
+    if (strict) return "";
     const words = norm.split(" ").filter(Boolean);
     for (const x of nameEntries) {
       const k = x.pat.split(" ").length; if (k < 2 || x.pat.length < 10) continue;
@@ -516,7 +536,8 @@ export function checkEmail(input: {
   const sentActions = ["bounce_sent", "draft_created", "shadow_proposed"];
   const overheadSuppliers = cfg.overheadSuppliers.toLowerCase().split(",").map((x) => normName(x)).filter(Boolean);
   const past = input.pastInvoices ?? [];
-  const matchProperty = input.properties ? propertyMatcher(input.properties.names, input.properties.aliases) : () => false;
+  const hasProperties = !!input.properties?.names.length;
+  const matchProperty = hasProperties ? propertyMatcher(input.properties!.names, input.properties!.aliases) : () => false;
 
   const invoices = docs.filter((d) => d.extraction && d.extraction.is_invoice === true);
   const senderEmail = String(s.from_email || "").toLowerCase();
@@ -535,7 +556,7 @@ export function checkEmail(input: {
   // Not supplier bills (4 Dec 2026): the app's own notice emails ("[Xero watcher] ..."), and sales
   // invoices one of our companies sent to a customer, which turned up in For review.
   const ownNotice = /^\s*((re|fw|fwd)\s*:\s*)*\[(xero watcher|hinkley pms)\b/i.test(String(s.subject || ""));
-  const ourSalesInvoice = invoices.length > 0 && invoices.every((d) => matchCompany(d.extraction!.supplier?.name || ""));
+  const ourSalesInvoice = invoices.length > 0 && invoices.every((d) => matchCompany(d.extraction!.supplier?.name || "", true));
   if (ownNotice || ourSalesInvoice) {
     verdict = "not_invoice";
   } else if (!invoices.length) {
@@ -611,23 +632,23 @@ export function checkEmail(input: {
         else if (earlier.some((p) => p.verdict === "pass")) copies++;
       }
       if (x.document_type !== "credit_note" && lines.length) {
-        const charges = lines.filter((l) => !SUBTOTAL_LINE.test(String(l.description || "")));
-        const amounts = charges.map((l) => {
-          const gross = num(l.gross); if (gross !== null) return gross;
-          const n = num(l.net), v = num(l.vat); return n !== null ? r2(n + (v || 0)) : null;
-        });
+        const charges = chargeLines(lines);
+        const amounts = charges.map(lineAmount);
         if (charges.length === 1 && amounts[0] === null && totalGross !== null) amounts[0] = totalGross;
         const noAmt = charges.filter((_l, i) => amounts[i] === null);
         if (noAmt.length) di.push({ code: "no_line_amounts", message: `The cost is not shown for each line (${noAmt.length} of ${charges.length} lines have no amount).`, lines: noAmt.map((l) => ({ text: l.description || "(no description)", amount: null })) });
         const missing: NonNullable<Issue["lines"]> = [], incomplete: NonNullable<Issue["lines"]> = [];
-        const subjectProperty = subjectNamesProperty(s.subject) || matchProperty(s.subject);
+        // With our property list loaded, the subject must name one of our properties or a street; the looser
+        // "number and a name" rule ("Week 49 Labour") is only a fallback when the list can't be read.
+        const subjectProperty = hasProperties ? namesStreet(s.subject) || matchProperty(s.subject) : subjectNamesProperty(s.subject);
         // One property named on the invoice means every line is for it (Ed's rules, 7 Dec 2026).
         const named = new Set(charges.filter((l) => refStatus(l.property_reference_as_written) === "ok").map((l) => normName(l.property_reference_as_written)));
         let cleaningGap = false;
         charges.forEach((l, i) => {
           if (isCompanyCost(l) || SUMMARY_LINE.test(String(l.description || ""))) return;
           let st = refStatus(l.property_reference_as_written);
-          if (st !== "ok" && (namesStreet(l.description) || namesStreet(l.property_reference_as_written) || matchProperty(l.property_reference_as_written) || matchProperty(l.description))) st = "ok";
+          // In a description, only one of our properties counts ("Jet Wash Drive" isn't a street); in the property field, any street does.
+          if (st !== "ok" && (namesStreet(l.property_reference_as_written) || matchProperty(l.property_reference_as_written, true) || matchProperty(l.description) || (!hasProperties && namesStreet(l.description)))) st = "ok";
           if (st === "missing" && (subjectProperty || named.size === 1)) st = "ok";
           if (st !== "ok" && isCleaning(l)) cleaningGap = true;
           const item = { text: l.description || "(no description)", amount: amounts[i], reference: l.property_reference_as_written || "" };
@@ -684,7 +705,7 @@ export function checkEmail(input: {
   }
 
   // Every invoice in the email is a copy of one that already passed: nothing more to do (Ed's rules, 7 Dec 2026).
-  if (copies && copies === invoices.length && verdict !== "not_invoice") {
+  if (copies && copies === invoices.length && verdict !== "not_invoice" && !reviewReasons.some((r) => MUST_SEE.has(r.code))) {
     verdict = "not_invoice"; issues = [];
     reviewReasons.splice(0, reviewReasons.length, { code: "copy", message: "A copy of an invoice already checked and passed. Nothing more to do." });
   }

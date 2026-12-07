@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { auditLogTable, dextInboxesTable, dextSendsTable, getDb, invoiceIntakeChecksTable } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { loadCompanyAliases } from "./bill-coding";
@@ -25,6 +25,14 @@ type RequestInfo = { requestId: string | null; ipAddress: string | null };
 const isApprover = (email: string | null | undefined) => !!email && readBillApprovers().includes(email.toLowerCase());
 const companyName = (tenantId: string) => COMPANIES.find((company) => company.tenantId === tenantId)?.name ?? null;
 const ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// The same invoice can arrive in several emails (a supplier re-sending it). Sent is tracked per
+// invoice too, so a second copy isn't forwarded to Dext and doesn't become a second bill in Xero.
+const supplierKey = (value: string | null | undefined) => String(value || "").toLowerCase().replace(/\b(ltd|limited|plc|llp|uk)\b/g, " ").replace(/[^a-z0-9]+/g, "");
+const invoiceKey = (row: { supplierName: string | null; invoiceNumber: string | null }) => {
+  const number = String(row.invoiceNumber || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const supplier = supplierKey(row.supplierName);
+  return number && supplier ? `${supplier}|${number}` : null;
+};
 
 export async function dextInboxes(staffEmail: string | null) {
   const rows = await getDb().select().from(dextInboxesTable);
@@ -62,7 +70,8 @@ export async function updateDextInboxes(input: { tenantId: string; address: stri
 }
 
 // For the Inbox tab: which company each row would go to, and whether it went already.
-export async function dextForRows(rows: { internetMessageId: string; billTo: string | null }[], tagged: (internetMessageId: string) => { dext: boolean; tenantIds: string[] } | undefined) {
+type DextRow = { internetMessageId: string; billTo: string | null; supplierName: string | null; invoiceNumber: string | null };
+export async function dextForRows(rows: DextRow[], tagged: (internetMessageId: string) => { dext: boolean; tenantIds: string[] } | undefined) {
   const db = getDb();
   const ids = rows.map((row) => row.internetMessageId);
   const [sends, aliases] = await Promise.all([
@@ -70,10 +79,19 @@ export async function dextForRows(rows: { internetMessageId: string; billTo: str
     loadCompanyAliases().catch(() => []),
   ]);
   const sent = new Map(sends.map((row) => [row.internetMessageId, row]));
-  return (row: { internetMessageId: string; billTo: string | null }) => {
+  // Any copy of the invoice that went to Dext (or is tagged Dext) counts for every copy.
+  const sentByInvoice = new Map<string, DextRow>();
+  for (const row of rows) {
+    const key = invoiceKey(row);
+    if (key && !sentByInvoice.has(key) && (sent.has(row.internetMessageId) || tagged(row.internetMessageId)?.dext)) sentByInvoice.set(key, row);
+  }
+  return (own: DextRow) => {
+    const key = invoiceKey(own);
+    const row = sent.has(own.internetMessageId) || tagged(own.internetMessageId)?.dext || !key ? own : sentByInvoice.get(key) ?? own;
+    const ownInfo = tagged(own.internetMessageId);
+    const blue = ownInfo?.tenantIds.length === 1 ? ownInfo.tenantIds[0]! : null;
+    const tenantId = blue ?? (own.billTo ? addressedCompany(own.billTo, aliases)?.tenantId ?? null : null);
     const info = tagged(row.internetMessageId);
-    const blue = info?.tenantIds.length === 1 ? info.tenantIds[0]! : null;
-    const tenantId = blue ?? (row.billTo ? addressedCompany(row.billTo, aliases)?.tenantId ?? null : null);
     const record = sent.get(row.internetMessageId);
     const dextSent = record
       ? { company: record.company, sentBy: record.sentBy, sentAt: record.sentAt.toISOString(), times: record.times }
@@ -103,6 +121,17 @@ export async function sendToDext(intakeCheckId: string, input: { tenantId: strin
   const taggedBefore = (mail.categories ?? []).some((tag) => tag.toLowerCase().includes("dext"));
   if ((previous || taggedBefore) && !input.again) {
     throw new DextError(previous ? `Already sent to ${previous.company}'s Dext by ${previous.sentBy}. Use "Send again" if Dext didn't get it.` : "The email is already tagged Dext in accounts@. Use \"Send again\" if Dext didn't get it.");
+  }
+  // Another email with the same invoice (same supplier and number) already went to Dext.
+  const key = invoiceKey(check);
+  if (key && !input.again) {
+    const t = invoiceIntakeChecksTable;
+    const number = String(check.invoiceNumber || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const copies = (await db.select({ internetMessageId: t.internetMessageId, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber }).from(t)
+      .where(and(ne(t.id, check.id), sql`regexp_replace(lower(coalesce(${t.invoiceNumber}, '')), '[^a-z0-9]+', '', 'g') = ${number}`)))
+      .filter((row) => invoiceKey(row) === key && row.internetMessageId !== check.internetMessageId);
+    const [earlier] = copies.length ? await db.select().from(dextSendsTable).where(inArray(dextSendsTable.internetMessageId, copies.map((row) => row.internetMessageId))).limit(1) : [];
+    if (earlier) throw new DextError(`Invoice ${check.invoiceNumber} was already sent to ${earlier.company}'s Dext from an earlier email, by ${earlier.sentBy}. Sending it again would make a second bill in Xero. Use "Send again" only if Dext didn't get it.`);
   }
 
   // Forward keeps the original attachments; Dext reads the files, not the text.

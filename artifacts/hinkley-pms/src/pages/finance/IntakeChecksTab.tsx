@@ -53,7 +53,8 @@ const TRACKER: Record<IntakeTracker, [string, string]> = {
 };
 const TRACKER_FILTERS: IntakeTracker[] = ["not_validated", "validated", "telleroo", "paid"];
 // Invoices still to forward to Dext: passed, fixed by alias or validated (Red tag), not yet paid, and not already sent or tagged Dext.
-export const needsDext = (row: IntakeCheck) => !row.dextSent && row.verdict !== "not_invoice" && row.verdict !== "bounce" && row.tracker !== "paid" && (row.verdict === "pass" || row.verdict === "fixed" || row.tracker === "validated");
+// A bounce fixed by an alias comes back as verdict "bounce" with fixedByAlias set.
+export const needsDext = (row: IntakeCheck) => !row.dextSent && row.verdict !== "not_invoice" && (row.verdict !== "bounce" || row.fixedByAlias) && row.tracker !== "paid" && (row.verdict === "pass" || row.fixedByAlias || row.tracker === "validated");
 const ACTION: Record<string, string> = {
   shadow_proposed: "Shadow mode: you were sent the request instead",
   draft_created: "Reply drafted in accounts@",
