@@ -110,8 +110,9 @@ async function run(trigger: "schedule" | "manual"): Promise<IntakeFallbackRun> {
       const aliases = await loadAliases();
       const history = await loadHistory();
       const pastInvoices = await loadPastInvoices();
+      const properties = await loadPropertyNames();
       for (const message of waiting.slice(0, MAX_PER_RUN)) {
-        const outcome = await checkOne(message, { mode, apiKey: env.openAiKey!, model: env.model, aliases, history, pastInvoices, warnings: result.warnings });
+        const outcome = await checkOne(message, { mode, apiKey: env.openAiKey!, model: env.model, aliases, history, pastInvoices, properties, warnings: result.warnings });
         if (!outcome) continue;
         if (outcome === "nothing_to_read") {
           result.checked += 1;
@@ -210,6 +211,18 @@ async function loadAliases(): Promise<{ alias: string; organisation: string }[] 
   }
 }
 
+// Property names from COHO and Smoobu, and Property aliases, for property matching (same lists as n8n "Get company aliases").
+async function loadPropertyNames(): Promise<{ names: string[]; aliases: string[] } | null> {
+  try {
+    const names = await getDb().execute<{ name: string }>(sql`select distinct property_name as name from coho_unit_snapshots union select name from smoobu_apartments`);
+    const aliases = await getDb().execute<{ alias: string }>(sql`select alias from property_aliases`);
+    return { names: names.rows.map((row) => row.name).filter(Boolean), aliases: aliases.rows.map((row) => row.alias).filter(Boolean) };
+  } catch (error) {
+    logger.warn({ err: error }, "Property names could not be read for the backup intake check");
+    return null;
+  }
+}
+
 async function loadHistory(): Promise<IntakeHistoryRow[]> {
   const t = invoiceIntakeChecksTable;
   return getDb().select({ processedAt: t.processedAt, senderEmail: t.senderEmail, bounceKey: t.bounceKey, action: t.action }).from(t).where(inArray(t.action, SENT_ACTIONS));
@@ -225,7 +238,7 @@ async function loadPastInvoices(): Promise<PastInvoice[]> {
   return rows.map((row) => ({ ...row, invoiceNumber: row.invoiceNumber!, total: Number(row.total) }));
 }
 
-type Context = { mode: Mode; apiKey: string; model: string; aliases: { alias: string; organisation: string }[] | null; history: IntakeHistoryRow[]; pastInvoices: PastInvoice[]; warnings: string[] };
+type Context = { mode: Mode; apiKey: string; model: string; aliases: { alias: string; organisation: string }[] | null; history: IntakeHistoryRow[]; pastInvoices: PastInvoice[]; properties: { names: string[]; aliases: string[] } | null; warnings: string[] };
 
 async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult["verdict"] | "nothing_to_read" | null> {
   const base = `/users/${upn()}/messages/${encodeURIComponent(listed.id)}`;
@@ -264,7 +277,7 @@ async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult
     read.push({ source: p.doc, ...normaliseExtraction(extraction), extractionError, docHash: p.docHash, base64: p.base64 });
   }
 
-  const result = checkEmail({ source: docs[0], categories: message.categories ?? [], docs: read, mode: ctx.mode, aliases: ctx.aliases, history: ctx.history, pastInvoices: ctx.pastInvoices });
+  const result = checkEmail({ source: docs[0], categories: message.categories ?? [], docs: read, mode: ctx.mode, aliases: ctx.aliases, history: ctx.history, pastInvoices: ctx.pastInvoices, properties: ctx.properties });
   const processedAt = new Date();
   const internetMessageId = message.internetMessageId!;
 

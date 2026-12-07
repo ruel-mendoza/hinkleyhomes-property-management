@@ -27,4 +27,9 @@ grant insert on table public.invoice_intake_reviews to n8n_intake_writer;
 grant select, insert on table public.invoice_intake_checks to n8n_intake_writer;
 grant select, insert on table public.document_readings to n8n_intake_writer;
 grant select on table public.company_aliases to n8n_intake_writer;
+-- Property names for the intake check's property matching (7 Dec 2026): only the
+-- name columns, never rents, tenancies or links. The read policies are in the schema.
+grant select (property_name) on table public.coho_unit_snapshots to n8n_intake_writer;
+grant select (name) on table public.smoobu_apartments to n8n_intake_writer;
+grant select (alias, overhead) on table public.property_aliases to n8n_intake_writer;
 grant insert on table public.invoice_intake_files to n8n_intake_writer;

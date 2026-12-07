@@ -350,6 +350,38 @@ const editDistance = (a: string, b: string) => {
   }
   return prev[b.length]!;
 };
+// Property matching (Ed's rules, 7 Dec 2026): a line counts as placed when it names one of our
+// properties, from COHO's and Smoobu's property names and Property aliases. "38 Eastover St",
+// "7a Clare St", a number only one property has ("38b", "806"), or a street or house name only one
+// property uses ("Portrush", "Nimrod"). It only ever accepts a line; it never rejects one.
+const PROP_ABBR: Record<string, string> = { rd: "road", st: "street", ave: "avenue", av: "avenue", cl: "close", cres: "crescent", ct: "court", dr: "drive", ln: "lane", pl: "place", sq: "square", tce: "terrace", gdns: "gardens", pk: "park" };
+const PROP_GENERIC = new Set("road street avenue close crescent court drive lane place square terrace gardens park way walk view house flat apt apartment unit room the and of new east west north south upper lower".split(" "));
+const propWords = (text: unknown) => String(text || "").toLowerCase().replace(/&/g, " and ").replace(/\b(\d+)\s+([a-h])\b/g, "$1$2").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map((w) => PROP_ABBR[w] ?? w);
+export function propertyMatcher(names: string[], aliases: string[] = []): (text: unknown) => boolean {
+  const entries = names.map((raw) => propWords(raw)).filter((w) => w.length).map((w) => ({ numbers: w.filter((x) => /^\d+[a-z]?$/.test(x)), cores: w.filter((x) => /^[a-z]{3,}$/.test(x) && !PROP_GENERIC.has(x)) }));
+  const aliasPhrases = aliases.map((a) => propWords(a).join(" ")).filter((p) => p.length >= 4);
+  const close = (a: string, b: string, share: number) => a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 2) === b.slice(0, 2) && editDistance(a, b) <= Math.floor(Math.max(a.length, b.length) * (1 - share)));
+  const coreCount = new Map<string, number>(), numberCount = new Map<string, number>();
+  for (const e of entries) { for (const c of new Set(e.cores)) coreCount.set(c, (coreCount.get(c) ?? 0) + 1); for (const n of new Set(e.numbers)) numberCount.set(n, (numberCount.get(n) ?? 0) + 1); }
+  return (text: unknown) => {
+    const w = propWords(text); if (!w.length) return false;
+    const joined = ` ${w.join(" ")} `;
+    if (aliasPhrases.some((p) => joined.includes(` ${p} `))) return true;
+    for (let i = 0; i < w.length; i++) {
+      const t = w[i]!;
+      if (/^\d+[a-z]?$/.test(t)) {
+        const digits = t.replace(/[a-z]$/, "");
+        const next = w.slice(i + 1, i + 4).filter((x) => /^[a-z]{3,}$/.test(x) && !PROP_GENERIC.has(x));
+        if (next.length && entries.some((e) => (e.numbers.includes(t) || e.numbers.includes(digits)) && e.cores.some((c) => next.some((x) => close(x, c, 0.8))))) return true;
+        if ((/[a-z]$/.test(t) || t.length >= 3) && numberCount.get(t) === 1) return true;
+      } else if (/^[a-z]{5,}$/.test(t) && !PROP_GENERIC.has(t)) {
+        const hits = [...coreCount].filter(([c]) => close(t, c, 0.85));
+        if (hits.length === 1 && hits[0]![1] === 1) return true;
+      }
+    }
+    return false;
+  };
+}
 const coreName = (v: unknown) => normName(v).replace(/\b(ltd|plc|llp|uk)\b/g, " ").replace(/\s+/g, " ").trim();
 const sameName = (a: unknown, b: unknown) => { const x = coreName(a), y = coreName(b); return !!x && !!y && (x === y || (x.length >= 6 && y.includes(x)) || (y.length >= 6 && x.includes(y))); };
 
@@ -454,6 +486,8 @@ export function checkEmail(input: {
   aliases: { alias: string; organisation: string }[] | null;
   history: IntakeHistoryRow[];
   pastInvoices?: PastInvoice[];
+  // Property names (COHO, Smoobu) and Property aliases, for property matching; null when unreadable.
+  properties?: { names: string[]; aliases: string[] } | null;
   now?: number;
 }): CheckResult {
   const cfg = INTAKE_CONFIG;
@@ -472,6 +506,7 @@ export function checkEmail(input: {
   const sentActions = ["bounce_sent", "draft_created", "shadow_proposed"];
   const overheadSuppliers = cfg.overheadSuppliers.toLowerCase().split(",").map((x) => normName(x)).filter(Boolean);
   const past = input.pastInvoices ?? [];
+  const matchProperty = input.properties ? propertyMatcher(input.properties.names, input.properties.aliases) : () => false;
 
   const invoices = docs.filter((d) => d.extraction && d.extraction.is_invoice === true);
   const senderEmail = String(s.from_email || "").toLowerCase();
@@ -575,14 +610,14 @@ export function checkEmail(input: {
         const noAmt = charges.filter((_l, i) => amounts[i] === null);
         if (noAmt.length) di.push({ code: "no_line_amounts", message: `The cost is not shown for each line (${noAmt.length} of ${charges.length} lines have no amount).`, lines: noAmt.map((l) => ({ text: l.description || "(no description)", amount: null })) });
         const missing: NonNullable<Issue["lines"]> = [], incomplete: NonNullable<Issue["lines"]> = [];
-        const subjectProperty = subjectNamesProperty(s.subject);
+        const subjectProperty = subjectNamesProperty(s.subject) || matchProperty(s.subject);
         // One property named on the invoice means every line is for it (Ed's rules, 7 Dec 2026).
         const named = new Set(charges.filter((l) => refStatus(l.property_reference_as_written) === "ok").map((l) => normName(l.property_reference_as_written)));
         let cleaningGap = false;
         charges.forEach((l, i) => {
           if (isCompanyCost(l) || SUMMARY_LINE.test(String(l.description || ""))) return;
           let st = refStatus(l.property_reference_as_written);
-          if (st !== "ok" && (namesStreet(l.description) || namesStreet(l.property_reference_as_written))) st = "ok";
+          if (st !== "ok" && (namesStreet(l.description) || namesStreet(l.property_reference_as_written) || matchProperty(l.property_reference_as_written) || matchProperty(l.description))) st = "ok";
           if (st === "missing" && (subjectProperty || named.size === 1)) st = "ok";
           if (st !== "ok" && isCleaning(l)) cleaningGap = true;
           const item = { text: l.description || "(no description)", amount: amounts[i], reference: l.property_reference_as_written || "" };

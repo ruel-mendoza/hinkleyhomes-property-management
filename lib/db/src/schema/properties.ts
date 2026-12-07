@@ -159,6 +159,8 @@ export const propertyAliasesTable = pgTable(
     index("property_aliases_property_id_idx").on(t.propertyId),
     index("property_aliases_room_id_idx").on(t.roomId).where(sql`${t.roomId} is not null`),
     check("property_aliases_has_target", sql`${t.propertyId} is not null or ${t.xeroTenantId} is not null`),
+    // The n8n intake check reads the alias text to know a line's property.
+    pgPolicy("property_aliases_n8n_read", { for: "select", to: n8nIntakeWriterRole, using: sql`true` }),
   ],
 ).enableRLS();
 

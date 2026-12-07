@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, money, timestamps } from "./columns";
+import { n8nIntakeWriterRole } from "./roles";
 
 // The six action tabs COHO shows (Property, Tenancy, Maintenance, Onboarding, Viewing, Other).
 export const cohoActionCategoryEnum = pgEnum("coho_action_category", [
@@ -98,6 +99,8 @@ export const cohoUnitSnapshotsTable = pgTable(
     // Also serves date-range reads, since snapshot_date leads.
     uniqueIndex("coho_unit_snapshots_day_unit_idx").on(t.snapshotDate, t.cohoPropertyReference, t.cohoUnitReference),
     index("coho_unit_snapshots_property_idx").on(t.cohoPropertyReference, t.snapshotDate),
+    // The n8n intake check reads property names (only that column is granted) to know a line's property.
+    pgPolicy("coho_unit_snapshots_n8n_read", { for: "select", to: n8nIntakeWriterRole, using: sql`true` }),
   ],
 ).enableRLS();
 

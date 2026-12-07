@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { id, money, timestamps } from "./columns";
 import { propertiesTable, roomsTable } from "./properties";
+import { n8nIntakeWriterRole } from "./roles";
 
 export const tenantsTable = pgTable("tenants", {
   id: id(),
@@ -83,6 +84,8 @@ export const smoobuApartmentsTable = pgTable(
   (t) => [
     index("smoobu_apartments_property_id_idx").on(t.propertyId),
     check("smoobu_apartments_one_link", sql`${t.cohoPropertyReference} is null or ${t.propertyId} is null`),
+    // The n8n intake check reads apartment names (only that column is granted) to know a line's property.
+    pgPolicy("smoobu_apartments_n8n_read", { for: "select", to: n8nIntakeWriterRole, using: sql`true` }),
   ],
 ).enableRLS();
 
