@@ -20,7 +20,8 @@ export const INTAKE_CONFIG = {
   internalDomain: "hinkleyhomes.co.uk",
   blockedSenderPatterns: "noreply,no-reply,donotreply,do-not-reply,mailer-daemon,postmaster",
   legibilityMin: 0.8,
-  maxBouncesPerInvoice: 2,
+  // One request per invoice (7 Dec 2026): a second copy is usually staff forwarding it again, so it goes to review.
+  maxBouncesPerInvoice: 1,
   maxBouncesPerSenderPerDay: 5,
   bounceCc: "",
   senderName: "Hinkley Homes Accounts",
@@ -321,6 +322,21 @@ const refStatus = (ref: unknown) => {
   return words.length ? "ok" : "incomplete";
 };
 
+// A property named in words (7 Dec 2026): "London Road", "Bispham Court", or, in the email
+// subject, a house number and a name ("48 Antonio - November"). A line whose own text names
+// one, or a line of an invoice whose email subject names one, says which property it is for.
+const STREET_RE = /\b([A-Za-z][A-Za-z'-]{2,})\s+(road|rd|street|st|avenue|ave|lane|drive|close|court|crescent|terrace|grove|gardens|mews|parade)\b/gi;
+const NOT_A_NAME = new Set("from,for,to,the,and,with,by,invoice,items,item,hours,hrs,nights,days,weeks,months,jan,feb,mar,apr,may,jun,jul,aug,sep,sept,oct,nov,dec,january,february,march,april,june,july,august,september,october,november,december".split(","));
+const namesStreet = (text: unknown) => { for (const m of String(text || "").matchAll(STREET_RE)) if (/^[A-Z]/.test(m[1]!) && !NOT_A_NAME.has(m[1]!.toLowerCase())) return true; return false; };
+const subjectNamesProperty = (subject: unknown) => {
+  const t = String(subject || "").replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, "");
+  if (namesStreet(t)) return true;
+  for (const m of t.matchAll(/(?:^|[\s,:(-])\d{1,4}[A-Za-z]?\s+([A-Z][a-z'-]{2,})\b/g)) if (!NOT_A_NAME.has(m[1]!.toLowerCase())) return true;
+  return false;
+};
+// Lines that are a sum or a tax, not a cost at a property ("VAT", "Subtotal", "Discount").
+const SUMMARY_LINE = /^\s*(vat|v\.a\.t\.?|tax|sub\s*-?\s*total|total|discount|less\b|deposit\s+(paid|received)|amount\s+paid|balance(\s+due)?)\b/i;
+
 const LINK_PLATFORMS = "invoicesimple,getinvoicesimple,xero,quickbooks,intuit,sumup,zoho,freeagent,sage,stripe,squareup,paypal,invoice2go,waveapps,freshbooks,tide,kashflow,clearbooks,pandle,crunch,invoiceninja,zervant,bill.com".split(",");
 const OWN_NAMES = ["hinkley homes"];
 const NOT_A_BILL = /remittance|receipt|payment (received|confirmation|confirmed)|has been paid|statement|quot(e|ation)|estimate|credit note/i;
@@ -468,12 +484,16 @@ export function checkEmail(input: {
       const cur = String(x.currency || "GBP").toUpperCase();
       const name = supplier.name || "";
       const di: Issue[] = [];
-      if (!sup) { sup = name; invNo = x.invoice_number || ""; invDate = x.invoice_date || ""; total = num((x.totals || {}).gross); billTo = (x.addressed_to || {}).name || ""; billToCompany = matchCompany(billTo); currency = cur; }
+      // An invoice written in the body of a QuickBooks, Xero or Square email often has no
+      // invoice date: the email's date is the date it was issued (7 Dec 2026).
+      const fromPlatform = p.source.source_type === "email_body" && LINK_PLATFORMS.some((pl) => (senderEmail.split("@")[1] || "").includes(pl));
+      const emailDate = /^\d{4}-\d{2}-\d{2}/.test(String(s.received_at || "")) ? String(s.received_at).slice(0, 10) : "";
+      if (!sup) { sup = name; invNo = x.invoice_number || ""; invDate = x.invoice_date || (fromPlatform ? emailDate : ""); total = num((x.totals || {}).gross); billTo = (x.addressed_to || {}).name || ""; billToCompany = matchCompany(billTo); currency = cur; }
       if (p.extractionError) reviewReasons.push({ code: "extraction_failed", message: "The invoice could not be read by the AI." });
       if (num(x.legibility_confidence) !== null && num(x.legibility_confidence)! < cfg.legibilityMin) reviewReasons.push({ code: "low_legibility", message: `Hard to read (confidence ${x.legibility_confidence}).` });
       if (!name) di.push({ code: "no_supplier", message: "The supplier name is not shown on the invoice." });
       if (!x.invoice_number) di.push({ code: "no_invoice_number", message: "There is no invoice number." });
-      if (!x.invoice_date) di.push({ code: "no_invoice_date", message: "There is no invoice date." });
+      if (!x.invoice_date && !(fromPlatform && emailDate)) di.push({ code: "no_invoice_date", message: "There is no invoice date." });
       const totalGross = num((x.totals || {}).gross);
       if (totalGross === null) di.push({ code: "no_total", message: "The invoice total is not shown." });
       const lines: Extraction[] = Array.isArray(x.lines) ? x.lines : [];
@@ -517,9 +537,12 @@ export function checkEmail(input: {
         const noAmt = lines.filter((_l, i) => amounts[i] === null);
         if (noAmt.length) di.push({ code: "no_line_amounts", message: `The cost is not shown for each line (${noAmt.length} of ${lines.length} lines have no amount).`, lines: noAmt.map((l) => ({ text: l.description || "(no description)", amount: null })) });
         const missing: NonNullable<Issue["lines"]> = [], incomplete: NonNullable<Issue["lines"]> = [];
+        const subjectProperty = subjectNamesProperty(s.subject);
         lines.forEach((l, i) => {
-          if (isCompanyCost(l)) return;
-          const st = refStatus(l.property_reference_as_written);
+          if (isCompanyCost(l) || SUMMARY_LINE.test(String(l.description || ""))) return;
+          let st = refStatus(l.property_reference_as_written);
+          if (st !== "ok" && (namesStreet(l.description) || namesStreet(l.property_reference_as_written))) st = "ok";
+          if (st === "missing" && subjectProperty) st = "ok";
           const item = { text: l.description || "(no description)", amount: amounts[i], reference: l.property_reference_as_written || "" };
           if (st === "missing") missing.push(item); else if (st === "incomplete") incomplete.push(item);
         });
@@ -528,7 +551,10 @@ export function checkEmail(input: {
         const sum = r2(amounts.reduce<number>((a, b) => a + (b || 0), 0));
         // Lines that don't add up go back to the supplier (5.2) only when the invoice read
         // cleanly; otherwise a person checks, as the AI sometimes misses a line (Cole 012).
-        if (totalGross !== null && !amounts.some((a) => a === null) && Math.abs(sum - totalGross) > 0.02) {
+        // Lines shown before VAT, with the VAT only in the totals, add up too (7 Dec 2026: ADI £216 + £43.20 VAT = £259.20).
+        const vatTotal = num((x.totals || {}).vat);
+        const addsUpWithVat = vatTotal !== null && vatTotal > 0.009 && totalGross !== null && Math.abs(r2(sum + vatTotal) - totalGross) <= 0.02;
+        if (totalGross !== null && !amounts.some((a) => a === null) && Math.abs(sum - totalGross) > 0.02 && !addsUpWithVat) {
           const clearRead = !p.extractionError && (num(x.legibility_confidence) ?? 0) >= CLEAR_READ_MIN && !(Array.isArray(x.extraction_notes) && x.extraction_notes.length);
           (clearRead ? di : reviewReasons).push({ code: "totals_mismatch", message: `The lines add up to ${money(sum, cur)}, but the invoice total is ${money(totalGross, cur)}.` });
         }
