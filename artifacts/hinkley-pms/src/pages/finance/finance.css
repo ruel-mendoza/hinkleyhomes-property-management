@@ -332,3 +332,6 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 .hh-drafts-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .hh-drafts-note{margin:0;padding:0 20px 12px}
 @media (max-width:760px){.hh-drafts-actions{justify-content:flex-start}}
+/* Inbox table: narrower text columns so the Open column (Send to Dext) fits on a laptop screen without scrolling. */
+.hh-intake-table td.hh-chk-summary{min-width:150px;width:auto}
+.hh-intake-table td.hh-chk-summary:first-child{min-width:170px}

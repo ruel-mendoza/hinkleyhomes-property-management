@@ -55,6 +55,23 @@ const TRACKER_FILTERS: IntakeTracker[] = ["not_validated", "validated", "tellero
 // Invoices still to forward to Dext: passed, fixed by alias or validated (Red tag), not yet paid, and not already sent or tagged Dext.
 // A bounce fixed by an alias comes back as verdict "bounce" with fixedByAlias set.
 export const needsDext = (row: IntakeCheck) => !row.dextSent && row.verdict !== "not_invoice" && (row.verdict !== "bounce" || row.fixedByAlias) && row.tracker !== "paid" && (row.verdict === "pass" || row.fixedByAlias || row.tracker === "validated");
+// The same invoice emailed again (a forward, a reminder) shows once: the newest, with how many times it came in.
+export function groupByInvoice<T extends IntakeCheck>(rows: T[]): { row: T; times: number }[] {
+  const byInvoice = new Map<string, { row: T; times: number }>();
+  const out: { row: T; times: number }[] = [];
+  for (const row of rows) {
+    const number = (row.invoiceNumber ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const key = /\d/.test(number) ? `${(row.supplierName ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${number}` : "";
+    const seen = key ? byInvoice.get(key) : undefined;
+    if (seen) { seen.times += 1; continue; }
+    const entry = { row, times: 1 };
+    if (key) byInvoice.set(key, entry);
+    out.push(entry);
+  }
+  return out;
+}
+// Invoices (not emails) still to send to Dext, so the count matches the rows the list shows.
+export const dextTodoInvoices = (rows: IntakeCheck[]) => groupByInvoice(rows.filter(needsDext)).length;
 const ACTION: Record<string, string> = {
   shadow_proposed: "Shadow mode: you were sent the request instead",
   draft_created: "Reply drafted in accounts@",
@@ -106,22 +123,8 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
   }, [query.data, term]);
   const dextTodo = get("dext") === "todo" && showTracker;
   const filtered = searched.filter((row) => (!tag || !showTracker || row.tracker === tag) && (!dextTodo || needsDext(row)));
-  const dextTodoCount = searched.filter(needsDext).length;
-  // The same invoice emailed again (a forward, a reminder) shows once: the newest, with how many times it came in.
-  const grouped = useMemo(() => {
-    const byInvoice = new Map<string, { row: (typeof filtered)[number]; times: number }>();
-    const out: { row: (typeof filtered)[number]; times: number }[] = [];
-    for (const row of filtered) {
-      const number = (row.invoiceNumber ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const key = /\d/.test(number) ? `${(row.supplierName ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")}|${number}` : "";
-      const seen = key ? byInvoice.get(key) : undefined;
-      if (seen) { seen.times += 1; continue; }
-      const entry = { row, times: 1 };
-      if (key) byInvoice.set(key, entry);
-      out.push(entry);
-    }
-    return out;
-  }, [filtered]);
+  const dextTodoCount = dextTodoInvoices(searched);
+  const grouped = useMemo(() => groupByInvoice(filtered), [filtered]);
   const [shown, setShown] = useState(PAGE);
   useEffect(() => setShown(PAGE), [verdict, term, tag, dextTodo]);
   const items = grouped.slice(0, shown);
@@ -174,7 +177,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
       {query.data && (
         <section className="panel table-panel">
           <div className="table-wrap">
-            <table className="hh-fin-table">
+            <table className="hh-fin-table hh-intake-table">
               <thead><tr><th>Email</th><th>Invoice</th><th className="num">Total</th><th>Result</th>{showTracker && <th>Accounts</th>}<th>Open</th></tr></thead>
               <tbody>
                 {items.map(({ row, times }) => {

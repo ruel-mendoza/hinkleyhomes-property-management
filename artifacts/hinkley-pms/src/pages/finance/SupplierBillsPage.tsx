@@ -5,7 +5,7 @@ import { ToApproveTab, billApprovalsQueryOptions } from "./ToApproveTab";
 import { XeroFreshness } from "./XeroFreshness";
 import { AlertsTab, ChecksRunButton, RunStatus } from "./FinanceChecks";
 import { BillCodingTab } from "./BillCodingTab";
-import { IntakeChecksTab, needsDext } from "./IntakeChecksTab";
+import { IntakeChecksTab, dextTodoInvoices } from "./IntakeChecksTab";
 import { IntakeReviewsTab, intakeReviewsQueryOptions } from "./IntakeReviewsTab";
 import { LedgerView, receivablesQueryOptions } from "./XeroLedger";
 import { PayRunsTab, payRunsQueryOptions } from "./PayRunsTab";
@@ -97,7 +97,7 @@ export function SupplierBillsStrip() {
   const review = useListIntakeReviews(intakeReviewsQueryOptions()).data;
   // Same read as the Inbox tab's "All invoices", so its To send to Dext count matches.
   const inbox = useListIntakeChecks({ verdict: "invoices" }, { query: { queryKey: getListIntakeChecksQueryKey({ verdict: "invoices" }), staleTime: 60_000 } }).data;
-  const dextTodo = inbox?.items.filter(needsDext).length;
+  const dextTodo = inbox ? dextTodoInvoices(inbox.items) : undefined;
   const coding = useListBillReviews({ view: "action" }, { query: { queryKey: getListBillReviewsQueryKey({ view: "action" }), staleTime: 60_000 } }).data;
   const approve = useGetBillApprovals(billApprovalsQueryOptions).data;
   const receivables = useGetReceivables(receivablesQueryOptions).data;
