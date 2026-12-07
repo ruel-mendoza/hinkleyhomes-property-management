@@ -48,7 +48,7 @@ export interface IntakeCheck {
      */
   emailLink: string | null;
   /**
-     * The company the accounts team tagged the email for (blue tag, e.g. HH Ltd = Hinkley Homes Ltd, EDJ Investments = Hinkley Homes Holdings), or null
+     * The company the accounts team tagged the email for (blue tag, e.g. HH Ltd for Hinkley Homes Ltd, or EDJ Investments), or null
      * @nullable
      */
   companyTag: string | null;

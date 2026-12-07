@@ -84,7 +84,7 @@
             {
               "id": "5936a9bb-2a5c-4a11-a1f4-7094573dc8c0",
               "name": "company_names",
-              "value": "[\"Hinkley Homes Management\", \"Hinkley Homes Stays Ltd\", \"Hinkley Homes Lettings Ltd\", \"Hinkley Homes Ltd\", \"Hinkley Homes Holdings\", \"Hinkley Homes Group Ltd\", \"Hinkley Homes Development Consultancy Ltd\", \"Simply Setup\"]",
+              "value": "[\"Hinkley Homes Management\", \"Hinkley Homes Stays Ltd\", \"Hinkley Homes Lettings Ltd\", \"Hinkley Homes Ltd\", \"EDJ Investments\", \"Hinkley Homes Group Ltd\", \"Hinkley Homes Development Consultancy Ltd\", \"Simply Setup\"]",
               "type": "string"
             },
             {
@@ -1290,7 +1290,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "select coalesce(jsonb_agg(jsonb_build_object('name_on_invoice', alias, 'xero_organisation',\n  case xero_tenant_id\n    when '0a290129-b001-4bfb-903d-d27a8ac55738' then 'Hinkley Homes Management'\n    when '47f65b32-d0d7-4417-bb5c-89ff2d93651e' then 'Hinkley Homes Lettings'\n    when '4c807578-e0a7-49ad-9644-8e705aec0c2a' then 'Hinkley Homes Stays Ltd'\n    when '9d1fee42-4203-47d8-87aa-6fa8e8ac0fef' then 'Hinkley Homes Ltd'\n    when '3ae8a283-c7e0-4287-9bcd-4c2561295890' then 'Hinkley Homes Holdings'\n  end)), '[]'::jsonb) as aliases\nfrom public.company_aliases;",
+        "query": "select coalesce(jsonb_agg(jsonb_build_object('name_on_invoice', alias, 'xero_organisation',\n  case xero_tenant_id\n    when '0a290129-b001-4bfb-903d-d27a8ac55738' then 'Hinkley Homes Management'\n    when '47f65b32-d0d7-4417-bb5c-89ff2d93651e' then 'Hinkley Homes Lettings'\n    when '4c807578-e0a7-49ad-9644-8e705aec0c2a' then 'Hinkley Homes Stays Ltd'\n    when '9d1fee42-4203-47d8-87aa-6fa8e8ac0fef' then 'Hinkley Homes Ltd'\n    when '3ae8a283-c7e0-4287-9bcd-4c2561295890' then 'EDJ Investments'\n  end)), '[]'::jsonb) as aliases\nfrom public.company_aliases;",
         "options": {
           "queryReplacement": "={{ [] }}"
         }

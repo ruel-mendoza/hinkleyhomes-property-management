@@ -6239,7 +6239,7 @@ components:
           description: Opens the email in Outlook on the web (accounts@), when found
           type: ["string", "null"]
         companyTag:
-          description: The company the accounts team tagged the email for (blue tag, e.g. HH Ltd = Hinkley Homes Ltd, EDJ Investments = Hinkley Homes Holdings), or null
+          description: The company the accounts team tagged the email for (blue tag, e.g. HH Ltd for Hinkley Homes Ltd, or EDJ Investments), or null
           type: ["string", "null"]
       required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink, companyTag]
     Notice:

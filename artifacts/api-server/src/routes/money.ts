@@ -39,10 +39,10 @@ const RENT_REVIEW_DAYS = 28;
 // moneyHeld is Ed's description (email, 23 Oct 2026): Management and Lettings
 // are agencies holding landlords' money in a client account; Hinkley Homes Ltd
 // and Stays lease and run their properties, so the income is their own.
-// Holdings wasn't covered, so it stays unconfirmed.
+// EDJ Investments (shown as Hinkley Homes Holdings before 7 Dec 2026) wasn't covered, so it stays unconfirmed.
 export const COMPANIES = [
   { tenantId: "47f65b32-d0d7-4417-bb5c-89ff2d93651e", name: "Hinkley Homes Lettings", holdsPropertyMoney: true, moneyHeld: "client", note: null },
-  { tenantId: "3ae8a283-c7e0-4287-9bcd-4c2561295890", name: "Hinkley Homes Holdings", holdsPropertyMoney: true, moneyHeld: null, note: null },
+  { tenantId: "3ae8a283-c7e0-4287-9bcd-4c2561295890", name: "EDJ Investments", holdsPropertyMoney: true, moneyHeld: null, note: null },
   { tenantId: "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef", name: "Hinkley Homes Ltd", holdsPropertyMoney: true, moneyHeld: "own", note: null },
   {
     tenantId: "0a290129-b001-4bfb-903d-d27a8ac55738",

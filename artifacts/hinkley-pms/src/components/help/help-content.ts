@@ -42,7 +42,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Spellings: click Add alias, type the name as the supplier writes it, and pick the property it means.",
       "Bill line answers are saved when you answer a held bill line on Supplier bills > Bill coding.",
-      "Company names: add how a company's name appears on invoices (for example \"EDJ Investments Ltd\" for Holdings).",
+      "Company names: add how a company's name appears on invoices (for example \"EDJ Investments Ltd\" for EDJ Investments).",
     ],
     tips: ["Once saved, an alias is used for every future bill. You don't need to answer the same question twice."],
   },
@@ -220,7 +220,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Check that each invoice was saved, and open its link if needed.",
           "Use Clear all to tidy away emails that weren't invoices.",
           "Anything the check wasn't sure about goes to For review.",
-          "The Accounts column shows the team's tags on each email: Not validated, Validated (Red), In Telleroo or Paid. Use the tag menu to see, say, invoices not validated yet. A blue company tag shows underneath, e.g. \"For Hinkley Homes Holdings\" for EDJ Investments.",
+          "The Accounts column shows the team's tags on each email: Not validated, Validated (Red), In Telleroo or Paid. Use the tag menu to see, say, invoices not validated yet. A blue company tag shows underneath, e.g. \"For EDJ Investments\".",
         ],
         tips: ["The mail button opens the email itself in accounts@, so you can tag it there."],
       },

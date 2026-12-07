@@ -239,7 +239,7 @@ function DeleteModal({ alias, onClose, onDone }: { alias: PropertyAlias; onClose
 // Used when Xero's property list can't be loaded, so companies can still be chosen.
 const FALLBACK_COMPANIES = [
   { tenantId: "47f65b32-d0d7-4417-bb5c-89ff2d93651e", name: "Hinkley Homes Lettings", options: [] as string[] },
-  { tenantId: "3ae8a283-c7e0-4287-9bcd-4c2561295890", name: "Hinkley Homes Holdings", options: [] as string[] },
+  { tenantId: "3ae8a283-c7e0-4287-9bcd-4c2561295890", name: "EDJ Investments", options: [] as string[] },
   { tenantId: "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef", name: "Hinkley Homes Ltd", options: [] as string[] },
   { tenantId: "0a290129-b001-4bfb-903d-d27a8ac55738", name: "Hinkley Homes Management", options: [] as string[] },
   { tenantId: "4c807578-e0a7-49ad-9644-8e705aec0c2a", name: "Hinkley Homes Stays", options: [] as string[] },

@@ -2577,7 +2577,7 @@ export const ListIntakeChecksResponse = zod.object({
   "fixedByAlias": zod.boolean().describe('A bounce whose every problem is now covered by an alias'),
   "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('Where the invoice has got to, from the accounts team\'s tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn\'t be read)'),
   "emailLink": zod.string().nullable().describe('Opens the email in Outlook on the web (accounts@), when found'),
-  "companyTag": zod.string().nullable().describe('The company the accounts team tagged the email for (blue tag, e.g. HH Ltd = Hinkley Homes Ltd, EDJ Investments = Hinkley Homes Holdings), or null')
+  "companyTag": zod.string().nullable().describe('The company the accounts team tagged the email for (blue tag, e.g. HH Ltd for Hinkley Homes Ltd, or EDJ Investments), or null')
 })),
   "counts": zod.object({
   "pass": zod.number().int(),

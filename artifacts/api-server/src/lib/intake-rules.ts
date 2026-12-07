@@ -12,7 +12,7 @@ export const INTAKE_CONFIG = {
   // The group companies an invoice may be addressed to. Group Ltd, Development
   // Consultancy and its trading name Simply Setup have no Xero company here but
   // are in the group (Invoice_Automation_Spec, 2 Dec 2026), so they aren't sent back.
-  companyNames: ["Hinkley Homes Management", "Hinkley Homes Stays Ltd", "Hinkley Homes Lettings Ltd", "Hinkley Homes Ltd", "Hinkley Homes Holdings", "Hinkley Homes Group Ltd", "Hinkley Homes Development Consultancy Ltd", "Simply Setup"],
+  companyNames: ["Hinkley Homes Management", "Hinkley Homes Stays Ltd", "Hinkley Homes Lettings Ltd", "Hinkley Homes Ltd", "EDJ Investments", "Hinkley Homes Group Ltd", "Hinkley Homes Development Consultancy Ltd", "Simply Setup"],
   // Company-overhead suppliers (e.g. 258 Accounts, each company's own accounts) may
   // address VAT invoices to any group company (Invoice_Automation_Spec decision 10).
   overheadSuppliers: "258 accounts",
@@ -43,7 +43,7 @@ export const XERO_ORGANISATION_NAMES: Record<string, string> = {
   "47f65b32-d0d7-4417-bb5c-89ff2d93651e": "Hinkley Homes Lettings",
   "4c807578-e0a7-49ad-9644-8e705aec0c2a": "Hinkley Homes Stays Ltd",
   "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef": "Hinkley Homes Ltd",
-  "3ae8a283-c7e0-4287-9bcd-4c2561295890": "Hinkley Homes Holdings",
+  "3ae8a283-c7e0-4287-9bcd-4c2561295890": "EDJ Investments",
 };
 
 export type Mode = "shadow" | "draft" | "live";

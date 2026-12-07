@@ -260,7 +260,7 @@ export function planBill(
       m = ref ? matchText(ref, props, ctx.aliases) : { kind: "none" };
       if (m.kind === "none") m = matchText(desc, props, ctx.aliases);
       // The same property is in several companies' Property lists (e.g. "31 Lyndale Avenue"
-      // in Lettings and Holdings, "HMO - 31 Lyndale Avenue" in Ltd): use the one in the company
+      // in Lettings and EDJ Investments, "HMO - 31 Lyndale Avenue" in Ltd): use the one in the company
       // the bill is in, else the company it's addressed to. On 2 Dec 2026 this held 34 of 39
       // "ambiguous" lines whose bill company had the property, so no bill was ever planned.
       if (m.kind === "ambiguous") {

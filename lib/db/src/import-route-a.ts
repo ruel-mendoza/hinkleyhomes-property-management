@@ -28,13 +28,15 @@ const TENANTS: Record<string, string> = {
   "hinkley homes ltd": "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef",
   "hinkley homes holdings": "3ae8a283-c7e0-4287-9bcd-4c2561295890",
   holdings: "3ae8a283-c7e0-4287-9bcd-4c2561295890",
+  "edj investments": "3ae8a283-c7e0-4287-9bcd-4c2561295890",
+  "edj investments ltd": "3ae8a283-c7e0-4287-9bcd-4c2561295890",
 };
 const COMPANY_NAMES: Record<string, string> = {
   "0a290129-b001-4bfb-903d-d27a8ac55738": "Hinkley Homes Management",
   "47f65b32-d0d7-4417-bb5c-89ff2d93651e": "Hinkley Homes Lettings",
   "4c807578-e0a7-49ad-9644-8e705aec0c2a": "Hinkley Homes Stays",
   "9d1fee42-4203-47d8-87aa-6fa8e8ac0fef": "Hinkley Homes Ltd",
-  "3ae8a283-c7e0-4287-9bcd-4c2561295890": "Hinkley Homes Holdings",
+  "3ae8a283-c7e0-4287-9bcd-4c2561295890": "EDJ Investments",
 };
 const tenantOf = (name: string | undefined) => TENANTS[String(name ?? "").trim().toLowerCase()];
 
