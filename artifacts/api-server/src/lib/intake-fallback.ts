@@ -219,7 +219,7 @@ async function loadHistory(): Promise<IntakeHistoryRow[]> {
 async function loadPastInvoices(): Promise<PastInvoice[]> {
   const t = invoiceIntakeChecksTable;
   const rows = await getDb()
-    .select({ internetMessageId: t.internetMessageId, senderEmail: t.senderEmail, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, total: t.totalGross, processedAt: t.processedAt })
+    .select({ internetMessageId: t.internetMessageId, senderEmail: t.senderEmail, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, total: t.totalGross, processedAt: t.processedAt, verdict: t.verdict })
     .from(t)
     .where(and(isNotNull(t.invoiceNumber), isNotNull(t.totalGross), gte(t.processedAt, new Date(Date.now() - 365 * 86_400_000))));
   return rows.map((row) => ({ ...row, invoiceNumber: row.invoiceNumber!, total: Number(row.total) }));
@@ -293,7 +293,7 @@ async function checkOne(listed: GraphMessage, ctx: Context): Promise<CheckResult
   if (!claimed.length) return null;
   if (result.action !== "none") ctx.history.push({ processedAt, senderEmail: result.senderEmail, bounceKey: result.bounceKey, action: result.action });
   const checkedTotal = amount(result.totalGross);
-  if (result.invoiceNumber && checkedTotal !== null) ctx.pastInvoices.push({ internetMessageId, senderEmail: result.senderEmail || null, supplierName: result.supplierName || null, invoiceNumber: result.invoiceNumber, total: checkedTotal, processedAt });
+  if (result.invoiceNumber && checkedTotal !== null) ctx.pastInvoices.push({ internetMessageId, senderEmail: result.senderEmail || null, supplierName: result.supplierName || null, invoiceNumber: result.invoiceNumber, total: checkedTotal, processedAt, verdict: result.verdict });
 
   const warn = (what: string, error: unknown) => {
     const message = `${what} (${result.senderEmail || "unknown sender"}): ${error instanceof Error ? error.message : String(error)}`;

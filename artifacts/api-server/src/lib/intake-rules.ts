@@ -15,7 +15,7 @@ export const INTAKE_CONFIG = {
   companyNames: ["Hinkley Homes Management", "Hinkley Homes Stays Ltd", "Hinkley Homes Lettings Ltd", "Hinkley Homes Ltd", "EDJ Investments", "Hinkley Homes Group Ltd", "Hinkley Homes Development Consultancy Ltd", "Simply Setup"],
   // Company-overhead suppliers (e.g. 258 Accounts, each company's own accounts) may
   // address VAT invoices to any group company (Invoice_Automation_Spec decision 10).
-  overheadSuppliers: "258 accounts",
+  overheadSuppliers: "258 accounts,telleroo,pricelabs",
   companyCostWords: "subscription,licence,license,software,xero,quickbooks,sage,accountancy,accounts fee,bookkeeping,payroll,year end,year-end,tax return,corporation tax,vat return,companies house,confirmation statement,insurance,bank charge,hosting,domain",
   internalDomain: "hinkleyhomes.co.uk",
   blockedSenderPatterns: "noreply,no-reply,donotreply,do-not-reply,mailer-daemon,postmaster",
@@ -280,7 +280,7 @@ export function normaliseExtraction(extraction: Extraction | null): { extraction
 export type ReadDocument = { source: IntakeDocument; extraction: Extraction | null; extractionError: string | null; docHash: string; base64: string; bodyText?: string };
 export type IntakeHistoryRow = { processedAt: Date; senderEmail: string | null; bounceKey: string | null; action: string | null };
 // Invoices already checked (last 12 months), for reused numbers and duplicates.
-export type PastInvoice = { internetMessageId: string; senderEmail: string | null; supplierName: string | null; invoiceNumber: string; total: number; processedAt: Date };
+export type PastInvoice = { internetMessageId: string; senderEmail: string | null; supplierName: string | null; invoiceNumber: string; total: number; processedAt: Date; verdict?: string | null };
 export type Issue = { code: string; message: string; lines?: { text: string; amount: number | null; reference?: string }[] };
 export type DocIssues = { filename: string; invoice_number: string; supplier: string; currency: string; issues: Issue[] };
 
@@ -336,6 +336,22 @@ const subjectNamesProperty = (subject: unknown) => {
 };
 // Lines that are a sum or a tax, not a cost at a property ("VAT", "Subtotal", "Discount").
 const SUMMARY_LINE = /^\s*(vat|v\.a\.t\.?|tax|sub\s*-?\s*total|total|discount|less\b|deposit\s+(paid|received)|amount\s+paid|balance(\s+due)?)\b/i;
+// Rows that add up other lines rather than being a charge of their own (Ed's rules, 7 Dec 2026).
+const SUBTOTAL_LINE = /^\s*(sub\s*-?\s*total|((weekly|grand|invoice)\s+)?total|balance\s+(due|owing|carried|brought)|carried\s+forward|brought\s+forward)\b/i;
+// Cleaning lines with no property go back to the cleaner; anyone else's go to a person (Ed's rules).
+const isCleaning = (l: Extraction) => String(l?.suggested_category || "") === "Cleaning" || /^(changeover|midstay|deep clean)$/i.test(String(l?.suggested_job_type || ""));
+// Letters that differ between two names (for "Hinkley Holmes", "EDJ Investements").
+const editDistance = (a: string, b: string) => {
+  let prev = Array.from({ length: b.length + 1 }, (_v, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
+};
+const coreName = (v: unknown) => normName(v).replace(/\b(ltd|plc|llp|uk)\b/g, " ").replace(/\s+/g, " ").trim();
+const sameName = (a: unknown, b: unknown) => { const x = coreName(a), y = coreName(b); return !!x && !!y && (x === y || (x.length >= 6 && y.includes(x)) || (y.length >= 6 && x.includes(y))); };
 
 const LINK_PLATFORMS = "invoicesimple,getinvoicesimple,xero,quickbooks,intuit,sumup,zoho,freeagent,sage,stripe,squareup,paypal,invoice2go,waveapps,freshbooks,tide,kashflow,clearbooks,pandle,crunch,invoiceninja,zervant,bill.com".split(",");
 const OWN_NAMES = ["hinkley homes"];
@@ -402,7 +418,13 @@ function paymentRequest(source: Source, docs: ReadDocument[]): { reference: stri
 // rule as the n8n "Check invoice" step.
 export function intakeCompanyMatcher(aliases: { alias: string; organisation: string }[] | null) {
   const nameEntries: { pat: string; org: string }[] = [];
-  for (const c of INTAKE_CONFIG.companyNames) { const n = normName(c); if (n) nameEntries.push({ pat: n, org: c }); }
+  // "Hinkley Homes" without Ltd is Hinkley Homes Ltd (Ed's rules, 7 Dec 2026), and likewise for each company.
+  for (const c of INTAKE_CONFIG.companyNames) {
+    const n = normName(c); if (!n) continue;
+    nameEntries.push({ pat: n, org: c });
+    const short = n.replace(/ ltd$/, "");
+    if (short !== n && short.split(" ").length >= 2) nameEntries.push({ pat: short, org: c });
+  }
   for (const { alias, organisation } of aliases ?? []) {
     const n = normName(alias); if (!n || !organisation) continue;
     nameEntries.push({ pat: n, org: organisation });
@@ -410,7 +432,17 @@ export function intakeCompanyMatcher(aliases: { alias: string; organisation: str
     if (short !== n && short.split(" ").length >= 2) nameEntries.push({ pat: short, org: organisation });
   }
   nameEntries.sort((a, b) => b.pat.length - a.pat.length);
-  const match = (raw: unknown) => { const bt = ` ${normName(raw)} `; const e = nameEntries.find((x) => bt.includes(` ${x.pat} `)); return e ? e.org : ""; };
+  // A near miss counts too ("Hinkley Holmes", "EDJ Investements"): the same words with at most one letter in nine different.
+  const match = (raw: unknown) => {
+    const norm = normName(raw); const bt = ` ${norm} `;
+    const e = nameEntries.find((x) => bt.includes(` ${x.pat} `)); if (e) return e.org;
+    const words = norm.split(" ").filter(Boolean);
+    for (const x of nameEntries) {
+      const k = x.pat.split(" ").length; if (k < 2 || x.pat.length < 10) continue;
+      for (let i = 0; i + k <= words.length; i++) if (editDistance(words.slice(i, i + k).join(" "), x.pat) <= Math.floor(x.pat.length / 9)) return x.org;
+    }
+    return "";
+  };
   return { match, patterns: nameEntries.map((e) => e.pat) };
 }
 
@@ -453,6 +485,7 @@ export function checkEmail(input: {
   let linkOnly = false;
   let keepUnread = false;
   let currency = "GBP";
+  let copies = 0;
 
   // Not supplier bills (4 Dec 2026): the app's own notice emails ("[Xero watcher] ..."), and sales
   // invoices one of our companies sent to a customer, which turned up in For review.
@@ -488,12 +521,19 @@ export function checkEmail(input: {
       // invoice date: the email's date is the date it was issued (7 Dec 2026).
       const fromPlatform = p.source.source_type === "email_body" && LINK_PLATFORMS.some((pl) => (senderEmail.split("@")[1] || "").includes(pl));
       const emailDate = /^\d{4}-\d{2}-\d{2}/.test(String(s.received_at || "")) ? String(s.received_at).slice(0, 10) : "";
-      if (!sup) { sup = name; invNo = x.invoice_number || ""; invDate = x.invoice_date || (fromPlatform ? emailDate : ""); total = num((x.totals || {}).gross); billTo = (x.addressed_to || {}).name || ""; billToCompany = matchCompany(billTo); currency = cur; }
+      // One sender can send for many suppliers (Monzo, Xero, QuickBooks, staff forwarding), so the supplier name decides when both invoices have one.
+      const sameSupplier = (p: PastInvoice) => (!!name && !!p.supplierName) ? sameName(p.supplierName, name) : (!!p.senderEmail && p.senderEmail.toLowerCase() === senderEmail);
+      // A supplier who has invoiced before (e.g. weekly labour sheets) is dated by the email too (7 Dec 2026).
+      const knownSupplier = !!name && past.some((p) => p.internetMessageId !== s.message_id && sameSupplier(p));
+      const dateFromEmail = !!emailDate && (fromPlatform || knownSupplier);
+      // Who it's addressed to: the name, or a group company named in the address ("Ed James, Hinkley Homes, 2 Bayswater Close").
+      const toCompany = matchCompany((x.addressed_to || {}).name) || matchCompany((x.addressed_to || {}).address);
+      if (!sup) { sup = name; invNo = x.invoice_number || ""; invDate = x.invoice_date || (dateFromEmail ? emailDate : ""); total = num((x.totals || {}).gross); billTo = (x.addressed_to || {}).name || ""; billToCompany = toCompany; currency = cur; }
       if (p.extractionError) reviewReasons.push({ code: "extraction_failed", message: "The invoice could not be read by the AI." });
       if (num(x.legibility_confidence) !== null && num(x.legibility_confidence)! < cfg.legibilityMin) reviewReasons.push({ code: "low_legibility", message: `Hard to read (confidence ${x.legibility_confidence}).` });
       if (!name) di.push({ code: "no_supplier", message: "The supplier name is not shown on the invoice." });
       if (!x.invoice_number) di.push({ code: "no_invoice_number", message: "There is no invoice number." });
-      if (!x.invoice_date && !(fromPlatform && emailDate)) di.push({ code: "no_invoice_date", message: "There is no invoice date." });
+      if (!x.invoice_date && !dateFromEmail) di.push({ code: "no_invoice_date", message: "There is no invoice date." });
       const totalGross = num((x.totals || {}).gross);
       if (totalGross === null) di.push({ code: "no_total", message: "The invoice total is not shown." });
       const lines: Extraction[] = Array.isArray(x.lines) ? x.lines : [];
@@ -501,9 +541,9 @@ export function checkEmail(input: {
       if (!companyNorm.length) reviewReasons.push({ code: "no_company_list", message: "No company names configured, so the bill-to was not checked." });
       else {
         const bt = normName((x.addressed_to || {}).name);
-        if (!bt) di.push({ code: "bill_to_missing", message: "The invoice is not addressed to a company." });
-        else if (!matchCompany(bt) && !aliasFileOk) reviewReasons.push({ code: "alias_file_unreadable", message: `Addressed to "${(x.addressed_to || {}).name}", which is not on the company list, and the company aliases could not be read, so it was not bounced.` });
-        else if (!matchCompany(bt)) di.push({ code: "bill_to_wrong", message: `The invoice is addressed to "${(x.addressed_to || {}).name}", which is not one of our companies.` });
+        if (!bt && !toCompany) di.push({ code: "bill_to_missing", message: "The invoice is not addressed to a company." });
+        else if (!toCompany && !aliasFileOk) reviewReasons.push({ code: "alias_file_unreadable", message: `Addressed to "${(x.addressed_to || {}).name}", which is not on the company list, and the company aliases could not be read, so it was not bounced.` });
+        else if (!toCompany) di.push({ code: "bill_to_wrong", message: `The invoice is addressed to "${(x.addressed_to || {}).name}", which is not one of our companies.` });
       }
       // VAT (Invoice_Automation_Spec decision 10 and 5.2): a VAT invoice shows a VAT number
       // and is addressed to Hinkley Homes Ltd or EDJ Investments Ltd, unless it's from a
@@ -511,50 +551,56 @@ export function checkEmail(input: {
       const vatCharged = (num((x.totals || {}).vat) ?? 0) > 0.009 || lines.some((l) => (num(l.vat) ?? 0) > 0.009);
       if (vatCharged) {
         if (!String(supplier.vat_number || "").replace(/[^A-Za-z0-9]/g, "")) di.push({ code: "vat_no_number", message: "VAT is charged, but the invoice doesn't show your VAT number." });
-        const bt = normName((x.addressed_to || {}).name);
         const overhead = overheadSuppliers.some((o) => ` ${normName(name)} `.includes(` ${o} `)) || (lines.length > 0 && lines.every(isCompanyCost));
-        const vatOk = matchCompany(bt) === "Hinkley Homes Ltd" || ` ${bt} `.includes(" edj investments ");
-        if (bt && matchCompany(bt) && !vatOk && !overhead) di.push({ code: "vat_bill_to", message: `VAT is charged, so the invoice must be addressed to Hinkley Homes Ltd (or EDJ Investments Ltd for EDJ's development work), not "${(x.addressed_to || {}).name}".` });
+        const vatOk = toCompany === "Hinkley Homes Ltd" || toCompany === "EDJ Investments";
+        if (toCompany && !vatOk && !overhead) di.push({ code: "vat_bill_to", message: `VAT is charged, so the invoice must be addressed to Hinkley Homes Ltd (or EDJ Investments Ltd for EDJ's development work), not "${(x.addressed_to || {}).name}".` });
       }
       // Reused invoice numbers (5.2, added 11 Nov 2026) and copies of an invoice already received.
       if (x.invoice_number && x.document_type !== "credit_note" && totalGross !== null) {
         const key = invoiceKey(x.invoice_number);
-        // One sender can send for many suppliers (Monzo, Xero, QuickBooks, staff forwarding), so the supplier name decides when both invoices have one.
-        const coreName = (v: unknown) => normName(v).replace(/\b(ltd|plc|llp|uk)\b/g, " ").replace(/\s+/g, " ").trim();
-        const sameName = (a: unknown, b: unknown) => { const x = coreName(a), y = coreName(b); return !!x && !!y && (x === y || (x.length >= 6 && y.includes(x)) || (y.length >= 6 && x.includes(y))); };
-        const sameSupplier = (p: PastInvoice) => (!!name && !!p.supplierName) ? sameName(p.supplierName, name) : (!!p.senderEmail && p.senderEmail.toLowerCase() === senderEmail);
         const earlier = key ? past.filter((p) => p.internetMessageId !== s.message_id && invoiceKey(p.invoiceNumber) === key && sameSupplier(p)) : [];
         const differs = earlier.find((p) => Math.abs(p.total - totalGross) > 0.01);
         if (differs) di.push({ code: "invoice_number_reused", message: `Invoice number ${x.invoice_number} was already used on an invoice for ${money(differs.total, cur)}. Please reissue this invoice with a new invoice number.` });
-        else if (earlier.length) reviewReasons.push({ code: "possible_duplicate", message: `Looks like a copy of invoice ${x.invoice_number} already received on ${new Date(earlier[0].processedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Check it isn't paid twice.` });
+        // The same invoice again (Ed's rules, 7 Dec 2026): a copy of one that passed needs nothing more; a copy of
+        // one that didn't is usually the corrected or re-sent invoice, so it's checked on its own.
+        else if (earlier.some((p) => p.verdict === "pass")) copies++;
       }
       if (x.document_type !== "credit_note" && lines.length) {
-        const amounts = lines.map((l) => {
+        const charges = lines.filter((l) => !SUBTOTAL_LINE.test(String(l.description || "")));
+        const amounts = charges.map((l) => {
           const gross = num(l.gross); if (gross !== null) return gross;
           const n = num(l.net), v = num(l.vat); return n !== null ? r2(n + (v || 0)) : null;
         });
-        if (lines.length === 1 && amounts[0] === null && totalGross !== null) amounts[0] = totalGross;
-        const noAmt = lines.filter((_l, i) => amounts[i] === null);
-        if (noAmt.length) di.push({ code: "no_line_amounts", message: `The cost is not shown for each line (${noAmt.length} of ${lines.length} lines have no amount).`, lines: noAmt.map((l) => ({ text: l.description || "(no description)", amount: null })) });
+        if (charges.length === 1 && amounts[0] === null && totalGross !== null) amounts[0] = totalGross;
+        const noAmt = charges.filter((_l, i) => amounts[i] === null);
+        if (noAmt.length) di.push({ code: "no_line_amounts", message: `The cost is not shown for each line (${noAmt.length} of ${charges.length} lines have no amount).`, lines: noAmt.map((l) => ({ text: l.description || "(no description)", amount: null })) });
         const missing: NonNullable<Issue["lines"]> = [], incomplete: NonNullable<Issue["lines"]> = [];
         const subjectProperty = subjectNamesProperty(s.subject);
-        lines.forEach((l, i) => {
+        // One property named on the invoice means every line is for it (Ed's rules, 7 Dec 2026).
+        const named = new Set(charges.filter((l) => refStatus(l.property_reference_as_written) === "ok").map((l) => normName(l.property_reference_as_written)));
+        let cleaningGap = false;
+        charges.forEach((l, i) => {
           if (isCompanyCost(l) || SUMMARY_LINE.test(String(l.description || ""))) return;
           let st = refStatus(l.property_reference_as_written);
           if (st !== "ok" && (namesStreet(l.description) || namesStreet(l.property_reference_as_written))) st = "ok";
-          if (st === "missing" && subjectProperty) st = "ok";
+          if (st === "missing" && (subjectProperty || named.size === 1)) st = "ok";
+          if (st !== "ok" && isCleaning(l)) cleaningGap = true;
           const item = { text: l.description || "(no description)", amount: amounts[i], reference: l.property_reference_as_written || "" };
           if (st === "missing") missing.push(item); else if (st === "incomplete") incomplete.push(item);
         });
-        if (missing.length) di.push({ code: "property_missing", message: "These lines do not say which property they are for.", lines: missing });
-        if (incomplete.length) di.push({ code: "property_incomplete", message: "These lines give only part of a property address (for example a number with no street or name).", lines: incomplete });
+        // Only cleaning lines go back to the supplier; for other work a person picks the property.
+        const propertyList = cleaningGap ? di : reviewReasons;
+        if (missing.length) propertyList.push({ code: "property_missing", message: "These lines do not say which property they are for.", lines: missing });
+        if (incomplete.length) propertyList.push({ code: "property_incomplete", message: "These lines give only part of a property address (for example a number with no street or name).", lines: incomplete });
         const sum = r2(amounts.reduce<number>((a, b) => a + (b || 0), 0));
         // Lines that don't add up go back to the supplier (5.2) only when the invoice read
         // cleanly; otherwise a person checks, as the AI sometimes misses a line (Cole 012).
         // Lines shown before VAT, with the VAT only in the totals, add up too (7 Dec 2026: ADI £216 + £43.20 VAT = £259.20).
-        const vatTotal = num((x.totals || {}).vat);
-        const addsUpWithVat = vatTotal !== null && vatTotal > 0.009 && totalGross !== null && Math.abs(r2(sum + vatTotal) - totalGross) <= 0.02;
-        if (totalGross !== null && !amounts.some((a) => a === null) && Math.abs(sum - totalGross) > 0.02 && !addsUpWithVat) {
+        // Within £1 of the gross or the net total, or of the gross once the VAT is added (Ed's rules, 7 Dec 2026).
+        const vatTotal = num((x.totals || {}).vat), netTotal = num((x.totals || {}).net);
+        const near = (v: number | null) => v !== null && Math.abs(sum - v) < 1;
+        const addsUp = near(totalGross) || near(netTotal) || (vatTotal !== null && vatTotal > 0.009 && totalGross !== null && Math.abs(r2(sum + vatTotal) - totalGross) < 1);
+        if (totalGross !== null && !amounts.some((a) => a === null) && !addsUp) {
           const clearRead = !p.extractionError && (num(x.legibility_confidence) ?? 0) >= CLEAR_READ_MIN && !(Array.isArray(x.extraction_notes) && x.extraction_notes.length);
           (clearRead ? di : reviewReasons).push({ code: "totals_mismatch", message: `The lines add up to ${money(sum, cur)}, but the invoice total is ${money(totalGross, cur)}.` });
         }
@@ -582,6 +628,12 @@ export function checkEmail(input: {
         else if (sentToday >= cfg.maxBouncesPerSenderPerDay) { verdict = "review"; reviewReasons.push({ code: "daily_limit", message: "Daily bounce limit reached for this sender." }); }
       }
     }
+  }
+
+  // Every invoice in the email is a copy of one that already passed: nothing more to do (Ed's rules, 7 Dec 2026).
+  if (copies && copies === invoices.length && verdict !== "not_invoice") {
+    verdict = "not_invoice"; issues = [];
+    reviewReasons.splice(0, reviewReasons.length, { code: "copy", message: "A copy of an invoice already checked and passed. Nothing more to do." });
   }
 
   let bounce: CheckResult["bounce"] = null;
