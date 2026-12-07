@@ -679,3 +679,37 @@ export const invoiceXeroMatchesTable = pgTable(
   },
   (t) => [index("invoice_xero_matches_bill_idx").on(t.xeroBillId)],
 ).enableRLS();
+
+// --- Sending invoices to Dext (Supplier bills > Inbox, 7 Dec 2026) ------------
+// Michelle forwards invoices from accounts@ to Dext, which adds them to Xero as
+// bills. The Inbox tab's "Send to Dext" button forwards the original email (with
+// its attachments) to the company's Dext inbox address, tags it "Dext" in
+// accounts@ and records it here. Addresses are set by approvers (audit-logged).
+export const dextInboxesTable = pgTable(
+  "dext_inboxes",
+  {
+    xeroTenantId: text("xero_tenant_id").primaryKey(),
+    address: text("address").notNull(),
+    updatedBy: text("updated_by"),
+    ...timestamps,
+  },
+  (t) => [check("dext_inboxes_address_check", sql`${t.address} ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'`)],
+).enableRLS();
+
+// One row per invoice email sent to Dext; a resend updates it. Keyed by the email's
+// Internet message id (not the intake check row), so the record outlives a cleared log row.
+export const dextSendsTable = pgTable(
+  "dext_sends",
+  {
+    id: id(),
+    internetMessageId: text("internet_message_id").notNull(),
+    xeroTenantId: text("xero_tenant_id").notNull(),
+    company: text("company").notNull(),
+    address: text("address").notNull(),
+    sentBy: text("sent_by").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    times: integer("times").notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("dext_sends_message_uq").on(t.internetMessageId), index("dext_sends_sent_at_idx").on(t.sentAt)],
+).enableRLS();

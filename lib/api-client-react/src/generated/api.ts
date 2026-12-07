@@ -65,6 +65,10 @@ import type {
   CompanyAliasInput,
   CompanyAliasList,
   ComplianceList,
+  DextInboxes,
+  DextInboxesInput,
+  DextSendInput,
+  DextSendResult,
   DraftBillPlans,
   DraftBillRun,
   DraftBillSettingsUpdate,
@@ -6968,6 +6972,260 @@ export const useClearNotInvoiceIntakeChecks = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getClearNotInvoiceIntakeChecksMutationOptions(options));
+    }
+
+export const getSendIntakeCheckToDextUrl = (id: string,) => {
+
+
+
+
+  return `/api/invoices/intake-checks/${id}/send-to-dext`
+}
+
+/**
+ * @summary Forwards the invoice email from accounts@ (with its attachments) to the chosen company's Dext inbox, tags it "Dext" in accounts@ and records who sent it. Refused when it was already sent, unless again is true. Audit-logged.
+ */
+export const sendIntakeCheckToDext = async (id: string,
+    dextSendInput: DextSendInput, options?: Parameters<typeof customFetch>[1]): Promise<DextSendResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DextSendResult>(getSendIntakeCheckToDextUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(dextSendInput)
+  }
+);}
+
+
+
+
+
+export const getSendIntakeCheckToDextMutationKey = () => ['sendIntakeCheckToDext'] as const;
+
+export const getSendIntakeCheckToDextMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendIntakeCheckToDext>>, TError,SendIntakeCheckToDextMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendIntakeCheckToDext>>, TError,SendIntakeCheckToDextMutationVariables, TContext> => {
+
+const mutationKey = getSendIntakeCheckToDextMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendIntakeCheckToDext>>, SendIntakeCheckToDextMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendIntakeCheckToDext(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendIntakeCheckToDextMutationResult = NonNullable<Awaited<ReturnType<typeof sendIntakeCheckToDext>>>
+    export type SendIntakeCheckToDextMutationBody = BodyType<DextSendInput>
+    export type SendIntakeCheckToDextMutationError = ErrorType<void>
+    export type SendIntakeCheckToDextMutationVariables = {id: string;data: BodyType<DextSendInput>}
+
+    /**
+ * @summary Forwards the invoice email from accounts@ (with its attachments) to the chosen company's Dext inbox, tags it "Dext" in accounts@ and records who sent it. Refused when it was already sent, unless again is true. Audit-logged.
+ */
+export const useSendIntakeCheckToDext = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendIntakeCheckToDext>>, TError,SendIntakeCheckToDextMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendIntakeCheckToDext>>,
+        TError,
+        SendIntakeCheckToDextMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendIntakeCheckToDextMutationOptions(options));
+    }
+
+export const getGetDextInboxesUrl = () => {
+
+
+
+
+  return `/api/invoices/dext-inboxes`
+}
+
+/**
+ * @summary Each company's Dext inbox address, used by Send to Dext, and whether the signed-in person can change them (approvers only)
+ */
+export const getDextInboxes = async ( options?: Parameters<typeof customFetch>[1]): Promise<DextInboxes> => {
+
+  return customFetch<DextInboxes>(getGetDextInboxesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDextInboxesQueryKey = () => {
+    return [
+    `/api/invoices/dext-inboxes`
+    ] as const;
+    }
+
+
+export const getGetDextInboxesQueryOptions = <TData = Awaited<ReturnType<typeof getDextInboxes>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDextInboxes>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDextInboxesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDextInboxes>>> = ({ signal }) => getDextInboxes({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDextInboxes>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDextInboxesQueryResult = NonNullable<Awaited<ReturnType<typeof getDextInboxes>>>
+export type GetDextInboxesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Each company's Dext inbox address, used by Send to Dext, and whether the signed-in person can change them (approvers only)
+ */
+
+export function useGetDextInboxes<TData = Awaited<ReturnType<typeof getDextInboxes>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDextInboxes>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDextInboxesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateDextInboxesUrl = () => {
+
+
+
+
+  return `/api/invoices/dext-inboxes`
+}
+
+/**
+ * @summary Sets or clears companies' Dext inbox addresses. Approvers only. Audit-logged.
+ */
+export const updateDextInboxes = async (dextInboxesInput: DextInboxesInput, options?: Parameters<typeof customFetch>[1]): Promise<DextInboxes> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<DextInboxes>(getUpdateDextInboxesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(dextInboxesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateDextInboxesMutationKey = () => ['updateDextInboxes'] as const;
+
+export const getUpdateDextInboxesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDextInboxes>>, TError,UpdateDextInboxesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDextInboxes>>, TError,UpdateDextInboxesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateDextInboxesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDextInboxes>>, UpdateDextInboxesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateDextInboxes(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateDextInboxesMutationResult = NonNullable<Awaited<ReturnType<typeof updateDextInboxes>>>
+    export type UpdateDextInboxesMutationBody = BodyType<DextInboxesInput>
+    export type UpdateDextInboxesMutationError = ErrorType<void>
+    export type UpdateDextInboxesMutationVariables = {data: BodyType<DextInboxesInput>}
+
+    /**
+ * @summary Sets or clears companies' Dext inbox addresses. Approvers only. Audit-logged.
+ */
+export const useUpdateDextInboxes = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDextInboxes>>, TError,UpdateDextInboxesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateDextInboxes>>,
+        TError,
+        UpdateDextInboxesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateDextInboxesMutationOptions(options));
     }
 
 export const getGetIntakeFallbackStatusUrl = () => {

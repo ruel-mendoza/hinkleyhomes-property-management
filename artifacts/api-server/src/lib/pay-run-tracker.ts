@@ -212,7 +212,12 @@ async function taggedMailSince(since: Date): Promise<TaggedMail[]> {
 
 const tagState = (categories: string[]): TrackerState => stateOf([{ categories } as Email]);
 
-export type IntakeTrackerInfo = { state: TrackerState; link: string | null; companies: CompanyTag[] };
+export type IntakeTrackerInfo = { state: TrackerState; link: string | null; companies: CompanyTag[]; dext: boolean };
+
+// The tag Send to Dext puts on an email it forwarded (lib/dext.ts). Any tag with
+// "dext" in its name counts as sent, in case the team tags it by hand.
+export const DEXT_TAG = "Dext";
+export const clearTrackerCaches = () => { cache.clear(); inboxCache = null; };
 
 export async function intakeTrackers(rows: { internetMessageId: string; processedAt: Date }[]): Promise<{ byMessage: Map<string, IntakeTrackerInfo>; error: string | null }> {
   const byMessage = new Map<string, IntakeTrackerInfo>();
@@ -233,7 +238,7 @@ export async function intakeTrackers(rows: { internetMessageId: string; processe
   for (const row of rows) {
     const mail = byId.get(row.internetMessageId);
     if (!mail) continue; // older than the window or deleted: shown as unknown
-    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink, companies: companiesOf(mail.categories) });
+    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink, companies: companiesOf(mail.categories), dext: mail.categories.some((tag) => tag.toLowerCase().includes("dext")) });
   }
   return { byMessage, error: null };
 }

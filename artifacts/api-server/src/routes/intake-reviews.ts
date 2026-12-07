@@ -16,6 +16,7 @@ import { intakeFallbackStatus, runIntakeFallback } from "../lib/intake-fallback"
 import { aliasFixesFor, loadAliasLookup } from "../lib/intake-alias-fixes";
 import { clearResolvedIntakeReviews, intakeFilesFor, intakeReviewView, removeIntakeReview } from "../lib/intake-reviews";
 import { intakeTrackers } from "../lib/pay-run-tracker";
+import { dextForRows } from "../lib/dext";
 
 // Invoices page, "Inbox" and "For review" tabs: what the n8n intake check made
 // of each email to accounts@, and the ones it could not pass or bounce on its
@@ -70,6 +71,10 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
       intakeFilesFor(rows.map(({ row }) => row.internetMessageId)),
       intakeTrackers(rows.filter(({ row }) => row.verdict !== "not_invoice" || verdict === "not_invoice").map(({ row }) => row)),
     ]);
+    const dextOf = await dextForRows(rows.map(({ row }) => row), (messageId) => {
+      const info = trackers.byMessage.get(messageId);
+      return info ? { dext: info.dext, tenantIds: info.companies.map((company) => company.tenantId) } : undefined;
+    }).catch((error: unknown) => { req.log.warn({ err: error }, "Send to Dext details could not be read"); return () => ({ dextTenantId: null, dextSent: null }); });
     const fixed = bounces.filter((row) => aliasFixesFor(row, lookup).fixedByAlias).length;
     const counts = { ...Object.fromEntries(VERDICTS.map((key) => [key, counted.find((row) => row.verdict === key)?.n ?? 0])), fixed } as Record<string, number>;
     counts.bounce = Math.max(0, counts.bounce - fixed);
@@ -94,6 +99,7 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
         tracker: trackers.byMessage.get(row.internetMessageId)?.state ?? "unknown",
         emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
         companyTag: trackers.byMessage.get(row.internetMessageId)?.companies.map((company) => company.name).join(" and ") || null,
+        ...dextOf(row),
       })),
       counts,
       trackerError: trackers.error,

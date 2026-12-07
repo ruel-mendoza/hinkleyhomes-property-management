@@ -2577,7 +2577,14 @@ export const ListIntakeChecksResponse = zod.object({
   "fixedByAlias": zod.boolean().describe('A bounce whose every problem is now covered by an alias'),
   "tracker": zod.enum(['validated', 'telleroo', 'paid', 'not_validated', 'unknown']).describe('Where the invoice has got to, from the accounts team\'s tags on its email in accounts@. paid (Green or Already Paid), telleroo (uploaded to Telleroo), validated (Red), not_validated (none of these), unknown (the email or its tags couldn\'t be read)'),
   "emailLink": zod.string().nullable().describe('Opens the email in Outlook on the web (accounts@), when found'),
-  "companyTag": zod.string().nullable().describe('The company the accounts team tagged the email for (blue tag, e.g. HH Ltd for Hinkley Homes Ltd, or EDJ Investments), or null')
+  "companyTag": zod.string().nullable().describe('The company the accounts team tagged the email for (blue tag, e.g. HH Ltd for Hinkley Homes Ltd, or EDJ Investments), or null'),
+  "dextTenantId": zod.string().nullable().describe('The company Send to Dext suggests (from the blue tag, else who the invoice is addressed to), or null when unclear'),
+  "dextSent": zod.union([zod.object({
+  "company": zod.string().nullable().describe('The company whose Dext it went to; null when only the Dext tag is on the email (sent by hand)'),
+  "sentBy": zod.string().nullable(),
+  "sentAt": zod.string().nullable(),
+  "times": zod.number().int()
+}),zod.null()]).describe('When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent')
 })),
   "counts": zod.object({
   "pass": zod.number().int(),
@@ -3124,6 +3131,69 @@ export const UpdateNoticeSettingsResponse = zod.object({
  */
 export const ClearNotInvoiceIntakeChecksResponse = zod.object({
   "cleared": zod.number().int()
+})
+
+
+/**
+ * @summary Forwards the invoice email from accounts@ (with its attachments) to the chosen company's Dext inbox, tags it "Dext" in accounts@ and records who sent it. Refused when it was already sent, unless again is true. Audit-logged.
+ */
+export const SendIntakeCheckToDextParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const SendIntakeCheckToDextBody = zod.object({
+  "tenantId": zod.string().describe('The Xero company whose Dext inbox to send to'),
+  "again": zod.boolean().optional().describe('Send even though it was sent to Dext before')
+})
+
+export const SendIntakeCheckToDextResponse = zod.object({
+  "company": zod.string(),
+  "address": zod.string(),
+  "sentAt": zod.string(),
+  "tagged": zod.boolean().describe('Whether the email in accounts@ was tagged Dext')
+})
+
+
+/**
+ * @summary Each company's Dext inbox address, used by Send to Dext, and whether the signed-in person can change them (approvers only)
+ */
+export const GetDextInboxesResponse = zod.object({
+  "canEdit": zod.boolean(),
+  "inboxes": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "company": zod.string(),
+  "address": zod.string().nullable(),
+  "updatedBy": zod.string().nullable(),
+  "updatedAt": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Sets or clears companies' Dext inbox addresses. Approvers only. Audit-logged.
+ */
+export const updateDextInboxesBodyInboxesItemAddressMax = 254;
+
+export const updateDextInboxesBodyInboxesMax = 10;
+
+
+
+export const UpdateDextInboxesBody = zod.object({
+  "inboxes": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "address": zod.string().max(updateDextInboxesBodyInboxesItemAddressMax).nullable().describe('The Dext inbox address, or null to clear it')
+})).max(updateDextInboxesBodyInboxesMax)
+})
+
+export const UpdateDextInboxesResponse = zod.object({
+  "canEdit": zod.boolean(),
+  "inboxes": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "company": zod.string(),
+  "address": zod.string().nullable(),
+  "updatedBy": zod.string().nullable(),
+  "updatedAt": zod.string().nullable()
+}))
 })
 
 

@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Send, Settings2, Trash2, X } from "lucide-react";
 import { TabNote } from "./TabNote";
 import {
   getGetIntakeFallbackStatusQueryKey,
   getListIntakeChecksQueryKey,
   getListIntakeReviewsQueryKey,
+  getGetDextInboxesQueryKey,
   useClearNotInvoiceIntakeChecks,
+  useGetDextInboxes,
+  useSendIntakeCheckToDext,
+  useUpdateDextInboxes,
+  type DextInboxes,
+  type IntakeCheck,
   useGetIntakeFallbackStatus,
   useListIntakeChecks,
   useRunIntakeFallback,
@@ -78,6 +84,10 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
   const counts = query.data?.counts;
   const [clearing, setClearing] = useState(false);
   const [addingAlias, setAddingAlias] = useState<IntakeAliasFix | null>(null);
+  const [sending, setSending] = useState<IntakeCheck | null>(null);
+  const [dextSetup, setDextSetup] = useState(false);
+  const dext = useGetDextInboxes({ query: { queryKey: getGetDextInboxesQueryKey(), staleTime: 5 * 60_000 } });
+  const dextReady = dext.data?.inboxes.filter((inbox) => inbox.address) ?? [];
   const queryClient = useQueryClient();
   const aliasAdded = (message: string) => {
     setAddingAlias(null);
@@ -140,6 +150,12 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
       </div>
 
       <BackupCheck flash={flash} />
+      {dext.data && (
+        <div className="hh-intake-tools" data-testid="intake-dext">
+          <small className="hh-fin-sub">{dextReady.length ? `Send to Dext is set up for ${dextReady.map((inbox) => inbox.company).join(", ")}.` : "Send to Dext needs each company's Dext email address first."}</small>
+          <button type="button" className="button" onClick={() => setDextSetup(true)} data-testid="button-dext-addresses"><Settings2 size={14} /> Dext addresses</button>
+        </div>
+      )}
 
       {query.isLoading && <section className="panel hh-fin-note">Loading the inbox log…</section>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> The inbox log could not be loaded: {errorText(query.error)}</p>}
@@ -176,13 +192,15 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
                         <td className="hh-chk-summary">
                           {row.verdict === "not_invoice" ? <small className="hh-fin-sub">—</small> : <span className={`status ${TRACKER[row.tracker][1]}`}>{TRACKER[row.tracker][0]}</span>}
                           {row.verdict !== "not_invoice" && row.companyTag && <small className="hh-fin-sub" title="The company tag on the email in accounts@">For {row.companyTag}</small>}
+                          {row.dextSent && <small className="hh-fin-sub">{row.dextSent.sentAt ? `Sent to ${row.dextSent.company ? `${row.dextSent.company}'s ` : ""}Dext ${when(row.dextSent.sentAt)}${row.dextSent.sentBy ? ` by ${row.dextSent.sentBy.split("@")[0]}` : ""}` : "Tagged Dext"}</small>}
                         </td>
                       )}
                       <td>
                         <span className="hh-intake-files">
                           {row.files.length > 0 && <InvoiceFileLinks files={row.files} />}
+                          {row.verdict !== "not_invoice" && dext.data && <button type="button" className="icon-btn" onClick={() => setSending(row)} title={row.dextSent ? "Already sent to Dext: send again" : "Send to Dext"} aria-label="Send to Dext" data-testid="button-send-to-dext"><Send size={15} aria-hidden="true" /></button>}
                           {row.emailLink && <a className="icon-btn" href={row.emailLink} target="_blank" rel="noreferrer noopener" title="Open the email in accounts@" aria-label="Open the email in accounts@"><Mail size={15} aria-hidden="true" /></a>}
-                          {!row.files.length && !row.emailLink && <small className="hh-fin-sub">—</small>}
+                          {!row.files.length && !row.emailLink && (row.verdict === "not_invoice" || !dext.data) && <small className="hh-fin-sub">—</small>}
                         </span>
                       </td>
                     </tr>
@@ -201,6 +219,8 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
 
       {addingAlias?.kind === "company" && <CompanyAliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}
       {addingAlias?.kind === "spelling" && <AliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}
+      {sending && dext.data && <SendToDextModal row={sending} inboxes={dext.data} onClose={() => setSending(null)} onDone={(message) => { setSending(null); void queryClient.invalidateQueries({ queryKey: getListIntakeChecksQueryKey() }); flash(message); }} />}
+      {dextSetup && dext.data && <DextAddressesModal data={dext.data} onClose={() => setDextSetup(false)} onDone={(message) => { setDextSetup(false); flash(message); }} />}
       {clearing && counts && <ClearNotInvoicesModal count={counts.not_invoice} onClose={() => setClearing(false)} onDone={(message) => { setClearing(false); flash(message); }} />}
     </>
   );
@@ -295,6 +315,85 @@ function ClearNotInvoicesModal({ count, onClose, onDone }: { count: number; onCl
       <p className="hh-chk-summary">Every email in Not invoices is deleted from this list. The emails stay in accounts@ with their "n8n: not an invoice" tag, so the intake check won't pick them up again.</p>
       {mutation.isError && <p className="hh-field-error" role="alert">{errorText(mutation.error)}</p>}
       <p className="hh-fin-foot">Your name and each email's sender and subject are kept in the audit log.</p>
+    </ModalShell>
+  );
+}
+
+// Forwards the invoice email from accounts@ to the company's Dext inbox, as
+// Michelle does by hand, and tags it Dext. The company comes from the blue tag,
+// else who the invoice is addressed to; staff can change it.
+function SendToDextModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; inboxes: DextInboxes; onClose: () => void; onDone: (message: string) => void }) {
+  const usable = inboxes.inboxes.filter((inbox) => inbox.address);
+  const suggested = usable.find((inbox) => inbox.tenantId === row.dextTenantId);
+  const [tenantId, setTenantId] = useState(suggested?.tenantId ?? "");
+  const chosen = usable.find((inbox) => inbox.tenantId === tenantId);
+  const again = !!row.dextSent;
+  const send = useSendIntakeCheckToDext({ mutation: { onSuccess: (result) => onDone(`Sent to ${result.company}'s Dext${result.tagged ? " and tagged Dext in accounts@" : ""}.`) } });
+  const invoice = [row.supplierName, row.invoiceNumber, row.total !== null ? pence.format(row.total) : null].filter(Boolean).join(" · ") || row.subject || "This email";
+  return (
+    <ModalShell
+      title={again ? "Send to Dext again" : "Send to Dext"}
+      caption={invoice}
+      onClose={onClose}
+      onSubmit={(event) => { event.preventDefault(); if (chosen) send.mutate({ id: row.id, data: { tenantId: chosen.tenantId, again } }); }}
+      testId="modal-send-to-dext"
+      footer={<>
+        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button primary" disabled={!chosen || send.isPending}>{send.isPending ? "Sending…" : again ? "Send again" : "Send to Dext"}</button>
+      </>}
+    >
+      {!usable.length ? (
+        <p className="hh-chk-summary">No company has a Dext address yet. {inboxes.canEdit ? "Add them under Dext addresses first." : "Ask an approver to add them under Dext addresses."}</p>
+      ) : (
+        <div className="field">
+          <label htmlFor="dext-company">Which company's Dext?</label>
+          <select id="dext-company" value={tenantId} onChange={(event) => setTenantId(event.target.value)}>
+            <option value="">Choose a company</option>
+            {usable.map((inbox) => <option key={inbox.tenantId} value={inbox.tenantId}>{inbox.company}</option>)}
+          </select>
+          {chosen && <small className="hh-fin-sub">Goes to {chosen.address}{suggested && chosen.tenantId === suggested.tenantId ? (row.companyTag ? ", from the company tag on the email." : ", from who the invoice is addressed to.") : "."}</small>}
+        </div>
+      )}
+      {again && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> {row.dextSent?.sentAt ? `Already sent to Dext ${when(row.dextSent.sentAt)}${row.dextSent.sentBy ? ` by ${row.dextSent.sentBy}` : ""}.` : "The email is already tagged Dext."} Only send it again if Dext didn't get it, or Xero may get the bill twice.</p>}
+      {send.isError && <p className="hh-field-error" role="alert">{errorText(send.error)}</p>}
+      <p className="hh-fin-foot">The original email and its attachments are forwarded from accounts@ and tagged Dext there. Your name is kept in the audit log.</p>
+    </ModalShell>
+  );
+}
+
+// Each company's Dext inbox address. Approvers can change them; everyone else sees them.
+function DextAddressesModal({ data, onClose, onDone }: { data: DextInboxes; onClose: () => void; onDone: (message: string) => void }) {
+  const queryClient = useQueryClient();
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(data.inboxes.map((inbox) => [inbox.tenantId, inbox.address ?? ""])));
+  const update = useUpdateDextInboxes({
+    mutation: {
+      onSuccess: (next) => {
+        queryClient.setQueryData(getGetDextInboxesQueryKey(), next);
+        onDone("Dext addresses saved.");
+      },
+    },
+  });
+  const changed = data.inboxes.filter((inbox) => (values[inbox.tenantId] ?? "").trim().toLowerCase() !== (inbox.address ?? ""));
+  return (
+    <ModalShell
+      title="Dext addresses"
+      caption="Where Send to Dext forwards each company's invoices"
+      onClose={onClose}
+      onSubmit={(event) => { event.preventDefault(); update.mutate({ data: { inboxes: changed.map((inbox) => ({ tenantId: inbox.tenantId, address: (values[inbox.tenantId] ?? "").trim() || null })) } }); }}
+      testId="modal-dext-addresses"
+      footer={<>
+        <button type="button" className="button" onClick={onClose}>{data.canEdit ? "Cancel" : "Close"}</button>
+        {data.canEdit && <button type="submit" className="button primary" disabled={!changed.length || update.isPending}>{update.isPending ? "Saving…" : "Save"}</button>}
+      </>}
+    >
+      {data.inboxes.map((inbox) => (
+        <div className="field" key={inbox.tenantId}>
+          <label htmlFor={`dext-${inbox.tenantId}`}>{inbox.company}</label>
+          <input id={`dext-${inbox.tenantId}`} type="email" value={values[inbox.tenantId] ?? ""} placeholder="Not set" readOnly={!data.canEdit} onChange={(event) => setValues({ ...values, [inbox.tenantId]: event.target.value })} />
+        </div>
+      ))}
+      {update.isError && <p className="hh-field-error" role="alert">{errorText(update.error)}</p>}
+      <p className="hh-fin-foot">{data.canEdit ? "Each company's own Dext inbox address, from Dext. Changes are kept in the audit log." : "Only approvers can change these."}</p>
     </ModalShell>
   );
 }

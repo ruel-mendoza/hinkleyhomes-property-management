@@ -3563,6 +3563,19 @@ export interface IntakeAliasFix {
   means: string | null;
 }
 
+export interface DextSent {
+  /**
+     * The company whose Dext it went to; null when only the Dext tag is on the email (sent by hand)
+     * @nullable
+     */
+  company: string | null;
+  /** @nullable */
+  sentBy: string | null;
+  /** @nullable */
+  sentAt: string | null;
+  times: number;
+}
+
 export interface IntakeCheck {
   id: string;
   processedAt: string;
@@ -3606,6 +3619,59 @@ export interface IntakeCheck {
      * @nullable
      */
   companyTag: string | null;
+  /**
+     * The company Send to Dext suggests (from the blue tag, else who the invoice is addressed to), or null when unclear
+     * @nullable
+     */
+  dextTenantId: string | null;
+  /** When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent */
+  dextSent: DextSent | null;
+}
+
+export interface DextSendInput {
+  /** The Xero company whose Dext inbox to send to */
+  tenantId: string;
+  /** Send even though it was sent to Dext before */
+  again?: boolean;
+}
+
+export interface DextSendResult {
+  company: string;
+  address: string;
+  sentAt: string;
+  /** Whether the email in accounts@ was tagged Dext */
+  tagged: boolean;
+}
+
+export interface DextInbox {
+  tenantId: string;
+  company: string;
+  /** @nullable */
+  address: string | null;
+  /** @nullable */
+  updatedBy: string | null;
+  /** @nullable */
+  updatedAt: string | null;
+}
+
+export interface DextInboxes {
+  canEdit: boolean;
+  inboxes: DextInbox[];
+}
+
+export type DextInboxesInputInboxesItem = {
+  tenantId: string;
+  /**
+     * The Dext inbox address, or null to clear it
+     * @maxLength 254
+     * @nullable
+     */
+  address: string | null;
+};
+
+export interface DextInboxesInput {
+  /** @maxItems 10 */
+  inboxes: DextInboxesInputInboxesItem[];
 }
 
 export type NoticeTone = typeof NoticeTone[keyof typeof NoticeTone];

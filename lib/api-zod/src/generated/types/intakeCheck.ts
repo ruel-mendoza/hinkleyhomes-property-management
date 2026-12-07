@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DextSent } from './dextSent';
 import type { IntakeAliasFix } from './intakeAliasFix';
 import type { IntakeFile } from './intakeFile';
 import type { IntakeTracker } from './intakeTracker';
@@ -52,4 +53,11 @@ export interface IntakeCheck {
      * @nullable
      */
   companyTag: string | null;
+  /**
+     * The company Send to Dext suggests (from the blue tag, else who the invoice is addressed to), or null when unclear
+     * @nullable
+     */
+  dextTenantId: string | null;
+  /** When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent */
+  dextSent: DextSent | null;
 }

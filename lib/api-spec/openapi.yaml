@@ -1789,6 +1789,74 @@ paths:
                 $ref: "#/components/schemas/IntakeChecksCleared"
         "503":
           description: Database is not configured
+  /invoices/intake-checks/{id}/send-to-dext:
+    post:
+      operationId: sendIntakeCheckToDext
+      tags: [xero]
+      summary: Forwards the invoice email from accounts@ (with its attachments) to the chosen company's Dext inbox, tags it "Dext" in accounts@ and records who sent it. Refused when it was already sent, unless again is true. Audit-logged.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DextSendInput"
+      responses:
+        "200":
+          description: The email was forwarded to Dext
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DextSendResult"
+        "400":
+          description: Invalid request, no Dext address for that company, or already sent
+        "404":
+          description: Inbox log row or email not found
+        "503":
+          description: Database or Microsoft 365 is not configured
+  /invoices/dext-inboxes:
+    get:
+      operationId: getDextInboxes
+      tags: [xero]
+      summary: Each company's Dext inbox address, used by Send to Dext, and whether the signed-in person can change them (approvers only)
+      responses:
+        "200":
+          description: One entry per Xero company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DextInboxes"
+        "503":
+          description: Database is not configured
+    put:
+      operationId: updateDextInboxes
+      tags: [xero]
+      summary: Sets or clears companies' Dext inbox addresses. Approvers only. Audit-logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DextInboxesInput"
+      responses:
+        "200":
+          description: The addresses as saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DextInboxes"
+        "400":
+          description: Invalid address or company
+        "403":
+          description: Not an approver
+        "503":
+          description: Database is not configured
   /invoices/intake-fallback:
     get:
       operationId: getIntakeFallbackStatus
@@ -6241,7 +6309,92 @@ components:
         companyTag:
           description: The company the accounts team tagged the email for (blue tag, e.g. HH Ltd for Hinkley Homes Ltd, or EDJ Investments), or null
           type: ["string", "null"]
-      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink, companyTag]
+        dextTenantId:
+          description: The company Send to Dext suggests (from the blue tag, else who the invoice is addressed to), or null when unclear
+          type: ["string", "null"]
+        dextSent:
+          description: When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent
+          oneOf:
+            - $ref: "#/components/schemas/DextSent"
+            - type: "null"
+      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink, companyTag, dextTenantId, dextSent]
+    DextSent:
+      type: object
+      properties:
+        company:
+          description: The company whose Dext it went to; null when only the Dext tag is on the email (sent by hand)
+          type: ["string", "null"]
+        sentBy:
+          type: ["string", "null"]
+        sentAt:
+          type: ["string", "null"]
+        times:
+          type: integer
+      required: [company, sentBy, sentAt, times]
+    DextSendInput:
+      type: object
+      properties:
+        tenantId:
+          type: string
+          description: The Xero company whose Dext inbox to send to
+        again:
+          type: boolean
+          description: Send even though it was sent to Dext before
+      required: [tenantId]
+    DextSendResult:
+      type: object
+      properties:
+        company:
+          type: string
+        address:
+          type: string
+        sentAt:
+          type: string
+        tagged:
+          type: boolean
+          description: Whether the email in accounts@ was tagged Dext
+      required: [company, address, sentAt, tagged]
+    DextInbox:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        company:
+          type: string
+        address:
+          type: ["string", "null"]
+        updatedBy:
+          type: ["string", "null"]
+        updatedAt:
+          type: ["string", "null"]
+      required: [tenantId, company, address, updatedBy, updatedAt]
+    DextInboxes:
+      type: object
+      properties:
+        canEdit:
+          type: boolean
+        inboxes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DextInbox"
+      required: [canEdit, inboxes]
+    DextInboxesInput:
+      type: object
+      properties:
+        inboxes:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            properties:
+              tenantId:
+                type: string
+              address:
+                description: The Dext inbox address, or null to clear it
+                type: ["string", "null"]
+                maxLength: 254
+            required: [tenantId, address]
+      required: [inboxes]
     Notice:
       type: object
       properties:
