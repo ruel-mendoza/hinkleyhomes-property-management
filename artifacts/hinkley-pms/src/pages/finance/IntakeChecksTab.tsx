@@ -52,6 +52,8 @@ const TRACKER: Record<IntakeTracker, [string, string]> = {
   unknown: ["Tags not read", "na"],
 };
 const TRACKER_FILTERS: IntakeTracker[] = ["not_validated", "validated", "telleroo", "paid"];
+// Invoices still to forward to Dext: passed, fixed by alias or validated (Red tag), not yet paid, and not already sent or tagged Dext.
+const needsDext = (row: IntakeCheck) => !row.dextSent && row.verdict !== "not_invoice" && row.verdict !== "bounce" && row.tracker !== "paid" && (row.verdict === "pass" || row.verdict === "fixed" || row.tracker === "validated");
 const ACTION: Record<string, string> = {
   shadow_proposed: "Shadow mode: you were sent the request instead",
   draft_created: "Reply drafted in accounts@",
@@ -101,7 +103,9 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
     const rows = query.data?.items ?? [];
     return needle ? rows.filter((row) => [row.senderEmail, row.subject, row.supplierName, row.invoiceNumber, row.billTo].some((value) => value?.toLowerCase().includes(needle))) : rows;
   }, [query.data, term]);
-  const filtered = tag && showTracker ? searched.filter((row) => row.tracker === tag) : searched;
+  const dextTodo = get("dext") === "todo" && showTracker;
+  const filtered = searched.filter((row) => (!tag || !showTracker || row.tracker === tag) && (!dextTodo || needsDext(row)));
+  const dextTodoCount = searched.filter(needsDext).length;
   // The same invoice emailed again (a forward, a reminder) shows once: the newest, with how many times it came in.
   const grouped = useMemo(() => {
     const byInvoice = new Map<string, { row: (typeof filtered)[number]; times: number }>();
@@ -118,7 +122,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
     return out;
   }, [filtered]);
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [verdict, term, tag]);
+  useEffect(() => setShown(PAGE), [verdict, term, tag, dextTodo]);
   const items = grouped.slice(0, shown);
   const tagCount = (key: IntakeTracker) => searched.filter((row) => row.tracker === key).length;
   const countFor = (key: IntakeCheckFilter) => (!counts ? null : key === "invoices" ? counts.pass + counts.bounce + counts.fixed + counts.review : key === "all" ? null : counts[key]);
@@ -153,6 +157,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
       {dext.data && (
         <div className="hh-intake-tools" data-testid="intake-dext">
           <small className="hh-fin-sub">{dextReady.length ? `Send to Dext is set up for ${dextReady.map((inbox) => inbox.company).join(", ")}.` : "Send to Dext needs each company's Dext email address first."}</small>
+          {showTracker && query.data && <button type="button" className={`button${dextTodo ? " primary" : ""}`} aria-pressed={dextTodo} onClick={() => setParams({ dext: dextTodo ? "" : "todo" })} title="Passed or validated invoices not yet sent to Dext" data-testid="button-dext-todo"><Send size={14} /> {dextTodo ? "Show all invoices" : `To send to Dext (${dextTodoCount})`}</button>}
           <button type="button" className="button" onClick={() => setDextSetup(true)} data-testid="button-dext-addresses"><Settings2 size={14} /> Dext addresses</button>
         </div>
       )}

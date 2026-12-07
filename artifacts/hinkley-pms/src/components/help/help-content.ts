@@ -218,7 +218,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         about: "Every email to accounts@ that the intake check looked at.",
         steps: [
           "Check that each invoice was saved, and open its link if needed.",
-          "To send an invoice to Dext, press the paper-plane button, check the company and press Send to Dext. It goes from accounts@ with its attachments and is tagged Dext there.",
+          "To send an invoice to Dext, press the paper-plane button, check the company and press Send to Dext. It goes from accounts@ with its attachments and is tagged Dext there. Press To send to Dext to see only the passed or validated invoices that haven't gone yet.",
           "Use Clear all to tidy away emails that weren't invoices.",
           "Anything the check wasn't sure about goes to For review.",
           "The Accounts column shows the team's tags on each email: Not validated, Validated (Red), In Telleroo or Paid. Use the tag menu to see, say, invoices not validated yet. A blue company tag shows underneath, e.g. \"For EDJ Investments\".",
