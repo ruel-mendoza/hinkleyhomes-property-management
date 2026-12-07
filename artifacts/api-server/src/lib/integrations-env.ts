@@ -174,6 +174,21 @@ export function readApproveWebhookEnv(): ReminderWebhookEnvResult {
   return { status: "configured", url, key: gateway.key };
 }
 
+// The n8n "Telleroo create pay run (PMS-controlled)" webhook (New pay run > Send to
+// Telleroo). It holds the Telleroo login; the app sends the payments and gets the
+// pay run back in the same call. Uses the Xero gateway key as its header key.
+export function readTellerooPayRunWebhookEnv(): ReminderWebhookEnvResult {
+  const url = read("N8N_TELLEROO_PAYRUN_WEBHOOK_URL");
+  const gateway = readXeroGatewayEnv();
+  if (!url || gateway.status !== "configured") return { status: "unconfigured" };
+  try {
+    if (new URL(url).protocol !== "https:") return { status: "unconfigured" };
+  } catch {
+    return { status: "unconfigured" };
+  }
+  return { status: "configured", url, key: gateway.key };
+}
+
 // The "PMS: refresh now" webhook of the n8n Xero snapshot workflow
 // (n8n/Hinkley PMS – Xero snapshot (every 30 min).json). It shares the gateway's key.
 export function readXeroSnapshotWebhookEnv(): ReminderWebhookEnvResult {

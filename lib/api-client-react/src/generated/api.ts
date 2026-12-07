@@ -150,6 +150,10 @@ import type {
   SyncCohoActionsParams,
   TellerooFile,
   TellerooFileRequest,
+  TellerooSendRequest,
+  TellerooSendResult,
+  TellerooSendSettingsInput,
+  TellerooSendStatus,
   TrackingOptions,
   WhatsappLeads,
   XeroSnapshotRefreshResult,
@@ -827,6 +831,259 @@ export const useCreateTellerooFile = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateTellerooFileMutationOptions(options));
+    }
+
+export const getGetTellerooSendUrl = () => {
+
+
+
+
+  return `/api/payments/telleroo-send`
+}
+
+/**
+ * @summary Whether pay runs can be sent straight to Telleroo, test or live, the Telleroo account they come from and the latest sends.
+ */
+export const getTellerooSend = async ( options?: Parameters<typeof customFetch>[1]): Promise<TellerooSendStatus> => {
+
+  return customFetch<TellerooSendStatus>(getGetTellerooSendUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTellerooSendQueryKey = () => {
+    return [
+    `/api/payments/telleroo-send`
+    ] as const;
+    }
+
+
+export const getGetTellerooSendQueryOptions = <TData = Awaited<ReturnType<typeof getTellerooSend>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTellerooSend>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTellerooSendQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTellerooSend>>> = ({ signal }) => getTellerooSend({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTellerooSend>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTellerooSendQueryResult = NonNullable<Awaited<ReturnType<typeof getTellerooSend>>>
+export type GetTellerooSendQueryError = ErrorType<void>
+
+
+/**
+ * @summary Whether pay runs can be sent straight to Telleroo, test or live, the Telleroo account they come from and the latest sends.
+ */
+
+export function useGetTellerooSend<TData = Awaited<ReturnType<typeof getTellerooSend>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTellerooSend>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTellerooSendQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendTellerooPayRunUrl = () => {
+
+
+
+
+  return `/api/payments/telleroo-send`
+}
+
+/**
+ * @summary Sends the chosen Xero bills to Telleroo as a pay run awaiting approval, after the same checks as the Telleroo file. In test mode it only shows what would be sent. Audit-logged.
+ */
+export const sendTellerooPayRun = async (tellerooSendRequest: TellerooSendRequest, options?: Parameters<typeof customFetch>[1]): Promise<TellerooSendResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TellerooSendResult>(getSendTellerooPayRunUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tellerooSendRequest)
+  }
+);}
+
+
+
+
+
+export const getSendTellerooPayRunMutationKey = () => ['sendTellerooPayRun'] as const;
+
+export const getSendTellerooPayRunMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendTellerooPayRun>>, TError,SendTellerooPayRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendTellerooPayRun>>, TError,SendTellerooPayRunMutationVariables, TContext> => {
+
+const mutationKey = getSendTellerooPayRunMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendTellerooPayRun>>, SendTellerooPayRunMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendTellerooPayRun(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendTellerooPayRunMutationResult = NonNullable<Awaited<ReturnType<typeof sendTellerooPayRun>>>
+    export type SendTellerooPayRunMutationBody = BodyType<TellerooSendRequest>
+    export type SendTellerooPayRunMutationError = ErrorType<void>
+    export type SendTellerooPayRunMutationVariables = {data: BodyType<TellerooSendRequest>}
+
+    /**
+ * @summary Sends the chosen Xero bills to Telleroo as a pay run awaiting approval, after the same checks as the Telleroo file. In test mode it only shows what would be sent. Audit-logged.
+ */
+export const useSendTellerooPayRun = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendTellerooPayRun>>, TError,SendTellerooPayRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendTellerooPayRun>>,
+        TError,
+        SendTellerooPayRunMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendTellerooPayRunMutationOptions(options));
+    }
+
+export const getUpdateTellerooSendSettingsUrl = () => {
+
+
+
+
+  return `/api/payments/telleroo-send/settings`
+}
+
+/**
+ * @summary Switches Send to Telleroo between test mode and live. Approvers only. Audit-logged.
+ */
+export const updateTellerooSendSettings = async (tellerooSendSettingsInput: TellerooSendSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<TellerooSendStatus> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TellerooSendStatus>(getUpdateTellerooSendSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tellerooSendSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateTellerooSendSettingsMutationKey = () => ['updateTellerooSendSettings'] as const;
+
+export const getUpdateTellerooSendSettingsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTellerooSendSettings>>, TError,UpdateTellerooSendSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTellerooSendSettings>>, TError,UpdateTellerooSendSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateTellerooSendSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTellerooSendSettings>>, UpdateTellerooSendSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateTellerooSendSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTellerooSendSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateTellerooSendSettings>>>
+    export type UpdateTellerooSendSettingsMutationBody = BodyType<TellerooSendSettingsInput>
+    export type UpdateTellerooSendSettingsMutationError = ErrorType<void>
+    export type UpdateTellerooSendSettingsMutationVariables = {data: BodyType<TellerooSendSettingsInput>}
+
+    /**
+ * @summary Switches Send to Telleroo between test mode and live. Approvers only. Audit-logged.
+ */
+export const useUpdateTellerooSendSettings = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTellerooSendSettings>>, TError,UpdateTellerooSendSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateTellerooSendSettings>>,
+        TError,
+        UpdateTellerooSendSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateTellerooSendSettingsMutationOptions(options));
     }
 
 export const getGetOwnerStatementsUrl = (params?: GetOwnerStatementsParams,) => {

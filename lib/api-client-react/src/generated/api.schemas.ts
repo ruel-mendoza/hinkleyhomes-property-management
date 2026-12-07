@@ -481,6 +481,162 @@ export interface TellerooFile {
   tagged: number;
 }
 
+export type TellerooSendRequestBillsItem = {
+  tenantId: string;
+  billId: string;
+};
+
+export type TellerooSendRequestRepeatBillsItem = {
+  tenantId: string;
+  billId: string;
+};
+
+/**
+ * BUSINESS for companies and sole traders' trading names, PRIVATE when every payee is a person
+ */
+export type TellerooSendRequestPayeesType = typeof TellerooSendRequestPayeesType[keyof typeof TellerooSendRequestPayeesType];
+
+
+export const TellerooSendRequestPayeesType = {
+  BUSINESS: 'BUSINESS',
+  PRIVATE: 'PRIVATE',
+} as const;
+
+export interface TellerooSendRequest {
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  bills: TellerooSendRequestBillsItem[];
+  /**
+     * Bills already put in a Telleroo file or pay run that the person has checked haven't been paid and wants to pay again.
+     * @maxItems 200
+     */
+  repeatBills?: TellerooSendRequestRepeatBillsItem[];
+  /** BUSINESS for companies and sole traders' trading names, PRIVATE when every payee is a person */
+  payeesType: TellerooSendRequestPayeesType;
+  /**
+     * The pay run's name in Telleroo; a dated name is used when empty
+     * @maxLength 80
+     * @nullable
+     */
+  name?: string | null;
+  /**
+     * A failed live send to try again with the same Telleroo keys (bills and repeatBills are ignored)
+     * @nullable
+     */
+  retryOf?: string | null;
+}
+
+export type TellerooSendSettingsInputMode = typeof TellerooSendSettingsInputMode[keyof typeof TellerooSendSettingsInputMode];
+
+
+export const TellerooSendSettingsInputMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+export interface TellerooSendSettingsInput {
+  mode: TellerooSendSettingsInputMode;
+}
+
+export interface TellerooSendRejectedPayment {
+  supplier: string;
+  /** @nullable */
+  number: string | null;
+  /** @nullable */
+  amount: number | null;
+  reason: string;
+}
+
+export type TellerooSendMode = typeof TellerooSendMode[keyof typeof TellerooSendMode];
+
+
+export const TellerooSendMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+/**
+ * test (nothing sent), sending, submitted (awaiting approval in Telleroo), created (in Telleroo but not submitted), failed
+ */
+export type TellerooSendStatusProperty = typeof TellerooSendStatusProperty[keyof typeof TellerooSendStatusProperty];
+
+
+export const TellerooSendStatusProperty = {
+  test: 'test',
+  sending: 'sending',
+  submitted: 'submitted',
+  created: 'created',
+  failed: 'failed',
+} as const;
+
+export interface TellerooSend {
+  id: string;
+  name: string;
+  mode: TellerooSendMode;
+  /** test (nothing sent), sending, submitted (awaiting approval in Telleroo), created (in Telleroo but not submitted), failed */
+  status: TellerooSendStatusProperty;
+  payeesType: string;
+  total: number;
+  paymentCount: number;
+  /** @nullable */
+  sentBy: string | null;
+  createdAt: string;
+  /** @nullable */
+  tellerooUrl: string | null;
+  /** @nullable */
+  tellerooStatus: string | null;
+  /** @nullable */
+  error: string | null;
+  rejected: TellerooSendRejectedPayment[];
+}
+
+export type TellerooSendStatusMode = typeof TellerooSendStatusMode[keyof typeof TellerooSendStatusMode];
+
+
+export const TellerooSendStatusMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+/**
+ * The Telleroo account pay runs are paid from, as last read; null until n8n has read it
+ * @nullable
+ */
+export type TellerooSendStatusAccount = {
+  /** @nullable */
+  name: string | null;
+  /** @nullable */
+  last4: string | null;
+  /** @nullable */
+  balance: number | null;
+} | null;
+
+export interface TellerooSendStatus {
+  mode: TellerooSendStatusMode;
+  /** Whether the signed-in person can switch test mode and live (BILL_APPROVERS) */
+  canEdit: boolean;
+  /** Whether the n8n Create pay run workflow is set up (N8N_TELLEROO_PAYRUN_WEBHOOK_URL) */
+  webhookConfigured: boolean;
+  /**
+     * The Telleroo account pay runs are paid from, as last read; null until n8n has read it
+     * @nullable
+     */
+  account: TellerooSendStatusAccount;
+  recent: TellerooSend[];
+}
+
+export interface TellerooSendResult {
+  message: string;
+  /** The pay run sent or planned; null when no bill could be included */
+  send: TellerooSend | null;
+  included: TellerooFileBill[];
+  skipped: TellerooFileBill[];
+  /** Invoice emails in accounts@ given the Telleroo tag */
+  tagged: number;
+}
+
 export type PayRunRejectionsItem = {
   /** @nullable */
   payeeName: string | null;

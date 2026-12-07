@@ -1,20 +1,23 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpRight, Download, Mail, PencilLine, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Download, Mail, PencilLine, Send, ShieldCheck, X } from "lucide-react";
 import { getGetPayRunCandidatesQueryKey, useGetPayRunCandidates, type PayRunCandidate, type PayRunNotInXero, type PayRunToApprove, type TellerooBalance } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { formatDate } from "@/services/properties";
 import { VerifyBankModal } from "./FinanceChecks";
 import { InvoiceTotalModal } from "./BillCodingTab";
 import { TellerooFileResult, useTellerooFile } from "./TellerooFile";
+import { RecentTellerooSends, TellerooSendMode, TellerooSendResultPanel, useTellerooSend } from "./TellerooSend";
 import "./finance.css";
 
 // Supplier bills > Pay runs > New pay run: one screen to pick the bills approved
 // in Xero whose invoice email Michelle has tagged Red (validated) in accounts@,
 // see straight away which can be paid (verifying bank details here if needed),
 // check the total against the Telleroo balance, then download the Telleroo
-// file. Bills already tagged Telleroo or paid, or not validated, are hidden
-// behind "Show other approved bills". The pay run is still approved in Telleroo.
+// file, or send them straight to Telleroo as a pay run awaiting approval
+// (TellerooSend.tsx; test mode until an approver switches it live). Bills
+// already tagged Telleroo or paid, or not validated, are hidden behind "Show
+// other approved bills". The pay run is still approved in Telleroo.
 
 const TELLEROO_URL = "https://app.telleroo.com/";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
@@ -50,6 +53,12 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
     setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() });
   });
+  const sender = useTellerooSend(flash, () => {
+    setPicked(new Set());
+    void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() });
+  });
+  const [payeesType, setPayeesType] = useState<"BUSINESS" | "PRIVATE">("BUSINESS");
+  const live = sender.status?.mode === "live";
 
   const toPay = bills.filter(validated);
   const others = bills.filter((bill) => !validated(bill));
@@ -142,14 +151,28 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
         </p>
       )}
 
-      <div className="hh-npr-step"><span><strong>3. Download</strong>, then in Telleroo choose New pay run, upload the file as Supplier - Business and approve it.</span></div>
+      <div className="hh-npr-step">
+        <span><strong>3. Send to Telleroo</strong>, where it waits for approval. {live ? "Nothing is paid until it's approved there." : "Test mode shows what would be sent and sends nothing."} Or download the file and upload it as before.</span>
+        <TellerooSendMode flash={flash} />
+      </div>
       <div className="hh-npr-actions">
-        <button type="button" className="button primary" disabled={!chosen.length || telleroo.pending || (repeats > 0 && !repeatChecked)} onClick={() => { setRepeatChecked(false); telleroo.make(chosen.map(({ tenantId, billId }) => ({ tenantId, billId })), repeatBills.map(({ tenantId, billId }) => ({ tenantId, billId }))); }}>
+        <label className="hh-tsend-type">Payees
+          <select value={payeesType} onChange={(event) => setPayeesType(event.target.value as "BUSINESS" | "PRIVATE")}>
+            <option value="BUSINESS">Businesses (Supplier - Business)</option>
+            <option value="PRIVATE">People (Supplier - Person)</option>
+          </select>
+        </label>
+        <button type="button" className="button primary" disabled={!chosen.length || sender.pending || telleroo.pending || (repeats > 0 && !repeatChecked)} onClick={() => { setRepeatChecked(false); sender.send(chosen.map(({ tenantId, billId }) => ({ tenantId, billId })), repeatBills.map(({ tenantId, billId }) => ({ tenantId, billId })), payeesType); }}>
+          <Send size={14} /> {sender.pending ? "Checking bills…" : live ? "Send to Telleroo" : "Test send"}
+        </button>
+        <button type="button" className="button" disabled={!chosen.length || telleroo.pending || sender.pending || (repeats > 0 && !repeatChecked)} onClick={() => { setRepeatChecked(false); telleroo.make(chosen.map(({ tenantId, billId }) => ({ tenantId, billId })), repeatBills.map(({ tenantId, billId }) => ({ tenantId, billId }))); }}>
           <Download size={14} /> {telleroo.pending ? "Checking bills in Xero…" : "Download file"}
         </button>
         <a href={TELLEROO_URL} target="_blank" rel="noreferrer" className="button">Open Telleroo <ArrowUpRight size={13} /></a>
       </div>
+      {sender.result && <TellerooSendResultPanel result={sender.result} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} onClose={sender.clear} />}
       {telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
+      {sender.status && <RecentTellerooSends sends={sender.status.recent} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} />}
 
       {verifying?.alertId && (
         <VerifyBankModal

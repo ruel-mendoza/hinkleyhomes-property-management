@@ -259,8 +259,12 @@ async function validatedNotInXero(xeroBills: { number: string | null; contactNam
 // downloading at once can't both put the same bill in a file.
 const FILE_LOCK = 72_340_901;
 
-export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[]; staffEmail: string | null }) {
-  const db = getDb();
+// A bill that passed every check, with the bank details to pay (never stored or logged).
+export type BillToPay = FileBill & { amount: number; reference: string; account: string | null; bank: { recipient: string; accountNo: string; sortCode: string } };
+
+// Re-checks the chosen bills in Xero and against the database, exactly as for the file.
+// Used by the Telleroo file and by Send to Telleroo (lib/telleroo-send.ts).
+export async function checkBillsToPay(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[] }) {
   const chosen = [...new Map(input.bills.map((bill) => [`${bill.tenantId}|${bill.billId.toLowerCase()}`, bill])).values()];
   // Repeats are allowed only for the bills the person ticked as checked, never for the whole batch.
   const repeatOk = new Set((input.repeatBills ?? []).map((bill) => billKey(bill.tenantId, bill.billId)));
@@ -280,7 +284,7 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
   const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
   const [ctx, readings, tracker, approved] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp()]);
 
-  const included: (FileBill & { row: string; reference: string; amount: number })[] = [];
+  const included: BillToPay[] = [];
   const skipped: FileBill[] = [];
   for (const choice of chosen) {
     const company = COMPANIES.find((item) => item.tenantId === choice.tenantId)!;
@@ -303,16 +307,18 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
     const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID), invoiceBank: readings.get(key)?.bank }, repeatOk.has(key));
     if (check.reason || !check.bank) { skip(check.reason ?? "No bank details on file for this supplier.", check.state === "repeat"); continue; }
     base.warning = check.warning;
-    const { recipient, accountNo, sortCode } = check.bank;
-    const ref = reference(base.number);
-    included.push({ ...base, amount: base.amount, reason: null, reference: ref, row: [base.amount.toFixed(2), recipient, accountNo, sortCode, ref].map(cell).join(",") });
+    included.push({ ...base, amount: base.amount, reason: null, reference: reference(base.number), account: check.account, bank: check.bank });
   }
+  return { included, skipped, ctx, tracker, repeatOk };
+}
+export type CheckedBills = Awaited<ReturnType<typeof checkBillsToPay>>;
 
-  const stamp0 = new Date();
-  const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(stamp0).replace(/[^\d]/g, "").slice(0, 12);
-  const fileName = `telleroo-pay-run-${stamp}.csv`;
-  // 3. Save the file's bills, checking again under the lock: a bill someone else
-  // put in a file while this one was being checked is left out.
+// 3. Saves the bills as put in a file or pay run (label = file name or pay run), checking again
+// under the lock: a bill someone else put in a file while this one was being checked is moved
+// from included to skipped.
+export async function reserveBills(checked: CheckedBills, label: string, staffEmail: string | null) {
+  const db = getDb();
+  const { included, skipped, ctx, repeatOk } = checked;
   if (included.length) {
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${FILE_LOCK})`);
@@ -332,22 +338,34 @@ export async function buildTellerooFile(input: { bills: { tenantId: string; bill
       if (included.length) {
         await tx.insert(f).values(included.map((bill) => ({
           xeroTenantId: bill.tenantId, xeroBillId: bill.billId.toLowerCase(), billNumber: bill.number, supplierName: bill.supplier,
-          amount: bill.amount.toFixed(2), reference: bill.reference, fileName, downloadedBy: input.staffEmail,
+          amount: bill.amount.toFixed(2), reference: bill.reference, fileName: label, downloadedBy: staffEmail,
         })));
       }
     });
   }
+}
+
+// Keep Michelle's tracker up to date: the invoice emails of the included bills get the Telleroo tag.
+export async function tagBillsTelleroo(checked: CheckedBills) {
+  if (!checked.included.length) return 0;
+  return tagUploaded(checked.included.map((bill) => checked.tracker.byKey.get(billKey(bill.tenantId, bill.billId))).filter((item) => !!item));
+}
+
+export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[]; staffEmail: string | null }) {
+  const checked = await checkBillsToPay(input);
+  const { included, skipped, repeatOk } = checked;
+  const stamp0 = new Date();
+  const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(stamp0).replace(/[^\d]/g, "").slice(0, 12);
+  const fileName = `telleroo-pay-run-${stamp}.csv`;
+  await reserveBills(checked, fileName, input.staffEmail);
   const total = round(included.reduce((sum, bill) => sum + bill.amount, 0));
-  let tagged = 0;
-  if (included.length) {
-    // Keep Michelle's tracker up to date: the invoice emails get the Telleroo tag.
-    tagged = await tagUploaded(included.map((bill) => tracker.byKey.get(billKey(bill.tenantId, bill.billId))).filter((item) => !!item));
-  }
+  const tagged = await tagBillsTelleroo(checked);
+  const row = (bill: BillToPay) => [bill.amount.toFixed(2), bill.bank.recipient, bill.bank.accountNo, bill.bank.sortCode, bill.reference].map(cell).join(",");
   return {
     fileName,
-    csv: included.length ? ["amount_pounds,recipient_name,account_no,sort_code,reference", ...included.map((bill) => bill.row)].join("\r\n") + "\r\n" : null,
+    csv: included.length ? ["amount_pounds,recipient_name,account_no,sort_code,reference", ...included.map(row)].join("\r\n") + "\r\n" : null,
     total,
-    included: included.map(({ row: _row, reference: _reference, ...bill }) => bill),
+    included: included.map(({ reference: _reference, account: _account, bank: _bank, ...bill }) => bill),
     repeated: included.filter((bill) => repeatOk.has(billKey(bill.tenantId, bill.billId))).map(({ company, supplier, number, amount }) => ({ company, supplier, number, amount })),
     skipped,
     tagged,

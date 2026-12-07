@@ -1,9 +1,10 @@
 import { Router, type IRouter } from "express";
 import { auditLogTable, getDb, isDatabaseConfigured } from "@workspace/db";
-import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse } from "@workspace/api-zod";
+import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse, GetTellerooSendResponse, SendTellerooPayRunBody, SendTellerooPayRunResponse, UpdateTellerooSendSettingsBody, UpdateTellerooSendSettingsResponse } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { buildTellerooFile, payRunCandidates, TellerooFileError } from "../lib/telleroo-file";
 import { payRuns } from "../lib/telleroo-pay-runs";
+import { sendTellerooPayRun, TellerooSendError, tellerooSendStatus, updateTellerooSendSettings } from "../lib/telleroo-send";
 
 // Supplier payments: Telleroo pay runs (read-only, from Supabase; see
 // lib/telleroo-pay-runs.ts) and the Telleroo upload file built from Xero bills
@@ -75,6 +76,66 @@ router.post("/payments/telleroo-file", async (req, res): Promise<void> => {
   } catch (error) {
     req.log.warn({ err: error }, "Telleroo file could not be made");
     res.status(error instanceof TellerooFileError ? 400 : 502).json({ error: error instanceof TellerooFileError ? error.message : "Xero couldn't be read to check the bills. Try again in a minute." });
+  }
+});
+
+// New pay run > Send to Telleroo (lib/telleroo-send.ts): test mode by default.
+const staffOf = (res: { locals: Record<string, unknown> }) => {
+  const staff = res.locals.staff as { userId?: string; email?: string } | undefined;
+  return { email: staff?.email ?? "", userId: staff?.userId ?? null };
+};
+const requestOf = (req: { id?: unknown; ip?: string }) => ({ requestId: req.id !== undefined && req.id !== null ? String(req.id) : null, ipAddress: req.ip ?? null });
+
+router.get("/payments/telleroo-send", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) {
+    res.status(503).json({ error: "The database isn't configured." });
+    return;
+  }
+  try {
+    res.json(GetTellerooSendResponse.parse(await tellerooSendStatus(staffOf(res).email || null)));
+  } catch (error) {
+    req.log.error({ err: error }, "Send to Telleroo status could not be read");
+    res.status(500).json({ error: "Send to Telleroo couldn't be loaded. Try again in a moment." });
+  }
+});
+
+router.put("/payments/telleroo-send/settings", async (req, res): Promise<void> => {
+  const body = UpdateTellerooSendSettingsBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: "Choose test mode or live." });
+    return;
+  }
+  try {
+    res.json(UpdateTellerooSendSettingsResponse.parse(await updateTellerooSendSettings(body.data.mode, staffOf(res), requestOf(req))));
+  } catch (error) {
+    if (error instanceof TellerooSendError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    req.log.error({ err: error }, "Send to Telleroo settings could not be saved");
+    res.status(500).json({ error: "The setting couldn't be saved. Try again in a moment." });
+  }
+});
+
+router.post("/payments/telleroo-send", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured() || readXeroGatewayEnv().status !== "configured") {
+    res.status(503).json({ error: "The database or the Xero connection isn't set up, so the pay run can't be sent." });
+    return;
+  }
+  const body = SendTellerooPayRunBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: "Choose between 1 and 200 bills and whether the payees are businesses or people." });
+    return;
+  }
+  try {
+    res.json(SendTellerooPayRunResponse.parse(await sendTellerooPayRun(body.data, staffOf(res), requestOf(req))));
+  } catch (error) {
+    if (error instanceof TellerooSendError || error instanceof TellerooFileError) {
+      res.status(error instanceof TellerooSendError ? error.status : 400).json({ error: error.message });
+      return;
+    }
+    req.log.warn({ err: error }, "Pay run could not be sent to Telleroo");
+    res.status(502).json({ error: "Xero couldn't be read to check the bills. Try again in a minute." });
   }
 });
 

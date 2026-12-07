@@ -410,6 +410,153 @@ export const CreateTellerooFileResponse = zod.object({
 
 
 /**
+ * @summary Whether pay runs can be sent straight to Telleroo, test or live, the Telleroo account they come from and the latest sends.
+ */
+export const GetTellerooSendResponse = zod.object({
+  "mode": zod.enum(['shadow', 'live']),
+  "canEdit": zod.boolean().describe('Whether the signed-in person can switch test mode and live (BILL_APPROVERS)'),
+  "webhookConfigured": zod.boolean().describe('Whether the n8n Create pay run workflow is set up (N8N_TELLEROO_PAYRUN_WEBHOOK_URL)'),
+  "account": zod.object({
+  "name": zod.string().nullable(),
+  "last4": zod.string().nullable(),
+  "balance": zod.number().nullable()
+}).nullable().describe('The Telleroo account pay runs are paid from, as last read; null until n8n has read it'),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "mode": zod.enum(['shadow', 'live']),
+  "status": zod.enum(['test', 'sending', 'submitted', 'created', 'failed']).describe('test (nothing sent), sending, submitted (awaiting approval in Telleroo), created (in Telleroo but not submitted), failed'),
+  "payeesType": zod.string(),
+  "total": zod.number(),
+  "paymentCount": zod.number().int(),
+  "sentBy": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "tellerooUrl": zod.string().nullable(),
+  "tellerooStatus": zod.string().nullable(),
+  "error": zod.string().nullable(),
+  "rejected": zod.array(zod.object({
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number().nullable(),
+  "reason": zod.string()
+}))
+}))
+})
+
+
+/**
+ * @summary Sends the chosen Xero bills to Telleroo as a pay run awaiting approval, after the same checks as the Telleroo file. In test mode it only shows what would be sent. Audit-logged.
+ */
+export const sendTellerooPayRunBodyBillsMax = 200;
+
+export const sendTellerooPayRunBodyRepeatBillsMax = 200;
+
+export const sendTellerooPayRunBodyNameMax = 80;
+
+
+
+export const SendTellerooPayRunBody = zod.object({
+  "bills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string()
+})).min(1).max(sendTellerooPayRunBodyBillsMax),
+  "repeatBills": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string()
+})).max(sendTellerooPayRunBodyRepeatBillsMax).optional().describe('Bills already put in a Telleroo file or pay run that the person has checked haven\'t been paid and wants to pay again.'),
+  "payeesType": zod.enum(['BUSINESS', 'PRIVATE']).describe('BUSINESS for companies and sole traders\' trading names, PRIVATE when every payee is a person'),
+  "name": zod.string().max(sendTellerooPayRunBodyNameMax).nullish().describe('The pay run\'s name in Telleroo; a dated name is used when empty'),
+  "retryOf": zod.string().nullish().describe('A failed live send to try again with the same Telleroo keys (bills and repeatBills are ignored)')
+})
+
+export const SendTellerooPayRunResponse = zod.object({
+  "message": zod.string(),
+  "send": zod.union([zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "mode": zod.enum(['shadow', 'live']),
+  "status": zod.enum(['test', 'sending', 'submitted', 'created', 'failed']).describe('test (nothing sent), sending, submitted (awaiting approval in Telleroo), created (in Telleroo but not submitted), failed'),
+  "payeesType": zod.string(),
+  "total": zod.number(),
+  "paymentCount": zod.number().int(),
+  "sentBy": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "tellerooUrl": zod.string().nullable(),
+  "tellerooStatus": zod.string().nullable(),
+  "error": zod.string().nullable(),
+  "rejected": zod.array(zod.object({
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number().nullable(),
+  "reason": zod.string()
+}))
+}),zod.null()]).describe('The pay run sent or planned; null when no bill could be included'),
+  "included": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number().nullable(),
+  "reason": zod.string().nullable().describe('Why the bill was left out; null when it is in the file'),
+  "repeat": zod.boolean().describe('Left out only because it was already in a recent file'),
+  "warning": zod.string().nullable().describe('In the file, but Telleroo last paid this supplier to different bank details')
+})),
+  "skipped": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "billId": zod.string(),
+  "company": zod.string(),
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number().nullable(),
+  "reason": zod.string().nullable().describe('Why the bill was left out; null when it is in the file'),
+  "repeat": zod.boolean().describe('Left out only because it was already in a recent file'),
+  "warning": zod.string().nullable().describe('In the file, but Telleroo last paid this supplier to different bank details')
+})),
+  "tagged": zod.number().int().describe('Invoice emails in accounts@ given the Telleroo tag')
+})
+
+
+/**
+ * @summary Switches Send to Telleroo between test mode and live. Approvers only. Audit-logged.
+ */
+export const UpdateTellerooSendSettingsBody = zod.object({
+  "mode": zod.enum(['shadow', 'live'])
+})
+
+export const UpdateTellerooSendSettingsResponse = zod.object({
+  "mode": zod.enum(['shadow', 'live']),
+  "canEdit": zod.boolean().describe('Whether the signed-in person can switch test mode and live (BILL_APPROVERS)'),
+  "webhookConfigured": zod.boolean().describe('Whether the n8n Create pay run workflow is set up (N8N_TELLEROO_PAYRUN_WEBHOOK_URL)'),
+  "account": zod.object({
+  "name": zod.string().nullable(),
+  "last4": zod.string().nullable(),
+  "balance": zod.number().nullable()
+}).nullable().describe('The Telleroo account pay runs are paid from, as last read; null until n8n has read it'),
+  "recent": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "mode": zod.enum(['shadow', 'live']),
+  "status": zod.enum(['test', 'sending', 'submitted', 'created', 'failed']).describe('test (nothing sent), sending, submitted (awaiting approval in Telleroo), created (in Telleroo but not submitted), failed'),
+  "payeesType": zod.string(),
+  "total": zod.number(),
+  "paymentCount": zod.number().int(),
+  "sentBy": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "tellerooUrl": zod.string().nullable(),
+  "tellerooStatus": zod.string().nullable(),
+  "error": zod.string().nullable(),
+  "rejected": zod.array(zod.object({
+  "supplier": zod.string(),
+  "number": zod.string().nullable(),
+  "amount": zod.number().nullable(),
+  "reason": zod.string()
+}))
+}))
+})
+
+
+/**
  * @summary Owner statements for one month, split into landlord payout, Hinkley fee, housekeeping and costs (read-only from Rental Ninja)
  */
 export const getOwnerStatementsQueryMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');

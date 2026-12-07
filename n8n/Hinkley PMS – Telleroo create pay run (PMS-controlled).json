@@ -1,0 +1,257 @@
+{
+  "name": "Hinkley PMS – Telleroo create pay run (PMS-controlled)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hinkley-telleroo-payrun",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {}
+      },
+      "id": "0f51c0b0-fb1a-4e5e-b205-c56343a5353b",
+      "name": "PMS: create pay run",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "fca65608-7d9e-41fd-b669-ba8afc18e8bc",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uDbyYQyAvs2lagnq",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The PMS (New pay run > Send to Telleroo, live mode) sends one pay run per call:\n// { accountId, idempotentKey, name, payeesType, paymentsReason, payments: [{ amount (pence), payee_name, account_no, sort_code, reference, idempotent_key }] }.\n// Checked again here so a bad request never reaches Telleroo.\nconst b = $json.body || {};\nconst problems = [];\nif (!/^[0-9a-f-]{20,}$/i.test(String(b.accountId || ''))) problems.push('accountId');\nif (!/^hh-payrun-[0-9a-f-]{36}$/i.test(String(b.idempotentKey || ''))) problems.push('idempotentKey');\nif (!['BUSINESS', 'PRIVATE'].includes(b.payeesType)) problems.push('payeesType');\nif (!['business_supplier', 'person_supplier'].includes(b.paymentsReason)) problems.push('paymentsReason');\nconst payments = Array.isArray(b.payments) ? b.payments : [];\nif (!payments.length || payments.length > 200) problems.push('payments');\npayments.forEach((p, i) => {\n  if (!Number.isInteger(p.amount) || p.amount < 1 || p.amount > 25000000) problems.push('payments[' + i + '].amount');\n  if (!/^\\d{8}$/.test(String(p.account_no || ''))) problems.push('payments[' + i + '].account_no');\n  if (!/^\\d{6}$/.test(String(p.sort_code || ''))) problems.push('payments[' + i + '].sort_code');\n  if (!String(p.payee_name || '').trim()) problems.push('payments[' + i + '].payee_name');\n  if (!/^hh-/.test(String(p.idempotent_key || ''))) problems.push('payments[' + i + '].idempotent_key');\n});\nif (problems.length) throw new Error('Bad request from the PMS: ' + problems.join(', '));\nreturn [{ json: {\n  account_id: b.accountId,\n  idempotent_key: b.idempotentKey,\n  name: String(b.name || 'Hinkley supplier bills').slice(0, 80),\n  payees_type: b.payeesType,\n  payments_reason: b.paymentsReason,\n  payments: JSON.stringify(payments.map(p => ({ amount: p.amount, payee_name: String(p.payee_name).trim(), account_no: String(p.account_no), sort_code: String(p.sort_code), reference: String(p.reference || '').slice(0, 18), idempotent_key: String(p.idempotent_key) }))),\n} }];"
+      },
+      "id": "7c41e6bd-2227-41ee-909e-d9d3c1aa15e7",
+      "name": "Check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.telleroo.com/payruns",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.telleroo.v3"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "account_id",
+              "value": "={{ $json.account_id }}"
+            },
+            {
+              "name": "idempotent_key",
+              "value": "={{ $json.idempotent_key }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $json.name }}"
+            },
+            {
+              "name": "payees_type",
+              "value": "={{ $json.payees_type }}"
+            },
+            {
+              "name": "payments_reason",
+              "value": "={{ $json.payments_reason }}"
+            },
+            {
+              "name": "payments",
+              "value": "={{ $json.payments }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a194c0a1-c417-41ae-aece-fb9213bbdb91",
+      "name": "Create pay run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "slaRoPF3OxEMC5NR",
+          "name": "Telleroo (production)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telleroo replies 200 with the new pay run, or 409 with the original one when the key was used before\n// (a retry), so a pay run is never made twice. Submit it unless it's already past validation or every payment was rejected.\nconst r = $json;\nconst code = Number(r.statusCode || 0);\nconst body = r.body && typeof r.body === 'object' ? r.body : (() => { try { return JSON.parse(r.body || '{}'); } catch (e) { return {}; } })();\nconst payrun = body.payrun || null;\nconst errorText = (v) => typeof v === 'string' ? v : v ? JSON.stringify(v).slice(0, 300) : '';\nif (!payrun || !payrun.id || (code !== 200 && code !== 201 && code !== 409)) {\n  return [{ json: { action: 'none', created: false, httpStatus: code, error: 'Telleroo returned HTTP ' + code + (body.error || body.errors || body.message ? ': ' + errorText(body.error || body.errors || body.message) : '') } }];\n}\nconst valid = (payrun.initialized_payments || []).length + (payrun.accepted_payments || []).length;\nconst fresh = ['validating', 'validated'].includes(payrun.status);\nreturn [{ json: { action: fresh && valid > 0 ? 'submit' : 'none', created: true, httpStatus: code, payrun } }];"
+      },
+      "id": "11f114ac-2b54-4b60-b280-7d22432b0272",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.action === 'submit' ? 'PATCH' : 'GET' }}",
+        "url": "={{ $json.action === 'submit' ? 'https://api.telleroo.com/payruns/' + encodeURIComponent($json.payrun.id) : 'https://api.telleroo.com/accounts' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.telleroo.v3"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1e80fe04-246f-476d-8bed-fe88da25e171",
+      "name": "Submit for approval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ],
+      "credentials": {
+        "oAuth2Api": {
+          "id": "slaRoPF3OxEMC5NR",
+          "name": "Telleroo (production)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One reply to the PMS. Rejected payments carry only the key, payee name and Telleroo's reasons (no bank numbers).\nconst d = $('Decide').first().json;\nconst sub = $json || {};\nif (!d.created) return [{ json: { ok: false, status: 'failed', error: d.error } }];\nconst p = d.payrun;\nconst subCode = Number(sub.statusCode || 0);\nconst subBody = sub.body && typeof sub.body === 'object' ? sub.body : (() => { try { return JSON.parse(sub.body || '{}'); } catch (e) { return {}; } })();\nconst reasons = (info) => !info ? 'Rejected by Telleroo.' : typeof info === 'string' ? info : Object.entries(info).map(([field, list]) => field.replace(/_/g, ' ') + ': ' + (Array.isArray(list) ? list.join(', ') : String(list))).join('; ');\nconst rejected = (p.rejected_payments || []).map(x => ({ idempotentKey: x.idempotent_key || '', payeeName: x.payee_name || '', reason: reasons(x.info) }));\nconst url = (p.deeplink && p.deeplink.telleroo_payrun) || ('https://admin.telleroo.com/client/payruns/' + p.id);\nlet status, error = null, payrunStatus = p.status;\nif (d.action === 'submit') {\n  if (subCode >= 200 && subCode < 300) { status = 'submitted'; payrunStatus = (subBody.payrun && subBody.payrun.status) || 'processing'; }\n  else { status = 'created'; error = 'Created in Telleroo, but submitting it for approval failed (HTTP ' + subCode + '). Submit it in Telleroo.'; }\n} else if (['processing', 'awaiting_review', 'awaiting_approval', 'approving', 'awaiting_funds', 'sending', 'paid'].includes(p.status)) {\n  status = 'submitted';\n} else if ((p.initialized_payments || []).length + (p.accepted_payments || []).length === 0) {\n  status = 'failed'; error = 'Telleroo rejected every payment, so nothing was submitted.';\n} else {\n  status = 'created'; error = 'Created in Telleroo (' + p.status + ') but not submitted for approval. Submit it in Telleroo.';\n}\nreturn [{ json: { ok: status !== 'failed', status, payrunId: p.id, payrunStatus, tellerooUrl: url, rejected, error } }];"
+      },
+      "id": "6181ceeb-72d7-48f1-8125-a65ef5174b44",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Telleroo create pay run (PMS-controlled)\nThe PMS sends one pay run from **Supplier bills > Pay runs > New pay run > Send to Telleroo** (live mode only; test mode never calls this).\n1. **Check request** re-checks the payments (pence, 8-digit account, 6-digit sort code, our keys).\n2. **Create pay run**: `POST https://api.telleroo.com/payruns` (form fields, `payments` as JSON). A key used before returns 409 with the original pay run, so a retry never makes a second one.\n3. **Submit for approval**: `PATCH /payruns/{id}`, so it waits for approval in Telleroo. Nothing is paid until someone approves it there.\n4. **Result** replies to the PMS in the same call (one execution per pay run).\nCredentials: **Telleroo (production)** (OAuth2, as in the Telleroo events workflow) on the two HTTP steps, and **Header Auth account** (header `X-Hinkley-Gateway-Key`, value = the Xero gateway key) on the webhook. Put this webhook's production URL in the Replit secret `N8N_TELLEROO_PAYRUN_WEBHOOK_URL`.",
+        "height": 420,
+        "width": 560
+      },
+      "id": "db80bc79-2b11-44de-97cd-ac58e9c92e60",
+      "name": "About this workflow",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -480
+      ]
+    }
+  ],
+  "connections": {
+    "PMS: create pay run": {
+      "main": [
+        [
+          {
+            "node": "Check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check request": {
+      "main": [
+        [
+          {
+            "node": "Create pay run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create pay run": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Submit for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit for approval": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {}
+}

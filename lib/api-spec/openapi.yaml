@@ -162,6 +162,63 @@ paths:
           description: Invalid request
         "503":
           description: The database or the Xero gateway is not configured
+  /payments/telleroo-send:
+    get:
+      operationId: getTellerooSend
+      tags: [telleroo]
+      summary: Whether pay runs can be sent straight to Telleroo, test or live, the Telleroo account they come from and the latest sends.
+      responses:
+        "200":
+          description: Settings and recent sends
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TellerooSendStatus"
+        "503":
+          description: The database is not configured
+    post:
+      operationId: sendTellerooPayRun
+      tags: [telleroo]
+      summary: Sends the chosen Xero bills to Telleroo as a pay run awaiting approval, after the same checks as the Telleroo file. In test mode it only shows what would be sent. Audit-logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TellerooSendRequest"
+      responses:
+        "200":
+          description: What was sent (or would be, in test mode) and the bills left out, with reasons
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TellerooSendResult"
+        "400":
+          description: Invalid request
+        "503":
+          description: The database, the Xero gateway or the n8n workflow is not configured
+  /payments/telleroo-send/settings:
+    put:
+      operationId: updateTellerooSendSettings
+      tags: [telleroo]
+      summary: Switches Send to Telleroo between test mode and live. Approvers only. Audit-logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TellerooSendSettingsInput"
+      responses:
+        "200":
+          description: The refreshed status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TellerooSendStatus"
+        "400":
+          description: Invalid settings
+        "403":
+          description: Not an approver
   /owner-statements:
     get:
       operationId: getOwnerStatements
@@ -2828,6 +2885,150 @@ components:
           description: Invoice emails in accounts@ given the Telleroo tag for the bills in the file
           type: integer
       required: [fileName, csv, total, included, skipped, tagged]
+    TellerooSendRequest:
+      type: object
+      properties:
+        bills:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              tenantId:
+                type: string
+              billId:
+                type: string
+            required: [tenantId, billId]
+        repeatBills:
+          description: Bills already put in a Telleroo file or pay run that the person has checked haven't been paid and wants to pay again.
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            properties:
+              tenantId:
+                type: string
+              billId:
+                type: string
+            required: [tenantId, billId]
+        payeesType:
+          description: BUSINESS for companies and sole traders' trading names, PRIVATE when every payee is a person
+          type: string
+          enum: [BUSINESS, PRIVATE]
+        name:
+          description: The pay run's name in Telleroo; a dated name is used when empty
+          type: ["string", "null"]
+          maxLength: 80
+        retryOf:
+          description: A failed live send to try again with the same Telleroo keys (bills and repeatBills are ignored)
+          type: ["string", "null"]
+      required: [bills, payeesType]
+    TellerooSendSettingsInput:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [shadow, live]
+      required: [mode]
+    TellerooSendRejectedPayment:
+      type: object
+      properties:
+        supplier:
+          type: string
+        number:
+          type: ["string", "null"]
+        amount:
+          type: ["number", "null"]
+        reason:
+          type: string
+      required: [supplier, number, amount, reason]
+    TellerooSend:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        mode:
+          type: string
+          enum: [shadow, live]
+        status:
+          description: test (nothing sent), sending, submitted (awaiting approval in Telleroo), created (in Telleroo but not submitted), failed
+          type: string
+          enum: [test, sending, submitted, created, failed]
+        payeesType:
+          type: string
+        total:
+          type: number
+        paymentCount:
+          type: integer
+        sentBy:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        tellerooUrl:
+          type: ["string", "null"]
+        tellerooStatus:
+          type: ["string", "null"]
+        error:
+          type: ["string", "null"]
+        rejected:
+          type: array
+          items:
+            $ref: "#/components/schemas/TellerooSendRejectedPayment"
+      required: [id, name, mode, status, payeesType, total, paymentCount, sentBy, createdAt, tellerooUrl, tellerooStatus, error, rejected]
+    TellerooSendStatus:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum: [shadow, live]
+        canEdit:
+          description: Whether the signed-in person can switch test mode and live (BILL_APPROVERS)
+          type: boolean
+        webhookConfigured:
+          description: Whether the n8n Create pay run workflow is set up (N8N_TELLEROO_PAYRUN_WEBHOOK_URL)
+          type: boolean
+        account:
+          description: The Telleroo account pay runs are paid from, as last read; null until n8n has read it
+          type: ["object", "null"]
+          properties:
+            name:
+              type: ["string", "null"]
+            last4:
+              type: ["string", "null"]
+            balance:
+              type: ["number", "null"]
+          required: [name, last4, balance]
+        recent:
+          type: array
+          items:
+            $ref: "#/components/schemas/TellerooSend"
+      required: [mode, canEdit, webhookConfigured, account, recent]
+    TellerooSendResult:
+      type: object
+      properties:
+        message:
+          type: string
+        send:
+          description: The pay run sent or planned; null when no bill could be included
+          oneOf:
+            - $ref: "#/components/schemas/TellerooSend"
+            - type: "null"
+        included:
+          type: array
+          items:
+            $ref: "#/components/schemas/TellerooFileBill"
+        skipped:
+          type: array
+          items:
+            $ref: "#/components/schemas/TellerooFileBill"
+        tagged:
+          description: Invoice emails in accounts@ given the Telleroo tag
+          type: integer
+      required: [message, send, included, skipped, tagged]
     PayRun:
       type: object
       properties:

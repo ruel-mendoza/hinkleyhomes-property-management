@@ -60,7 +60,7 @@ Pay the group's approved supplier bills from Xero through Telleroo, in batches. 
    - Split by payee type.
    - One batch can hold bills from several companies. Each item keeps its company.
    - Each bill can only be paid once (key `hh-<entity>-<xeroBillId>`).
-3. **n8n Telleroo gateway:** create the pay run (`POST /payruns`) and submit it for approval (`PATCH`). Start in test mode.
+3. **n8n Telleroo gateway:** create the pay run (`POST /payruns`) and submit it for approval (`PATCH`). Start in test mode. *Built 7 Dec 2026* as **Send to Telleroo** on New pay run (`lib/telleroo-send.ts`, workflow `n8n/Hinkley PMS – Telleroo create pay run (PMS-controlled).json`; see replit.md). Batches use the existing `telleroo_file_bills` reservation rather than separate `payment_batches` tables.
 4. **Record the payment in Xero** when Telleroo reports it as sent. Run it in shadow mode first.
    - For Hinkley Homes Ltd's own bills: pay the bill from the Telleroo account.
    - For other companies' bills: the bill-owning company's Xero and Hinkley Homes Ltd's Xero, both recorded the way Ed confirms (see the questions).

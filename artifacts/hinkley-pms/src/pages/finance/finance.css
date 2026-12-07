@@ -335,3 +335,12 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 /* Inbox table: narrower text columns so the Open column (Send to Dext) fits on a laptop screen without scrolling. */
 .hh-intake-table td.hh-chk-summary{min-width:150px;width:auto}
 .hh-intake-table td.hh-chk-summary:first-child{min-width:170px}
+/* New pay run > Send to Telleroo */
+.hh-tsend-mode{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hh-tsend-mode .hh-fin-sub{display:inline;margin:0}
+.hh-tsend-type{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#a9b6c7}
+.hh-tsend-type select{height:33px;border-radius:7px;background:#14202f;color:#e2e9f1;border:1px solid #2c3b52;padding:0 8px;font-size:13px}
+.hh-tsend-retry{margin-left:8px;padding:3px 8px}
+.hh-tsend-recent{padding:4px 17px 12px;font-size:13px;color:#a9b6c7}
+.hh-tsend-recent summary{cursor:pointer;color:#c6d1de}
+.hh-tsend-recent .hh-tfile-list{padding-left:16px;margin-top:8px}

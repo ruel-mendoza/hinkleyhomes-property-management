@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgPolicy, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { check, index, integer, jsonb, pgPolicy, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { id, money, timestamps } from "./columns";
 import { n8nTellerooWriterRole } from "./roles";
 
@@ -130,3 +130,58 @@ export const tellerooAccountsTable = pgTable(
 ).enableRLS();
 
 export type TellerooAccount = typeof tellerooAccountsTable.$inferSelect;
+
+// New pay run > Send to Telleroo (7 Dec 2026): whether sending a pay run
+// straight to Telleroo is in test mode (the default: the app shows what it would
+// send and sends nothing) or live (n8n creates the pay run with the partner API
+// and submits it, so it waits for approval in Telleroo). One row, id "default";
+// changed by BILL_APPROVERS only, audit-logged.
+export const tellerooSendSettingsTable = pgTable(
+  "telleroo_send_settings",
+  {
+    id: text("id").primaryKey(),
+    mode: text("mode").notNull().default("shadow"),
+    updatedBy: text("updated_by"),
+    ...timestamps,
+  },
+  (t) => [check("telleroo_send_settings_mode_check", sql`${t.mode} in ('shadow', 'live')`)],
+).enableRLS();
+
+// Each pay run sent (or, in test mode, planned) from New pay run. Holds no full
+// bank details: bills keep the account's last 4 digits only. The Telleroo pay run
+// id links it to telleroo_pay_runs, which the webhooks keep up to date.
+// status: test | sending | submitted | created | failed
+export type TellerooSendBill = {
+  tenantId: string; billId: string; company: string; supplier: string; number: string | null;
+  amount: number; reference: string; account: string | null; idempotentKey: string;
+};
+export type TellerooSendRejected = { idempotentKey: string; supplier: string; number: string | null; amount: number | null; reason: string };
+export const tellerooPayRunSendsTable = pgTable(
+  "telleroo_pay_run_sends",
+  {
+    id: id(),
+    idempotentKey: text("idempotent_key").notNull(),
+    mode: text("mode").notNull(),
+    status: text("status").notNull(),
+    name: text("name").notNull(),
+    payeesType: text("payees_type").notNull(),
+    tellerooAccountId: text("telleroo_account_id"),
+    total: money("total").notNull(),
+    paymentCount: integer("payment_count").notNull(),
+    bills: jsonb("bills").$type<TellerooSendBill[]>().notNull(),
+    rejected: jsonb("rejected").$type<TellerooSendRejected[]>(),
+    tellerooPayRunId: text("telleroo_pay_run_id"),
+    tellerooStatus: text("telleroo_status"),
+    tellerooUrl: text("telleroo_url"),
+    error: text("error"),
+    sentBy: text("sent_by"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("telleroo_pay_run_sends_key_uq").on(t.idempotentKey),
+    index("telleroo_pay_run_sends_created_idx").on(t.createdAt),
+    check("telleroo_pay_run_sends_status_check", sql`${t.status} in ('test', 'sending', 'submitted', 'created', 'failed')`),
+  ],
+).enableRLS();
+
+export type TellerooPayRunSend = typeof tellerooPayRunSendsTable.$inferSelect;
