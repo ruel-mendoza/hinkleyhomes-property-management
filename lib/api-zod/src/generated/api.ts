@@ -1981,7 +1981,7 @@ export const GetMoneyOverviewResponse = zod.object({
   "oldestUnreconciled": zod.string().nullable(),
   "bankAccounts": zod.array(zod.object({
   "name": zod.string(),
-  "kind": zod.enum(['bank', 'card', 'payments']).describe('bank = real bank or cash account; card = credit/charge card; payments = payment platform clearing account (Stripe, PayPal, GoCardless, Telleroo)'),
+  "kind": zod.enum(['bank', 'card', 'payments']).describe('bank = real bank or cash account; card = credit/charge card; payments = payment platform clearing account (Stripe, PayPal, GoCardless). Telleroo is a float that holds a balance, so it counts as bank; Accounts checks it against Telleroo\'s own balance'),
   "balance": zod.number().nullable().describe('Closing balance today from Xero\'s Bank Summary; null when the report is unavailable'),
   "moneyIn": zod.number().nullable().describe('Received this month'),
   "moneyOut": zod.number().nullable().describe('Spent this month'),

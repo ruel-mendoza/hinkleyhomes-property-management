@@ -11,6 +11,9 @@ import {
   useGetRevenueTrend,
   useGetTellerooByCompany,
   useGetTellerooByMonth,
+  useGetPayRuns,
+  type MoneyBankAccount,
+  type TellerooBalance,
   useGetTrackingOptions,
   type MoneyCompany,
 } from "@workspace/api-client-react";
@@ -18,6 +21,7 @@ import { monthLabel } from "@/components/charts/MonthlyBars";
 import { formatDate } from "@/services/properties";
 import { CompanyTag, receivablesQueryOptions } from "@/pages/finance/XeroLedger";
 import { XeroFreshness } from "@/pages/finance/XeroFreshness";
+import { payRunsQueryOptions } from "@/pages/finance/PayRunsTab";
 import "./accounts.css";
 
 // Accounts: a month-end view of the five Xero companies for the bookkeepers.
@@ -45,6 +49,25 @@ type CompanyChecks = { company: MoneyCompany; reconciled: Check; platforms: Chec
 const STATUS_CLASS: Record<CheckState, string> = { ok: "completed", warn: "pending", bad: "overdue", unknown: "" };
 const MONEY_HELD = { client: "Client money", own: "Own income" } as const;
 
+// Telleroo is a float Hinkley Homes Ltd tops up and pays suppliers from, so unlike
+// Stripe it never falls to £0. Its account in Xero should match Telleroo's real
+// balance (saved from Telleroo by n8n), and every payment out should be matched.
+const isTelleroo = (account: MoneyBankAccount) => /telleroo/i.test(account.name);
+// Differences under £1 are rounding.
+const TELLEROO_TOLERANCE = 1;
+function floatCheck(account: MoneyBankAccount, real: TellerooBalance | null | undefined): Check {
+  const toMatch = account.unreconciledCount ? `${plural(account.unreconciledCount, "entry").replace(/entrys$/, "entries")} to match` : null;
+  if (account.balance === null || !real) return { state: toMatch ? "warn" : "unknown", label: toMatch ?? "Couldn't compare", detail: "Telleroo's own balance isn't available" };
+  const gap = Math.round((account.balance - real.available) * 100) / 100;
+  if (Math.abs(gap) < TELLEROO_TOLERANCE && !toMatch) return { state: "ok", label: "Matches Telleroo" };
+  return {
+    state: Math.abs(gap) >= PLATFORM_ALERT ? "bad" : "warn",
+    label: Math.abs(gap) >= TELLEROO_TOLERANCE ? `${pence.format(Math.abs(gap))} ${gap > 0 ? "more" : "less"} in Xero` : (toMatch ?? "Matches Telleroo"),
+    detail: [Math.abs(gap) >= TELLEROO_TOLERANCE ? `Xero ${pence.format(account.balance)}, Telleroo ${pence.format(real.available)}` : null, Math.abs(gap) >= TELLEROO_TOLERANCE ? toMatch : null].filter(Boolean).join(" · ") || undefined,
+  };
+}
+const WORST: CheckState[] = ["bad", "warn", "unknown", "ok"];
+
 // The month-end checks for every company, shared by the page and the Overview strip.
 function useMonthEnd() {
   const money = useGetMoneyOverview(moneyQueryOptions);
@@ -57,6 +80,7 @@ function useMonthEnd() {
   const telleroo = useGetTellerooByCompany(tellerooParams, { query: { queryKey: getGetTellerooByCompanyQueryKey(tellerooParams), staleTime: 10 * 60_000 } });
   const monthStartLabel = shortDate(`${today.slice(0, 8)}01`);
   const companies = money.data?.xero.companies ?? [];
+  const tellerooReal = useGetPayRuns(payRunsQueryOptions).data?.balance;
 
   const rows: CompanyChecks[] = companies.map((company) => {
     const reconciled: Check = company.error ? { state: "unknown", label: "Couldn't check", detail: company.error }
@@ -66,10 +90,17 @@ function useMonthEnd() {
 
     const platformAccounts = company.bankAccounts.filter((account) => account.kind === "payments");
     const waiting = platformAccounts.reduce((sum, account) => sum + Math.abs(account.balance ?? 0), 0);
+    const stripeLike: Check = platformAccounts.length === 0 ? { state: "ok", label: "None in Xero" }
+      : waiting === 0 ? { state: "ok", label: "Cleared" }
+        : { state: waiting >= PLATFORM_ALERT ? "bad" : "warn", label: pounds.format(waiting), detail: `Still on ${platformAccounts.filter((account) => account.balance).map((account) => account.name).join(", ")}` };
+    const floats = company.bankAccounts.filter(isTelleroo).map((account) => floatCheck(account, tellerooReal));
+    // One cell: the worst of the Stripe-type accounts and Telleroo, each saying what's wrong.
+    const parts = [...(platformAccounts.length ? [stripeLike] : []), ...floats];
+    const worst = parts.length ? parts.reduce((a, b) => (WORST.indexOf(a.state) <= WORST.indexOf(b.state) ? a : b)) : stripeLike;
     const platforms: Check = company.balancesError ? { state: "unknown", label: "Couldn't check", detail: company.balancesError }
-      : platformAccounts.length === 0 ? { state: "ok", label: "None in Xero" }
-        : waiting === 0 ? { state: "ok", label: "Cleared" }
-          : { state: waiting >= PLATFORM_ALERT ? "bad" : "warn", label: pounds.format(waiting), detail: `Still on ${platformAccounts.filter((account) => account.balance).map((account) => account.name).join(", ")}` };
+      : !floats.length ? stripeLike
+        : parts.every((part) => part.state === "ok") ? { state: "ok", label: "Cleared", detail: "Telleroo matches Xero" }
+          : { state: worst.state, label: worst === stripeLike ? worst.label : `Telleroo: ${worst.label}`, detail: [worst.detail, ...parts.filter((part) => part !== worst && part.state !== "ok").map((part) => (part === stripeLike ? `Platforms: ${part.label}` : `Telleroo: ${part.label}`))].filter(Boolean).join(" · ") || undefined };
 
     const companyBills = receivables.data?.bills.filter((bill) => bill.tenantId === company.tenantId && bill.status === "SUBMITTED") ?? [];
     const readError = receivables.data?.companies.find((item) => item.tenantId === company.tenantId)?.error;
@@ -99,6 +130,7 @@ function useMonthEnd() {
     money,
     receivables,
     telleroo,
+    tellerooReal,
     today,
     monthEnd,
     monthStartLabel,
@@ -199,7 +231,7 @@ export default function AccountsPage() {
 
       <div className="ac-grid">
         <Scorecard rows={rows} state={moneyState} today={view.today} />
-        <Platforms companies={money.data?.xero.companies ?? []} state={moneyState} today={view.today} />
+        <Platforms companies={money.data?.xero.companies ?? []} state={moneyState} today={view.today} tellerooReal={view.tellerooReal} />
       </div>
 
       <ProfitAndLoss />
@@ -247,20 +279,36 @@ function Scorecard({ rows, state, today }: { rows: CompanyChecks[]; state: React
   );
 }
 
-function Platforms({ companies, state, today }: { companies: MoneyCompany[]; state: React.ReactNode; today: string }) {
-  const accounts = companies.flatMap((company) => company.bankAccounts.filter((account) => account.kind === "payments").map((account) => ({ company, account })));
+function Platforms({ companies, state, today, tellerooReal }: { companies: MoneyCompany[]; state: React.ReactNode; today: string; tellerooReal: TellerooBalance | null | undefined }) {
+  const accounts = companies.flatMap((company) => company.bankAccounts.filter((account) => account.kind === "payments" || isTelleroo(account)).map((account) => ({ company, account })));
   const unavailable = companies.filter((company) => company.balancesError);
   const notices = companies.flatMap((company) => company.notices);
   return (
     <section className="panel ac-panel">
       <div className="panel-head">
-        <div><div className="panel-title">Stripe &amp; payout clearing</div><div className="panel-caption">Payment platform balances should fall to about £0 once payouts are matched to the bank</div></div>
+        <div><div className="panel-title">Stripe &amp; payout clearing</div><div className="panel-caption">Payment platforms should fall to about £0 once payouts are matched; Telleroo should match its real balance</div></div>
       </div>
       {state ?? (accounts.length === 0 ? (
         <div className="empty-state"><p>{unavailable.length ? "Balances aren't available from Xero yet." : "No payment platform accounts in Xero."}</p></div>
       ) : (
         <ul className="ac-platforms">
           {accounts.map(({ company, account }) => {
+            if (isTelleroo(account)) {
+              const check = floatCheck(account, tellerooReal);
+              return (
+                <li key={`${company.tenantId}-${account.name}`}>
+                  <div>
+                    <strong>{account.name}</strong>
+                    <CompanyTag tenantId={company.tenantId} name={company.name} />
+                  </div>
+                  <div className="ac-platform-figures">
+                    <b className={check.state === "ok" ? "good" : check.state === "bad" ? "bad" : "warn"}>{account.balance === null ? "—" : pence.format(account.balance)}</b>
+                    <small>{tellerooReal ? `Telleroo ${pence.format(tellerooReal.available)}, checked ${formatDate(tellerooReal.checkedAt.slice(0, 10))}` : "Telleroo balance not read yet"}</small>
+                    <small>{account.unreconciledCount ? `${plural(account.unreconciledCount, "entry").replace(/entrys$/, "entries")} to match · oldest ${formatDate(account.oldestUnreconciled)}` : "Nothing to match"}</small>
+                  </div>
+                </li>
+              );
+            }
             const balance = account.balance ?? 0;
             const age = account.oldestUnreconciled ? daysBetween(account.oldestUnreconciled, today) : 0;
             const tone = Math.abs(balance) >= PLATFORM_ALERT || age > 30 ? "bad" : balance ? "warn" : "good";

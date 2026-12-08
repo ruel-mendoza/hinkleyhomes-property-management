@@ -310,6 +310,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Work through the Month-end checklist from top to bottom.",
       "Use the Company scorecard to see which company is behind.",
+      "Stripe and PayPal should fall to about £0. Telleroo always holds money, so instead its balance in Xero should match the balance in Telleroo. A gap means payments or top-ups aren't in Xero yet.",
       "Paid through Telleroo shows what each company paid suppliers through Telleroo that month. Check those bills are marked paid in Xero.",
       "In Profit & loss, a red line under a company shows Telleroo payments for invoices with no bill in Xero. Those costs are missing from Xero's profit, so send the invoices to Dext.",
       "Reconcile any bank lines it lists in Xero, then come back to check. Click Refresh from Xero at the top to see your changes sooner (the figures otherwise update every 30 minutes).",

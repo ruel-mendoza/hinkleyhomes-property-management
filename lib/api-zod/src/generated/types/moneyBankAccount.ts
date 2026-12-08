@@ -9,7 +9,7 @@ import type { MoneyBankAccountKind } from './moneyBankAccountKind';
 
 export interface MoneyBankAccount {
   name: string;
-  /** bank = real bank or cash account; card = credit/charge card; payments = payment platform clearing account (Stripe, PayPal, GoCardless, Telleroo) */
+  /** bank = real bank or cash account; card = credit/charge card; payments = payment platform clearing account (Stripe, PayPal, GoCardless). Telleroo is a float that holds a balance, so it counts as bank; Accounts checks it against Telleroo's own balance */
   kind: MoneyBankAccountKind;
   /**
      * Closing balance today from Xero's Bank Summary; null when the report is unavailable

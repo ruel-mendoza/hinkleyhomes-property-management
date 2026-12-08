@@ -7,7 +7,7 @@
  */
 
 /**
- * bank = real bank or cash account; card = credit/charge card; payments = payment platform clearing account (Stripe, PayPal, GoCardless, Telleroo)
+ * bank = real bank or cash account; card = credit/charge card; payments = payment platform clearing account (Stripe, PayPal, GoCardless). Telleroo is a float that holds a balance, so it counts as bank; Accounts checks it against Telleroo's own balance
  */
 export type MoneyBankAccountKind = typeof MoneyBankAccountKind[keyof typeof MoneyBankAccountKind];
 
