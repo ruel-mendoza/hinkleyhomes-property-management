@@ -166,7 +166,7 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
 }
 
 // Test mode or live, and the amount limit. Approvers only.
-function ApprovalSettings({ data, onSaved }: { data: BillApprovals; onSaved: (next: BillApprovals) => void }) {
+export function ApprovalSettings({ data, onSaved }: { data: BillApprovals; onSaved: (next: BillApprovals) => void }) {
   const [mode, setMode] = useState(data.mode);
   const [limit, setLimit] = useState(data.amountLimit === null ? "" : String(data.amountLimit));
   useEffect(() => { setMode(data.mode); setLimit(data.amountLimit === null ? "" : String(data.amountLimit)); }, [data.mode, data.amountLimit]);

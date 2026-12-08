@@ -142,6 +142,7 @@ import type {
   ReminderSettingsUpdate,
   RentMatchActionsResult,
   RevenueTrend,
+  SettingsConnections,
   SignupEmailCheckRequest,
   SignupEmailCheckResult,
   StayApartment,
@@ -724,6 +725,83 @@ export const useDisconnectXero = <TError = ErrorType<void>,
       > => {
       return useMutation(getDisconnectXeroMutationOptions(options));
     }
+
+export const getGetSettingsConnectionsUrl = () => {
+
+
+
+
+  return `/api/settings/connections`
+}
+
+/**
+ * @summary Whether each outside service the app uses is set up, in plain words. Never returns keys or addresses.
+ */
+export const getSettingsConnections = async ( options?: Parameters<typeof customFetch>[1]): Promise<SettingsConnections> => {
+
+  return customFetch<SettingsConnections>(getGetSettingsConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSettingsConnectionsQueryKey = () => {
+    return [
+    `/api/settings/connections`
+    ] as const;
+    }
+
+
+export const getGetSettingsConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof getSettingsConnections>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSettingsConnections>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSettingsConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSettingsConnections>>> = ({ signal }) => getSettingsConnections({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSettingsConnections>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSettingsConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof getSettingsConnections>>>
+export type GetSettingsConnectionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Whether each outside service the app uses is set up, in plain words. Never returns keys or addresses.
+ */
+
+export function useGetSettingsConnections<TData = Awaited<ReturnType<typeof getSettingsConnections>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSettingsConnections>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSettingsConnectionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetRecentInvoicePaymentsUrl = () => {
 

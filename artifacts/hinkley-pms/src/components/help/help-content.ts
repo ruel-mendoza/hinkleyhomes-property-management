@@ -316,7 +316,18 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "In Profit & loss, a red line under a company shows Telleroo payments for invoices with no bill in Xero. Those costs are missing from Xero's profit, so send the invoices to Dext.",
       "Reconcile any bank lines it lists in Xero, then come back to check. Click Refresh from Xero at the top to see your changes sooner (the figures otherwise update every 30 minutes).",
     ],
-    tips: ["Xero connection at the bottom shows whether the app reads Xero itself. Someone who approves bills connects it once with Connect Xero and ticks all five companies."],
+    tips: ["The Xero connection is now under Settings in the sidebar."],
+  },
+  "/settings": {
+    title: "Settings",
+    about: "One place to see what the app is connected to and to change how bills, payments and reminders work.",
+    steps: [
+      "Check Xero connection at the top. It should say all five companies are connected.",
+      "If it isn't, someone who approves bills clicks Connect Xero, signs in to Xero and ticks all five companies.",
+      "Other connections shows COHO, Smoobu, Telleroo and the rest. Anything marked Not set up is changed in Replit Secrets by whoever manages the app.",
+      "Use Payments and bills and Reminders and pop-ups to change who approves bills, how bills go to Telleroo, draft bills, bill coding and reminders.",
+    ],
+    tips: ["Every change here is saved with your name in the audit log."],
   },
   "/owner-statements": {
     title: "Owner statements",

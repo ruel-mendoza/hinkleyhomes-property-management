@@ -8,6 +8,8 @@ servers:
   - url: /api
     description: Base API path
 tags:
+  - name: settings
+    description: The Settings page (connections and modes)
   - name: checklist
     description: Staff daily checklist (steps, and who ticked each one each day)
   - name: leads
@@ -119,6 +121,18 @@ paths:
                 $ref: "#/components/schemas/XeroConnection"
         "403":
           description: Not an approver
+  /settings/connections:
+    get:
+      operationId: getSettingsConnections
+      tags: [settings]
+      summary: Whether each outside service the app uses is set up, in plain words. Never returns keys or addresses.
+      responses:
+        "200":
+          description: The connections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsConnections"
   /xero/recent-payments:
     get:
       operationId: getRecentInvoicePayments
@@ -3600,6 +3614,33 @@ components:
         url:
           type: string
       required: [url]
+    SettingsConnections:
+      type: object
+      properties:
+        connections:
+          type: array
+          items:
+            $ref: "#/components/schemas/SettingsConnection"
+      required: [connections]
+    SettingsConnection:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        purpose:
+          type: string
+        state:
+          type: string
+          enum: [ok, partial, "off"]
+        detail:
+          type: string
+        setIn:
+          type: string
+          enum: [app, replit]
+          description: app = connected from the app; replit = a key in Replit Secrets
+      required: [key, name, purpose, state, detail, setIn]
     RecentInvoicePayments:
       type: object
       properties:

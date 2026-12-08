@@ -1,0 +1,42 @@
+/* Settings page (st- prefix) */
+.st-panel { margin-bottom: 14px }
+.st-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.st-actions .button.danger { border-color: #8a3b2b; color: #f0a08a }
+.st-body { padding: 16px 17px 14px; display: flex; flex-direction: column; gap: 12px }
+.st-status { display: flex; gap: 10px; align-items: flex-start; color: #c9d3e0 }
+.st-status svg { flex: none; margin-top: 1px; color: #95a2b5 }
+.st-status div { display: flex; flex-direction: column; gap: 3px }
+.st-status strong { font-size: 14px; color: #e2e9f1 }
+.st-status span { font-size: 13px; color: #a9b6c7 }
+.st-status.good svg, .st-status.good strong { color: #79cdb0 }
+.st-status.warn svg, .st-status.warn strong { color: #edc16b }
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none }
+.st-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #2c3b52; border-radius: 999px; font-size: 12px; color: #95a2b5 }
+.st-chips li.on { border-color: #267966; background: #1f3a3c; color: #bfe8d9 }
+.st-chips li.on svg { color: #79cdb0 }
+.st-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 10px 12px; border: 1px solid #24334a; border-radius: 8px; background: #16212f }
+.st-meta div { min-width: 0 }
+.st-meta dt { font-size: 12px; color: #8696ab }
+.st-meta dd { margin: 2px 0 0; font-size: 13px; color: #dbe3ee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.st-hint { margin: 0; font-size: 12px; color: #8696ab }
+.st-problem { display: flex; gap: 6px; align-items: center; margin: 0; font-size: 13px; color: #f0a08a }
+.st-muted { font-size: 12px; color: #95a2b5 }
+.st-rows { display: flex; flex-direction: column }
+.st-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 17px; border-top: 1px solid #24334a }
+.st-row:first-child { border-top: 0 }
+.st-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.st-row-text strong { font-size: 13px; color: #e2e9f1 }
+.st-row-text span { font-size: 12px; color: #8696ab }
+.st-row-value { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0 }
+.st-row-action { display: flex; justify-content: flex-end }
+.st-inline { padding: 0 17px 12px }
+.st-inline .hh-apr-settings { margin: 0; box-shadow: none; background: #16212f }
+.st-conn { margin: 0; padding: 0; list-style: none }
+.st-conn li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 17px; border-top: 1px solid #24334a }
+.st-conn li:first-child { border-top: 0 }
+.st-conn-detail { font-size: 12px; color: #a9b6c7; min-width: 0 }
+@media (max-width: 760px) {
+  .st-row, .st-conn li { grid-template-columns: 1fr; gap: 6px }
+  .st-row-action { justify-content: flex-start }
+  .st-meta { grid-template-columns: 1fr }
+}

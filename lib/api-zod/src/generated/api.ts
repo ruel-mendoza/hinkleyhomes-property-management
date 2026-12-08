@@ -207,6 +207,21 @@ export const DisconnectXeroResponse = zod.object({
 
 
 /**
+ * @summary Whether each outside service the app uses is set up, in plain words. Never returns keys or addresses.
+ */
+export const GetSettingsConnectionsResponse = zod.object({
+  "connections": zod.array(zod.object({
+  "key": zod.string(),
+  "name": zod.string(),
+  "purpose": zod.string(),
+  "state": zod.enum(['ok', 'partial', 'off']),
+  "detail": zod.string(),
+  "setIn": zod.enum(['app', 'replit']).describe('app = connected from the app; replit = a key in Replit Secrets')
+}))
+})
+
+
+/**
  * @summary Payments against sales invoices and supplier bills in each company in the last 14 days, from the saved Xero snapshot (no Xero reads)
  */
 export const GetRecentInvoicePaymentsResponse = zod.object({

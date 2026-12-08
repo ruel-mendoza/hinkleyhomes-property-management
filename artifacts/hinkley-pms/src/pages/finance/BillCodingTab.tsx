@@ -258,7 +258,7 @@ function LastResult({ result }: { result: NonNullable<DraftBillPlans["items"][nu
 }
 
 // Test or live, and the first day invoices are created from (BILL_APPROVERS only).
-function DraftSettingsModal({ data, onClose, onSaved }: { data: DraftBillPlans; onClose: () => void; onSaved: (message: string) => void }) {
+export function DraftSettingsModal({ data, onClose, onSaved }: { data: DraftBillPlans; onClose: () => void; onSaved: (message: string) => void }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"shadow" | "live">(data.mode);
   const [startFrom, setStartFrom] = useState(data.startFrom ? data.startFrom.slice(0, 10) : "");
@@ -479,7 +479,7 @@ function AnswerModal({ review, onClose, onDone }: { review: BillReview; onClose:
 
 const STATUS_CHOICES = ["DRAFT", "SUBMITTED", "AUTHORISED"] as const;
 
-function CodingSettingsModal({ onClose, onSaved }: { onClose: () => void; onSaved: (message: string) => void }) {
+export function CodingSettingsModal({ onClose, onSaved }: { onClose: () => void; onSaved: (message: string) => void }) {
   const queryClient = useQueryClient();
   const query = useGetBillCodingSettings({ query: { queryKey: getGetBillCodingSettingsQueryKey() } });
   const [form, setForm] = useState<BillCodingSettings | null>(null);

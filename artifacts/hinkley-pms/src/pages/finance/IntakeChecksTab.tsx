@@ -462,7 +462,7 @@ function PayRunModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; inbo
 }
 
 // Each company's Dext inbox address. Approvers can change them; everyone else sees them.
-function DextAddressesModal({ data, onClose, onDone }: { data: DextInboxes; onClose: () => void; onDone: (message: string) => void }) {
+export function DextAddressesModal({ data, onClose, onDone }: { data: DextInboxes; onClose: () => void; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(data.inboxes.map((inbox) => [inbox.tenantId, inbox.address ?? ""])));
   const update = useUpdateDextInboxes({

@@ -18,7 +18,7 @@ const failed = (req: Request, res: Response, error: unknown) => {
 // (Xero's redirect carries no staff session); the signed state proves who started it.
 export const xeroCallbackRouter: IRouter = Router();
 xeroCallbackRouter.get("/xero/callback", async (req, res): Promise<void> => {
-  const back = (outcome: string, detail?: string) => res.redirect(302, `/accounts?xero=${outcome}${detail ? `&why=${encodeURIComponent(detail.slice(0, 200))}` : ""}`);
+  const back = (outcome: string, detail?: string) => res.redirect(302, `/settings?xero=${outcome}${detail ? `&why=${encodeURIComponent(detail.slice(0, 200))}` : ""}`);
   const code = typeof req.query.code === "string" ? req.query.code : "";
   const state = typeof req.query.state === "string" ? req.query.state : "";
   if (typeof req.query.error === "string") { back("cancelled", req.query.error === "access_denied" ? "The Xero sign-in was cancelled." : `Xero said: ${req.query.error}`); return; }

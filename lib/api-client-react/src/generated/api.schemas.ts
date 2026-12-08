@@ -1223,6 +1223,40 @@ export interface XeroConnectStart {
   url: string;
 }
 
+export type SettingsConnectionState = typeof SettingsConnectionState[keyof typeof SettingsConnectionState];
+
+
+export const SettingsConnectionState = {
+  ok: 'ok',
+  partial: 'partial',
+  off: 'off',
+} as const;
+
+/**
+ * app = connected from the app; replit = a key in Replit Secrets
+ */
+export type SettingsConnectionSetIn = typeof SettingsConnectionSetIn[keyof typeof SettingsConnectionSetIn];
+
+
+export const SettingsConnectionSetIn = {
+  app: 'app',
+  replit: 'replit',
+} as const;
+
+export interface SettingsConnection {
+  key: string;
+  name: string;
+  purpose: string;
+  state: SettingsConnectionState;
+  detail: string;
+  /** app = connected from the app; replit = a key in Replit Secrets */
+  setIn: SettingsConnectionSetIn;
+}
+
+export interface SettingsConnections {
+  connections: SettingsConnection[];
+}
+
 /**
  * in = received against a sales invoice, out = paid against a supplier bill.
  */
