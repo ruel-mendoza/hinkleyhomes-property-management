@@ -12,6 +12,8 @@ export type IntakeCheckListCounts = {
   bounce: number;
   /** Bounces whose every problem is now covered by an alias */
   fixed: number;
+  /** Bounces and reviews the team has dealt with since (email tagged paid, Telleroo or Red, or sent to Dext) */
+  resolved: number;
   review: number;
   not_invoice: number;
 };

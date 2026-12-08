@@ -167,6 +167,7 @@ export * from './intakeCheck';
 export * from './intakeCheckFilter';
 export * from './intakeCheckList';
 export * from './intakeCheckListCounts';
+export * from './intakeCheckResolved';
 export * from './intakeChecksCleared';
 export * from './intakeFallbackRun';
 export * from './intakeFallbackRunStatus';

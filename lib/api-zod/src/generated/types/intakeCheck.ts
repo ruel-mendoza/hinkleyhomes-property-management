@@ -7,6 +7,7 @@
  */
 import type { DextSent } from './dextSent';
 import type { IntakeAliasFix } from './intakeAliasFix';
+import type { IntakeCheckResolved } from './intakeCheckResolved';
 import type { IntakeFile } from './intakeFile';
 import type { IntakeTracker } from './intakeTracker';
 import type { IntakeXeroBill } from './intakeXeroBill';
@@ -64,6 +65,11 @@ export interface IntakeCheck {
   dextSent: DextSent | null;
   /** When the invoice was added to the pay run from the Inbox; null when it wasn't */
   payRun: PayRunRequest | null;
+  /**
+     * For a bounce or review the team has dealt with since, how (paid, telleroo, validated = tagged Red, dext = sent to Dext); null otherwise
+     * @nullable
+     */
+  resolved: IntakeCheckResolved;
   /** The invoice's bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn't in Xero yet */
   xero: IntakeXeroBill | null;
 }

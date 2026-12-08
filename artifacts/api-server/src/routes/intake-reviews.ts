@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { auditLogTable, getDb, invoiceIntakeChecksTable, invoiceIntakeReviewsTable, isDatabaseConfigured } from "@workspace/db";
+import { auditLogTable, dextSendsTable, getDb, invoiceIntakeChecksTable, invoiceIntakeReviewsTable, isDatabaseConfigured } from "@workspace/db";
 import {
   ClearNotInvoiceIntakeChecksResponse,
   GetIntakeFallbackStatusResponse,
@@ -57,18 +57,40 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
   const verdict = query.success ? query.data.verdict ?? "invoices" : "invoices";
   const t = invoiceIntakeChecksTable;
   // "fixed" is a bounce whose every problem is now covered by an alias
-  // (lib/intake-alias-fixes.ts); "bounce" lists only the ones still waiting.
+  // (lib/intake-alias-fixes.ts); "resolved" is a bounce or a review the team has
+  // dealt with since (its email tagged paid, Telleroo or Red, or sent to Dext);
+  // "bounce" and "review" list only the ones still waiting.
   const stored = verdict === "fixed" ? "bounce" : verdict;
-  const where = stored === "all" ? undefined : stored === "invoices" ? ne(t.verdict, "not_invoice") : eq(t.verdict, stored);
+  const where = stored === "all" ? undefined : stored === "invoices" ? ne(t.verdict, "not_invoice") : stored === "resolved" ? inArray(t.verdict, ["bounce", "review"]) : eq(t.verdict, stored);
   try {
     const [found, counted, bounces, lookup] = await Promise.all([
       getDb().select().from(t).where(where).orderBy(desc(t.processedAt)).limit(500),
       getDb().select({ verdict: t.verdict, n: sql<number>`count(*)::int` }).from(t).where(inArray(t.verdict, [...VERDICTS])).groupBy(t.verdict),
-      getDb().select({ verdict: t.verdict, billTo: t.billTo, issues: t.issues }).from(t).where(eq(t.verdict, "bounce")),
+      getDb().select({ verdict: t.verdict, billTo: t.billTo, issues: t.issues, internetMessageId: t.internetMessageId, processedAt: t.processedAt }).from(t).where(inArray(t.verdict, ["bounce", "review"])),
       loadAliasLookup(),
     ]);
-    const withFixes = found.map((row) => ({ row, ...aliasFixesFor(row, lookup) }));
-    const rows = verdict === "fixed" ? withFixes.filter((item) => item.fixedByAlias) : verdict === "bounce" ? withFixes.filter((item) => !item.fixedByAlias) : withFixes;
+    // How each bounce (not fixed by an alias) or review was dealt with since, from its accounts@ tags.
+    const openBounces = bounces.filter((row) => !aliasFixesFor(row, lookup).fixedByAlias);
+    const [bounceTags, bounceSends] = await Promise.all([
+      intakeTrackers(openBounces),
+      openBounces.length ? getDb().select({ id: dextSendsTable.internetMessageId }).from(dextSendsTable).where(inArray(dextSendsTable.internetMessageId, openBounces.map((row) => row.internetMessageId))) : Promise.resolve([]),
+    ]);
+    const sentToDext = new Set(bounceSends.map((row) => row.id));
+    const resolvedOf = (messageId: string): "paid" | "telleroo" | "validated" | "dext" | null => {
+      const info = bounceTags.byMessage.get(messageId);
+      if (info && (info.state === "paid" || info.state === "telleroo" || info.state === "validated")) return info.state;
+      return info?.dext || sentToDext.has(messageId) ? "dext" : null;
+    };
+    const resolvedIn = (kind: string) => openBounces.filter((row) => row.verdict === kind && resolvedOf(row.internetMessageId)).length;
+    const resolvedBounces = resolvedIn("bounce");
+    const resolvedReviews = resolvedIn("review");
+    const withFixes = found.map((row) => {
+      const fixes = aliasFixesFor(row, lookup);
+      return { row, ...fixes, resolved: (row.verdict === "bounce" || row.verdict === "review") && !fixes.fixedByAlias ? resolvedOf(row.internetMessageId) : null };
+    });
+    const rows = verdict === "fixed" ? withFixes.filter((item) => item.fixedByAlias)
+      : verdict === "resolved" ? withFixes.filter((item) => item.resolved)
+      : verdict === "bounce" || verdict === "review" ? withFixes.filter((item) => !item.fixedByAlias && !item.resolved) : withFixes;
     const [files, trackers] = await Promise.all([
       intakeFilesFor(rows.map(({ row }) => row.internetMessageId)),
       intakeTrackers(rows.filter(({ row }) => row.verdict !== "not_invoice" || verdict === "not_invoice").map(({ row }) => row)),
@@ -81,11 +103,12 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
       .catch((error: unknown) => { req.log.warn({ err: error }, "Pay run requests could not be read"); return () => null; });
     const xeroOf = await xeroStatusForRows(rows.filter(({ row }) => row.verdict !== "not_invoice").map(({ row }) => row))
       .catch((error: unknown) => { req.log.warn({ err: error }, "Inbox: Xero status could not be read"); return () => null; });
-    const fixed = bounces.filter((row) => aliasFixesFor(row, lookup).fixedByAlias).length;
-    const counts = { ...Object.fromEntries(VERDICTS.map((key) => [key, counted.find((row) => row.verdict === key)?.n ?? 0])), fixed } as Record<string, number>;
-    counts.bounce = Math.max(0, counts.bounce - fixed);
+    const fixed = bounces.filter((row) => row.verdict === "bounce" && aliasFixesFor(row, lookup).fixedByAlias).length;
+    const counts = { ...Object.fromEntries(VERDICTS.map((key) => [key, counted.find((row) => row.verdict === key)?.n ?? 0])), fixed, resolved: resolvedBounces + resolvedReviews } as Record<string, number>;
+    counts.bounce = Math.max(0, counts.bounce - fixed - resolvedBounces);
+    counts.review = Math.max(0, counts.review - resolvedReviews);
     res.json(ListIntakeChecksResponse.parse({
-      items: rows.map(({ row, aliasFixes, fixedByAlias }) => ({
+      items: rows.map(({ row, aliasFixes, fixedByAlias, resolved }) => ({
         id: row.id,
         processedAt: row.processedAt.toISOString(),
         senderEmail: row.senderEmail,
@@ -102,6 +125,7 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
         files: files.get(row.internetMessageId) ?? [],
         aliasFixes,
         fixedByAlias,
+        resolved,
         tracker: trackers.byMessage.get(row.internetMessageId)?.state ?? "unknown",
         emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
         companyTag: trackers.byMessage.get(row.internetMessageId)?.companies.map((company) => company.name).join(" and ") || null,

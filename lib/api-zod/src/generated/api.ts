@@ -2689,7 +2689,7 @@ export const ListIntakeReviewsResponse = zod.object({
  * @summary Emails to the accounts inbox the intake check looked at, with its verdict and where to open each invoice
  */
 export const ListIntakeChecksQueryParams = zod.object({
-  "verdict": zod.enum(['invoices', 'pass', 'bounce', 'fixed', 'review', 'not_invoice', 'all']).optional()
+  "verdict": zod.enum(['invoices', 'pass', 'bounce', 'fixed', 'resolved', 'review', 'not_invoice', 'all']).optional()
 })
 
 export const ListIntakeChecksResponse = zod.object({
@@ -2733,6 +2733,7 @@ export const ListIntakeChecksResponse = zod.object({
   "requestedBy": zod.string(),
   "requestedAt": zod.string()
 }),zod.null()]).describe('When the invoice was added to the pay run from the Inbox; null when it wasn\'t'),
+  "resolved": zod.union([zod.literal('paid'),zod.literal('telleroo'),zod.literal('validated'),zod.literal('dext'),zod.literal(null)]).nullable().describe('For a bounce or review the team has dealt with since, how (paid, telleroo, validated = tagged Red, dext = sent to Dext); null otherwise'),
   "xero": zod.union([zod.object({
   "status": zod.enum(['DRAFT', 'SUBMITTED', 'AUTHORISED', 'PAID']),
   "company": zod.string().nullable(),
@@ -2743,6 +2744,7 @@ export const ListIntakeChecksResponse = zod.object({
   "pass": zod.number().int(),
   "bounce": zod.number().int().describe('Bounces still waiting for a corrected invoice (not fixed by an alias)'),
   "fixed": zod.number().int().describe('Bounces whose every problem is now covered by an alias'),
+  "resolved": zod.number().int().describe('Bounces and reviews the team has dealt with since (email tagged paid, Telleroo or Red, or sent to Dext)'),
   "review": zod.number().int(),
   "not_invoice": zod.number().int()
 }),

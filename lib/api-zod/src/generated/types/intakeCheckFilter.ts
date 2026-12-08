@@ -14,6 +14,7 @@ export const IntakeCheckFilter = {
   pass: 'pass',
   bounce: 'bounce',
   fixed: 'fixed',
+  resolved: 'resolved',
   review: 'review',
   not_invoice: 'not_invoice',
   all: 'all',

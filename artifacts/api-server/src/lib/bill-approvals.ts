@@ -99,7 +99,11 @@ async function listFor(staffEmail: string | null) {
     if (held.has(key)) warnings.push("Bill coding couldn't place every line on a property. Check the property in Xero.");
     // The bill number is the Telleroo payment reference, so the supplier can match the payment.
     if (!bill.number?.trim()) warnings.push("No bill number in Xero, so the payment would have no reference. Add the invoice number in Xero first.");
-    if (verdicts.get(normNumber(bill.number)) === "bounce") blocks.push("The inbox check asked the supplier to reissue this invoice.");
+    // A bounce the team has since tagged Red or Telleroo (dealt with) is only a warning.
+    if (verdicts.get(normNumber(bill.number)) === "bounce") {
+      if (track?.state === "validated" || track?.state === "telleroo") warnings.push("The inbox check bounced this invoice, but it has since been tagged Red in accounts@. Check it's the corrected one.");
+      else blocks.push("The inbox check asked the supplier to reissue this invoice.");
+    }
     for (const check of checks) (check.startsWith("The invoice total is") ? blocks : warnings).push(check);
     warnings.push(...companyMismatch(bill, track, companiesOf));
     const state = track?.state ?? "unknown";

@@ -38,11 +38,12 @@ const PAGE = 50;
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
-const FILTERS: [IntakeCheckFilter, string][] = [["invoices", "All invoices"], ["pass", "Passed"], ["bounce", "Bounced"], ["fixed", "Fixed by alias"], ["review", "Sent for review"], ["not_invoice", "Not invoices"]];
+const FILTERS: [IntakeCheckFilter, string][] = [["invoices", "All invoices"], ["pass", "Passed"], ["bounce", "Bounced"], ["resolved", "Resolved"], ["fixed", "Fixed by alias"], ["review", "Sent for review"], ["not_invoice", "Not invoices"]];
 const VERDICT: Record<string, [string, string]> = {
   pass: ["Passed", "completed"],
   bounce: ["Bounced", "overdue"],
   fixed: ["Fixed by alias", "completed"],
+  resolved: ["Resolved", "completed"],
   review: ["For review", "pending"],
   not_invoice: ["Not an invoice", "na"],
 };
@@ -59,7 +60,7 @@ const XERO_STATUS: Record<string, string> = { DRAFT: "Draft in Xero", SUBMITTED:
 const TRACKER_FILTERS: IntakeTracker[] = ["not_validated", "validated", "telleroo", "paid"];
 // Invoices still to forward to Dext: passed, fixed by alias or validated (Red tag), not yet paid, and not already sent or tagged Dext.
 // A bounce fixed by an alias comes back as verdict "bounce" with fixedByAlias set.
-export const needsDext = (row: IntakeCheck) => !row.dextSent && row.verdict !== "not_invoice" && (row.verdict !== "bounce" || row.fixedByAlias) && row.tracker !== "paid" && (row.verdict === "pass" || row.fixedByAlias || row.tracker === "validated");
+export const needsDext = (row: IntakeCheck) => !row.dextSent && row.verdict !== "not_invoice" && (row.verdict !== "bounce" || row.fixedByAlias || !!row.resolved) && row.tracker !== "paid" && (row.verdict === "pass" || row.fixedByAlias || row.tracker === "validated");
 // The same invoice emailed again (a forward, a reminder) shows once: the newest, with how many times it came in.
 export function groupByInvoice<T extends IntakeCheck>(rows: T[]): { row: T; times: number }[] {
   const byInvoice = new Map<string, { row: T; times: number }>();
@@ -79,6 +80,8 @@ export function groupByInvoice<T extends IntakeCheck>(rows: T[]): { row: T; time
 // A passed (or fixed, or Red-tagged) invoice not yet paid or in Telleroo: it can be sent to Dext and added to the pay run.
 const actionable = (row: IntakeCheck) => row.verdict !== "not_invoice" && (row.verdict === "pass" || row.fixedByAlias || row.tracker === "validated") && row.tracker !== "paid" && row.tracker !== "telleroo";
 export const dextTodoInvoices = (rows: IntakeCheck[]) => groupByInvoice(rows.filter(needsDext)).length;
+// How a bounce was dealt with since, from its email in accounts@.
+const RESOLVED: Record<string, string> = { paid: "then tagged paid", telleroo: "then put in Telleroo", validated: "then tagged Red", dext: "then sent to Dext" };
 const ACTION: Record<string, string> = {
   shadow_proposed: "Shadow mode: you were sent the request instead",
   draft_created: "Reply drafted in accounts@",
@@ -137,7 +140,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
   useEffect(() => setShown(PAGE), [verdict, term, tag, dextTodo]);
   const items = grouped.slice(0, shown);
   const tagCount = (key: IntakeTracker) => searched.filter((row) => row.tracker === key).length;
-  const countFor = (key: IntakeCheckFilter) => (!counts ? null : key === "invoices" ? counts.pass + counts.bounce + counts.fixed + counts.review : key === "all" ? null : counts[key]);
+  const countFor = (key: IntakeCheckFilter) => (!counts ? null : key === "invoices" ? counts.pass + counts.bounce + counts.fixed + counts.resolved + counts.review : key === "all" ? null : counts[key]);
 
   return (
     <>
@@ -189,7 +192,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
               <thead><tr><th>Email</th><th>Invoice</th><th className="num">Total</th><th>Result</th>{showTracker && <th>Accounts</th>}<th>Open</th></tr></thead>
               <tbody>
                 {items.map(({ row, times }) => {
-                  const result = VERDICT[row.fixedByAlias ? "fixed" : row.verdict] ?? [row.verdict, "na"];
+                  const result = VERDICT[row.fixedByAlias ? "fixed" : row.resolved ? "resolved" : row.verdict] ?? [row.verdict, "na"];
                   return (
                     <tr key={row.id}>
                       <td className="hh-chk-summary">
@@ -205,6 +208,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
                       <td className="num">{row.total !== null ? pence.format(row.total) : "—"}</td>
                       <td className="hh-chk-summary">
                         <span className={`status ${result[1]}`}>{result[0]}</span>
+                        {row.resolved && <small className="hh-fin-sub">{row.verdict === "review" ? "Sent for review" : "Bounced"}, {RESOLVED[row.resolved]}</small>}
                         {row.action && ACTION[row.action] && <small className="hh-fin-sub">{ACTION[row.action]}</small>}
                         {row.issueCodes && <small className="hh-fin-sub">{row.issueCodes.replace(/_/g, " ")}</small>}
                         <AliasFixes fixes={row.aliasFixes} onAdd={setAddingAlias} />

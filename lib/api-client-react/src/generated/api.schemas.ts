@@ -3706,6 +3706,7 @@ export const IntakeCheckFilter = {
   pass: 'pass',
   bounce: 'bounce',
   fixed: 'fixed',
+  resolved: 'resolved',
   review: 'review',
   not_invoice: 'not_invoice',
   all: 'all',
@@ -3738,6 +3739,20 @@ export interface IntakeAliasFix {
      */
   means: string | null;
 }
+
+/**
+ * For a bounce or review the team has dealt with since, how (paid, telleroo, validated = tagged Red, dext = sent to Dext); null otherwise
+ * @nullable
+ */
+export type IntakeCheckResolved = typeof IntakeCheckResolved[keyof typeof IntakeCheckResolved] | null;
+
+
+export const IntakeCheckResolved = {
+  paid: 'paid',
+  telleroo: 'telleroo',
+  validated: 'validated',
+  dext: 'dext',
+} as const;
 
 export interface DextSent {
   /**
@@ -3826,6 +3841,11 @@ export interface IntakeCheck {
   dextSent: DextSent | null;
   /** When the invoice was added to the pay run from the Inbox; null when it wasn't */
   payRun: PayRunRequest | null;
+  /**
+     * For a bounce or review the team has dealt with since, how (paid, telleroo, validated = tagged Red, dext = sent to Dext); null otherwise
+     * @nullable
+     */
+  resolved: IntakeCheckResolved;
   /** The invoice's bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn't in Xero yet */
   xero: IntakeXeroBill | null;
 }
@@ -4193,6 +4213,8 @@ export type IntakeCheckListCounts = {
   bounce: number;
   /** Bounces whose every problem is now covered by an alias */
   fixed: number;
+  /** Bounces and reviews the team has dealt with since (email tagged paid, Telleroo or Red, or sent to Dext) */
+  resolved: number;
   review: number;
   not_invoice: number;
 };

@@ -6488,7 +6488,7 @@ components:
       required: [kind, name, url]
     IntakeCheckFilter:
       type: string
-      enum: [invoices, pass, bounce, fixed, review, not_invoice, all]
+      enum: [invoices, pass, bounce, fixed, resolved, review, not_invoice, all]
     IntakeAliasFix:
       type: object
       description: A name on the invoice that an alias would let the intake check or bill coding recognise
@@ -6570,12 +6570,16 @@ components:
           oneOf:
             - $ref: "#/components/schemas/PayRunRequest"
             - type: "null"
+        resolved:
+          description: For a bounce or review the team has dealt with since, how (paid, telleroo, validated = tagged Red, dext = sent to Dext); null otherwise
+          type: ["string", "null"]
+          enum: [paid, telleroo, validated, dext, null]
         xero:
           description: The invoice's bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn't in Xero yet
           oneOf:
             - $ref: "#/components/schemas/IntakeXeroBill"
             - type: "null"
-      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink, companyTag, dextTenantId, dextSent, payRun, xero]
+      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, resolved, tracker, emailLink, companyTag, dextTenantId, dextSent, payRun, xero]
     IntakeXeroBill:
       type: object
       properties:
@@ -7025,11 +7029,14 @@ components:
             fixed:
               type: integer
               description: Bounces whose every problem is now covered by an alias
+            resolved:
+              type: integer
+              description: Bounces and reviews the team has dealt with since (email tagged paid, Telleroo or Red, or sent to Dext)
             review:
               type: integer
             not_invoice:
               type: integer
-          required: [pass, bounce, fixed, review, not_invoice]
+          required: [pass, bounce, fixed, resolved, review, not_invoice]
         trackerError:
           description: Why the accounts@ tags couldn't be read (every row is then unknown), or null
           type: ["string", "null"]
