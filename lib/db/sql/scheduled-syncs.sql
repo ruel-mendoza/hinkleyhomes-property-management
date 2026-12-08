@@ -81,7 +81,8 @@ revoke all on function private.pms_call(text, int[], int[], int) from public, an
 -- 3. The jobs (same times as the n8n workflows they replace, UK time).
 select cron.unschedule(jobname) from cron.job where jobname in (
   'pms-coho-actions-sync', 'pms-rent-match-actions', 'pms-smoobu-sync', 'pms-coho-unit-snapshot', 'pms-xero-daily-checks',
-  'pms-intake-fallback', 'pms-whatsapp-leads', 'pms-intake-xero-match', 'pms-bill-drafts'
+  'pms-intake-fallback', 'pms-whatsapp-leads', 'pms-intake-xero-match', 'pms-bill-drafts',
+  'pms-xero-snapshot', 'pms-xero-snapshot-edges'
 );
 
 -- COHO actions mirror: hourly 7am-7pm, every day.
@@ -100,7 +101,16 @@ select cron.schedule('pms-smoobu-sync', '30 */3 * * *',
 select cron.schedule('pms-coho-unit-snapshot', '30 22,23 * * *',
   $$select private.pms_call('/api/integrations/coho/unit-snapshot', array[23], null, 120000)$$);
 
--- Xero daily checks: daily at 8am UK. Its Xero reads still go through the n8n gateway.
+-- Xero snapshot read by the PMS with its own Xero login (8 Dec 2026): every 30 minutes
+-- 7am-7:30pm UK, plus 8pm and 3am, the same times as the n8n "Xero snapshot" workflow.
+-- The PMS skips it until Xero is connected on Accounts; once it is, switch that n8n
+-- workflow off.
+select cron.schedule('pms-xero-snapshot', '0,30 * * * *',
+  $$select private.pms_call('/api/integrations/xero/snapshot', array[7,8,9,10,11,12,13,14,15,16,17,18,19], null, 300000)$$);
+select cron.schedule('pms-xero-snapshot-edges', '0 * * * *',
+  $$select private.pms_call('/api/integrations/xero/snapshot', array[3,20], null, 300000)$$);
+
+-- Xero daily checks: daily at 8am UK. Its Xero reads go direct once Xero is connected on Accounts.
 select cron.schedule('pms-xero-daily-checks', '0 7,8 * * *',
   $$select private.pms_call('/api/integrations/xero/daily-checks', array[8], null, 600000)$$);
 

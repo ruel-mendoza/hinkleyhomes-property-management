@@ -162,6 +162,8 @@ import type {
   TellerooSendStatus,
   TrackingOptions,
   WhatsappLeads,
+  XeroConnectStart,
+  XeroConnection,
   XeroSnapshotRefreshResult,
   XeroSnapshotStatus
 } from './api.schemas';
@@ -496,6 +498,231 @@ export const useRefreshXeroSnapshot = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getRefreshXeroSnapshotMutationOptions(options));
+    }
+
+export const getGetXeroConnectionUrl = () => {
+
+
+
+
+  return `/api/xero/connection`
+}
+
+/**
+ * @summary The app's own Xero connection (its read-only Xero login, used instead of the n8n gateway) - which companies it reaches and who connected it. Never returns tokens.
+ */
+export const getXeroConnection = async ( options?: Parameters<typeof customFetch>[1]): Promise<XeroConnection> => {
+
+  return customFetch<XeroConnection>(getGetXeroConnectionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetXeroConnectionQueryKey = () => {
+    return [
+    `/api/xero/connection`
+    ] as const;
+    }
+
+
+export const getGetXeroConnectionQueryOptions = <TData = Awaited<ReturnType<typeof getXeroConnection>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getXeroConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetXeroConnectionQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getXeroConnection>>> = ({ signal }) => getXeroConnection({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getXeroConnection>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetXeroConnectionQueryResult = NonNullable<Awaited<ReturnType<typeof getXeroConnection>>>
+export type GetXeroConnectionQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary The app's own Xero connection (its read-only Xero login, used instead of the n8n gateway) - which companies it reaches and who connected it. Never returns tokens.
+ */
+
+export function useGetXeroConnection<TData = Awaited<ReturnType<typeof getXeroConnection>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getXeroConnection>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetXeroConnectionQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartXeroConnectionUrl = () => {
+
+
+
+
+  return `/api/xero/connection`
+}
+
+/**
+ * @summary Starts connecting the app to Xero. Returns the Xero sign-in address to open; Xero sends the person back to /api/xero/callback. Approvers only.
+ */
+export const startXeroConnection = async ( options?: Parameters<typeof customFetch>[1]): Promise<XeroConnectStart> => {
+
+  return customFetch<XeroConnectStart>(getStartXeroConnectionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getStartXeroConnectionMutationKey = () => ['startXeroConnection'] as const;
+
+export const getStartXeroConnectionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startXeroConnection>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startXeroConnection>>, TError,void, TContext> => {
+
+const mutationKey = getStartXeroConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startXeroConnection>>, void> = () => {
+
+
+          return  startXeroConnection(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartXeroConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof startXeroConnection>>>
+
+    export type StartXeroConnectionMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Starts connecting the app to Xero. Returns the Xero sign-in address to open; Xero sends the person back to /api/xero/callback. Approvers only.
+ */
+export const useStartXeroConnection = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startXeroConnection>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startXeroConnection>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getStartXeroConnectionMutationOptions(options));
+    }
+
+export const getDisconnectXeroUrl = () => {
+
+
+
+
+  return `/api/xero/connection`
+}
+
+/**
+ * @summary Deletes the app's stored Xero login (reads go back to the n8n gateway). Approvers only. Audit-logged.
+ */
+export const disconnectXero = async ( options?: Parameters<typeof customFetch>[1]): Promise<XeroConnection> => {
+
+  return customFetch<XeroConnection>(getDisconnectXeroUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectXeroMutationKey = () => ['disconnectXero'] as const;
+
+export const getDisconnectXeroMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectXero>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectXero>>, TError,void, TContext> => {
+
+const mutationKey = getDisconnectXeroMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectXero>>, void> = () => {
+
+
+          return  disconnectXero(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectXeroMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectXero>>>
+
+    export type DisconnectXeroMutationError = ErrorType<void>
+
+
+    /**
+ * @summary Deletes the app's stored Xero login (reads go back to the n8n gateway). Approvers only. Audit-logged.
+ */
+export const useDisconnectXero = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectXero>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectXero>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getDisconnectXeroMutationOptions(options));
     }
 
 export const getGetRecentInvoicePaymentsUrl = () => {

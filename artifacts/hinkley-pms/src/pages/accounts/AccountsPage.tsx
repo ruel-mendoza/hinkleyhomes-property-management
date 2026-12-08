@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { XeroConnectionPanel } from "./XeroConnection";
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import {
   getGetMoneyOverviewQueryKey,
@@ -235,6 +236,7 @@ export default function AccountsPage() {
       </div>
 
       <ProfitAndLoss />
+      <XeroConnectionPanel />
     </>
   );
 }

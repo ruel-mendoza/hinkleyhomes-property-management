@@ -1165,6 +1165,38 @@ export interface InvoiceTotalEntry {
   total: number;
 }
 
+export interface XeroConnectionCompany {
+  tenantId: string;
+  name: string;
+  connected: boolean;
+}
+
+export interface XeroConnection {
+  /** The Xero app's details are set on the server */
+  configured: boolean;
+  connected: boolean;
+  /** The person asking can connect or disconnect */
+  canManage: boolean;
+  /** @nullable */
+  connectedBy: string | null;
+  /** @nullable */
+  connectedAt: string | null;
+  /** @nullable */
+  lastRenewedAt: string | null;
+  /**
+     * Why the connection needs attention, in plain English
+     * @nullable
+     */
+  problem: string | null;
+  companies: XeroConnectionCompany[];
+  /** Xero organisations connected that aren't one of the group companies */
+  otherOrganisations: string[];
+}
+
+export interface XeroConnectStart {
+  url: string;
+}
+
 /**
  * in = received against a sales invoice, out = paid against a supplier bill.
  */

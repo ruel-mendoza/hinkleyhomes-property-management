@@ -228,8 +228,19 @@ const XERO_REQUIRED = [
   "XERO_TOKEN_ENCRYPTION_KEY",
 ] as const;
 
-const DEFAULT_XERO_SCOPES =
-  "offline_access accounting.settings.read accounting.contacts accounting.transactions";
+// Read-only, Xero's granular scopes (8 Dec 2026): what the app reads (lib/xero-read.ts).
+const DEFAULT_XERO_SCOPES = [
+  "offline_access",
+  "accounting.settings.read",
+  "accounting.contacts.read",
+  "accounting.invoices.read",
+  "accounting.payments.read",
+  "accounting.banktransactions.read",
+  "accounting.reports.profitandloss.read",
+  "accounting.reports.balancesheet.read",
+  "accounting.reports.banksummary.read",
+  "accounting.reports.aged.read",
+].join(" ");
 
 export type XeroEnvResult =
   | { status: "configured"; config: XeroConfig }

@@ -316,6 +316,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "In Profit & loss, a red line under a company shows Telleroo payments for invoices with no bill in Xero. Those costs are missing from Xero's profit, so send the invoices to Dext.",
       "Reconcile any bank lines it lists in Xero, then come back to check. Click Refresh from Xero at the top to see your changes sooner (the figures otherwise update every 30 minutes).",
     ],
+    tips: ["Xero connection at the bottom shows whether the app reads Xero itself. Someone who approves bills connects it once with Connect Xero and ticks all five companies."],
   },
   "/owner-statements": {
     title: "Owner statements",

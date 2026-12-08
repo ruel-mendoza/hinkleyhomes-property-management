@@ -483,6 +483,30 @@ export const xeroSnapshotTable = pgTable(
 
 export type XeroSnapshotRow = typeof xeroSnapshotTable.$inferSelect;
 
+// --- The app's own Xero login (lib/xero-direct.ts, 8 Dec 2026) ---------------------
+// One row ("default"): the tokens from the "Connect Xero" sign-in on the PMS's own Xero
+// app (used by nothing else), covering every company ticked then. Both tokens are
+// AES-256-GCM encrypted with XERO_TOKEN_ENCRYPTION_KEY (never stored or logged in plain
+// text). The refresh token changes on every renewal, so a renewal locks the row.
+// Used for the app's Xero reads; writes still go through n8n.
+export const xeroOauthTable = pgTable("xero_oauth", {
+  id: text("id").primaryKey(),
+  refreshToken: text("refresh_token").notNull(),
+  accessToken: text("access_token").notNull(),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }).notNull(),
+  scopes: text("scopes").notNull(),
+  // [{ tenantId, tenantName, connectionId }] from GET /connections.
+  tenants: jsonb("tenants").$type<{ tenantId: string; tenantName: string; connectionId: string }[]>().notNull().default([]),
+  connectedBy: text("connected_by").notNull(),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  lastRenewedAt: timestamp("last_renewed_at", { withTimezone: true }),
+  // Set when a renewal fails (e.g. the login was revoked in Xero); cleared on success.
+  lastError: text("last_error"),
+  ...timestamps,
+}).enableRLS();
+
+export type XeroOauth = typeof xeroOauthTable.$inferSelect;
+
 export type BillApproval = typeof billApprovalsTable.$inferSelect;
 export type BillApprovalSettings = typeof billApprovalSettingsTable.$inferSelect;
 

@@ -1,8 +1,13 @@
 import { readXeroGatewayEnv } from "./integrations-env";
+import { logger } from "./logger";
+import { XeroDirectError, xeroLoginTenants } from "./xero-direct";
+import { xeroDirectRead } from "./xero-read";
 
-// Read-only Xero access through the n8n gateway workflow. The resources and
-// query keys accepted here mirror the allowlist in n8n/xero-gateway.workflow.json;
-// the workflow re-validates everything, so this list is for type safety only.
+// Read-only Xero access. Since 8 Dec 2026 the app reads Xero directly with its own login
+// (lib/xero-direct.ts, lib/xero-read.ts) for every company that login covers, so reads
+// cost no n8n executions; otherwise it goes through the n8n gateway workflow, as before.
+// The resources and query keys here mirror the allowlist in the n8n gateway workflow and
+// lib/xero-read.ts; both re-validate every request.
 export type XeroResource =
   | "organisation"
   | "accounts"
@@ -59,6 +64,20 @@ const TIMEOUT_MS = 45_000;
 export async function xeroGatewayRequest<T = unknown>(
   request: XeroGatewayRequest,
 ): Promise<XeroGatewayResponse<T>> {
+  const direct = await xeroLoginTenants().catch(() => null);
+  if (direct?.has(String(request.tenantId).toLowerCase())) {
+    try {
+      return await xeroDirectRead<T>(request);
+    } catch (error) {
+      // The app's login failed (e.g. revoked in Xero): use n8n if it's set up, else report it.
+      logger.warn({ err: error, resource: request.resource }, "Direct Xero read failed; trying the n8n gateway");
+      if (readXeroGatewayEnv().status !== "configured") throw new XeroGatewayError(error instanceof XeroDirectError ? error.message : `Xero couldn't be read: ${(error as Error).message}`);
+    }
+  }
+  return viaN8n<T>(request);
+}
+
+async function viaN8n<T>(request: XeroGatewayRequest): Promise<XeroGatewayResponse<T>> {
   const env = readXeroGatewayEnv();
   if (env.status !== "configured") {
     throw new XeroGatewayError(

@@ -3,6 +3,7 @@ import { getDb, integrationSyncRunsTable, xeroSnapshotTable, type XeroSnapshotRo
 import { COMPANIES } from "../routes/money";
 import { readXeroGatewayEnv, readXeroSnapshotWebhookEnv } from "./integrations-env";
 import { logger } from "./logger";
+import { canRunSnapshotHere, runXeroSnapshot } from "./xero-snapshot-run";
 
 // Saved Xero figures (table xero_snapshot), written by the n8n "Xero snapshot"
 // workflow every 30 minutes from 7am to 8pm UK and once overnight: one n8n
@@ -103,7 +104,7 @@ export async function xeroSnapshotStatus() {
       dataset: DATASET_LABELS[row.dataset] ?? row.dataset,
       error: row.error!,
     })),
-    refreshConfigured: readXeroSnapshotWebhookEnv().status === "configured",
+    refreshConfigured: readXeroSnapshotWebhookEnv().status === "configured" || (await canRunSnapshotHere()),
     refreshRequestedAt: requested ? requested.toISOString() : null,
     refreshAvailableAt: nextAllowed > Date.now() ? new Date(nextAllowed).toISOString() : null,
   };
@@ -113,16 +114,25 @@ export class XeroSnapshotError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
-// Starts the workflow now (it answers straight away and saves the figures in about a minute).
+// Reads Xero now: in the app when its own Xero login covers every company (no n8n
+// execution), else through the n8n workflow. Either way it answers straight away and
+// the figures land in about a minute.
 export async function refreshXeroSnapshot(staffEmail: string) {
+  const here = await canRunSnapshotHere();
   const env = readXeroSnapshotWebhookEnv();
-  if (env.status !== "configured") throw new XeroSnapshotError("The Refresh from Xero button isn't set up yet (N8N_XERO_SNAPSHOT_WEBHOOK_URL).", 503);
+  if (!here && env.status !== "configured") throw new XeroSnapshotError("The Refresh from Xero button isn't set up yet: connect Xero on Accounts.", 503);
   const db = getDb();
   const recent = await db.select({ id: integrationSyncRunsTable.id }).from(integrationSyncRunsTable)
     .where(and(eq(integrationSyncRunsTable.integration, "xero"), like(integrationSyncRunsTable.trigger, `${REFRESH_TRIGGER}%`), gte(integrationSyncRunsTable.startedAt, new Date(Date.now() - REFRESH_EVERY_MS))))
     .limit(1);
   if (recent.length) return { started: false, message: "Xero was refreshed in the last 5 minutes. The new figures appear about a minute after a refresh.", status: await xeroSnapshotStatus() };
   const [run] = await db.insert(integrationSyncRunsTable).values({ integration: "xero", trigger: `${REFRESH_TRIGGER}:${staffEmail}` }).returning({ id: integrationSyncRunsTable.id });
+  if (here) {
+    await db.update(integrationSyncRunsTable).set({ status: "succeeded", finishedAt: new Date(), details: { via: "app" } }).where(eq(integrationSyncRunsTable.id, run.id));
+    void runXeroSnapshot(`refresh:${staffEmail}`).catch((error) => logger.error({ err: error }, "Xero snapshot refresh failed"));
+    return { started: true, message: "Refreshing from Xero. The new figures appear in about a minute.", status: await xeroSnapshotStatus() };
+  }
+  if (env.status !== "configured") throw new XeroSnapshotError("The Refresh from Xero button isn't set up yet.", 503);
   let error: string | null = null;
   try {
     const response = await fetch(env.url, {

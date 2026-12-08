@@ -34,7 +34,7 @@ export function RecentPayments() {
       </div>
       {query.isLoading ? <div className="empty-state">Loading payments…</div>
         : query.isError || !data ? <div className="empty-state">Payments could not be loaded from Xero.</div>
-          : !data.ready ? <div className="empty-state">Not set up yet: paste the updated Xero snapshot workflow into n8n, then use Refresh from Xero.</div>
+          : !data.ready ? <div className="empty-state">Not read from Xero yet: connect Xero on Accounts (or update the n8n Xero snapshot workflow), then use Refresh from Xero.</div>
             : (
               <>
                 <div className="hh-rp-tabs" role="tablist" aria-label="Company">

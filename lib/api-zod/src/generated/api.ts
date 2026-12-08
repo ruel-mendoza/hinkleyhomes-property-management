@@ -157,6 +157,54 @@ export const RefreshXeroSnapshotResponse = zod.object({
 
 
 /**
+ * @summary The app's own Xero connection (its read-only Xero login, used instead of the n8n gateway) - which companies it reaches and who connected it. Never returns tokens.
+ */
+export const GetXeroConnectionResponse = zod.object({
+  "configured": zod.boolean().describe('The Xero app\'s details are set on the server'),
+  "connected": zod.boolean(),
+  "canManage": zod.boolean().describe('The person asking can connect or disconnect'),
+  "connectedBy": zod.string().nullable(),
+  "connectedAt": zod.coerce.date().nullable(),
+  "lastRenewedAt": zod.coerce.date().nullable(),
+  "problem": zod.string().nullable().describe('Why the connection needs attention, in plain English'),
+  "companies": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean()
+})),
+  "otherOrganisations": zod.array(zod.string()).describe('Xero organisations connected that aren\'t one of the group companies')
+})
+
+
+/**
+ * @summary Starts connecting the app to Xero. Returns the Xero sign-in address to open; Xero sends the person back to /api/xero/callback. Approvers only.
+ */
+export const StartXeroConnectionResponse = zod.object({
+  "url": zod.string()
+})
+
+
+/**
+ * @summary Deletes the app's stored Xero login (reads go back to the n8n gateway). Approvers only. Audit-logged.
+ */
+export const DisconnectXeroResponse = zod.object({
+  "configured": zod.boolean().describe('The Xero app\'s details are set on the server'),
+  "connected": zod.boolean(),
+  "canManage": zod.boolean().describe('The person asking can connect or disconnect'),
+  "connectedBy": zod.string().nullable(),
+  "connectedAt": zod.coerce.date().nullable(),
+  "lastRenewedAt": zod.coerce.date().nullable(),
+  "problem": zod.string().nullable().describe('Why the connection needs attention, in plain English'),
+  "companies": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "name": zod.string(),
+  "connected": zod.boolean()
+})),
+  "otherOrganisations": zod.array(zod.string()).describe('Xero organisations connected that aren\'t one of the group companies')
+})
+
+
+/**
  * @summary Payments against sales invoices and supplier bills in each company in the last 14 days, from the saved Xero snapshot (no Xero reads)
  */
 export const GetRecentInvoicePaymentsResponse = zod.object({

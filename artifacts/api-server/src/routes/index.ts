@@ -15,6 +15,7 @@ import checksRouter from "./checks";
 import billCodingRouter from "./bill-coding";
 import billApprovalsRouter from "./bill-approvals";
 import xeroSnapshotRouter from "./xero-snapshot";
+import xeroConnectionRouter, { xeroCallbackRouter } from "./xero-connection";
 import intakeReviewsRouter from "./intake-reviews";
 import dextRouter from "./dext";
 import attentionRouter from "./attention";
@@ -36,7 +37,10 @@ router.use(authRouter);
 router.use(integrationsRouter);
 // Public, no sign-in: the website widget's listings.
 router.use(publicListingsRouter);
+// Xero's sign-in redirect carries no staff session; a signed state is checked instead.
+router.use(xeroCallbackRouter);
 router.use(requireStaffAccess);
+router.use(xeroConnectionRouter);
 router.use(cohoRouter);
 router.use(cohoActionsRouter);
 router.use(propertiesRouter);

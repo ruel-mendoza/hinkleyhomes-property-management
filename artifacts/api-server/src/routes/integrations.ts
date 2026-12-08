@@ -16,6 +16,7 @@ import type { XeroBill } from "../lib/bill-coding-rules";
 import { parseIntakeReview, recordIntakeReview } from "../lib/intake-reviews";
 import { runIntakeFallback } from "../lib/intake-fallback";
 import { matchIntakeWithXero } from "../lib/bills-in-xero";
+import { runXeroSnapshot } from "../lib/xero-snapshot-run";
 import { DraftBillsError, runDraftBills } from "../lib/bill-drafts";
 import { checkWhatsappLeads, WhatsappLeadError } from "../lib/whatsapp-leads";
 import { smoobuMode } from "../lib/integrations-env";
@@ -420,6 +421,16 @@ router.post("/integrations/intake/xero-match", requireSyncKey, async (req, res):
   try { res.json(await matchIntakeWithXero("schedule")); } catch (error) {
     req.log.error({ err: error }, "Matching caught invoices with Xero failed");
     res.status(502).json({ error: "Caught invoices couldn't be matched with Xero." });
+  }
+});
+
+// The Xero snapshot read by the app itself (lib/xero-snapshot-run.ts), every 30 minutes
+// from Supabase pg_cron. Skipped (200) until Xero is connected to the app for all companies.
+router.post("/integrations/xero/snapshot", requireSyncKey, async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  try { res.json(await runXeroSnapshot("schedule")); } catch (error) {
+    req.log.error({ err: error }, "Xero snapshot run failed");
+    res.status(502).json({ error: "The Xero snapshot couldn't be read." });
   }
 });
 
