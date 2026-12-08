@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
-import { billApprovalsTable, exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, type SupplierBankDetails } from "@workspace/db";
+import { billApprovalsTable, exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, tellerooPayRunSendsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";
 import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-verification";
@@ -51,6 +51,29 @@ export function payeeNameWarning(name: string): string | null {
   if (words.some((word) => /^\p{L}\.?$/u.test(word))) return `If uploaded as Supplier - Person, Telleroo may reject "${name}": each name needs at least 2 letters, so initials aren't enough.`;
   if (/[^\p{L}\s\-_()'*,.]/u.test(name)) return `If uploaded as Supplier - Person, Telleroo may reject "${name}": a person's name can only have letters and - _ ( ) ' * , .`;
   return null;
+}
+
+// Supplier - Business or Supplier - Person in Telleroo (8 Dec 2026): the type the app last
+// sent this supplier with, else a guess from the name. A name with a business word, one word
+// or anything but letters is a business; two to four words of letters looks like a person.
+// Business is the safe default: Telleroo checks a person's name more strictly.
+export type PayeeType = "BUSINESS" | "PRIVATE";
+// Trade and shop words: a name with one of these is a business even without "Ltd".
+const TRADE_WORDS = /\b(blinds?|carpets?|flooring|floors?|roofing|roofs?|building|glazing|windows?|doors?|locks?(miths?)?|design|interiors?|removals?|waste|skips?|security|fire|gas|scaffold(ing)?|decorat(ing|ors?)|painting|landscap(ing|es?)|garden(s|ing)?|joinery|carpentry|construction|electrics?|energy|media|telecoms?|insurance|consult(ing|ants?)|management|spaces?|timber(works)?|works|supplies|direct|retail|stores?|shop|centre|hire|transport|logistics|plant|tiles?|kitchens?|bathrooms?|furniture|appliances|pest|drains?|drainage|gutters?|handyman|fix|repairs?|mobile|digital|marketing|studio|agency|bank|council|water|power|broadband)\b/i;
+export function payeeTypeFromName(name: string): PayeeType {
+  if (BUSINESS_WORDS.test(name) || TRADE_WORDS.test(name)) return "BUSINESS";
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return words.length >= 2 && words.length <= 4 && words.every((word) => /^\p{L}[\p{L}'-]+$/u.test(word)) ? "PRIVATE" : "BUSINESS";
+}
+async function lastPayeeTypes(): Promise<Map<string, PayeeType>> {
+  const t = tellerooPayRunSendsTable;
+  const rows = await getDb().select({ payeesType: t.payeesType, bills: t.bills }).from(t).where(ne(t.status, "failed")).orderBy(desc(t.createdAt)).limit(200).catch(() => []);
+  const out = new Map<string, PayeeType>();
+  for (const row of rows) for (const bill of row.bills) {
+    const key = supplierKey(bill.supplier);
+    if (key && !out.has(key)) out.set(key, row.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS");
+  }
+  return out;
 }
 
 type RecordValue = Record<string, unknown>;
@@ -190,9 +213,9 @@ export async function payRunCandidates(staffEmail: string | null) {
   const pending = [...snapshot.bills.filter((bill) => bill.status === "SUBMITTED"), ...(snapshot.drafts ?? [])];
   const bills = [...snapshot.bills.filter((bill) => bill.status === "AUTHORISED"), ...pending];
   const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [ctx, readings, tracker, companiesOf, notInXero, approved, approvals, requests] = await Promise.all([
+  const [ctx, readings, tracker, companiesOf, notInXero, approved, approvals, requests, payeeTypes] = await Promise.all([
     payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), companyTagLookup(),
-    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(), billApprovals(staffEmail), payRunRequestMatcher(),
+    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(), billApprovals(staffEmail), payRunRequestMatcher(), lastPayeeTypes(),
   ]);
   const approvalOf = new Map(approvals.bills.map((bill) => [billKey(bill.tenantId, bill.billId), bill]));
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
@@ -217,6 +240,8 @@ export async function payRunCandidates(staffEmail: string | null) {
           xeroStatus, xeroUrl: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.billId}`,
           approvalBlock: xeroStatus === "AUTHORISED" ? null : approval ? approval.blocks[0] ?? null : "Changed in Xero since the last read. Reload in a minute.",
           requestedBy: requests.forBill(bill),
+          payeeType: payeeTypes.get(supplierKey(bill.contactName)) ?? payeeTypeFromName(bill.contactName),
+          payeeTypeFrom: payeeTypes.has(supplierKey(bill.contactName)) ? "last_pay_run" as const : "name" as const,
         };
       })
       .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),

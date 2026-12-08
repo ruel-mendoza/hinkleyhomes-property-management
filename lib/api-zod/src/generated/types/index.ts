@@ -259,6 +259,8 @@ export * from './payeeCheck';
 export * from './payeeCheckStatus';
 export * from './payRun';
 export * from './payRunCandidate';
+export * from './payRunCandidatePayeeType';
+export * from './payRunCandidatePayeeTypeFrom';
 export * from './payRunCandidates';
 export * from './payRunCandidatesApprovalMode';
 export * from './payRunCandidateState';

@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PayRunCandidatePayeeType } from './payRunCandidatePayeeType';
+import type { PayRunCandidatePayeeTypeFrom } from './payRunCandidatePayeeTypeFrom';
 import type { PayRunCandidateState } from './payRunCandidateState';
 import type { PayRunCandidateTracker } from './payRunCandidateTracker';
 import type { PayRunCandidateXeroStatus } from './payRunCandidateXeroStatus';
@@ -70,4 +72,8 @@ export interface PayRunCandidate {
      * @nullable
      */
   requestedBy: string | null;
+  /** How Telleroo should treat the payee (Supplier - Business or Supplier - Person), picked automatically */
+  payeeType: PayRunCandidatePayeeType;
+  /** last_pay_run = the type used the last time the app sent this supplier to Telleroo; name = guessed from the supplier's name */
+  payeeTypeFrom: PayRunCandidatePayeeTypeFrom;
 }

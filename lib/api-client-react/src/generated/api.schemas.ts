@@ -809,6 +809,28 @@ export const PayRunCandidateXeroStatus = {
   DRAFT: 'DRAFT',
 } as const;
 
+/**
+ * How Telleroo should treat the payee (Supplier - Business or Supplier - Person), picked automatically
+ */
+export type PayRunCandidatePayeeType = typeof PayRunCandidatePayeeType[keyof typeof PayRunCandidatePayeeType];
+
+
+export const PayRunCandidatePayeeType = {
+  BUSINESS: 'BUSINESS',
+  PRIVATE: 'PRIVATE',
+} as const;
+
+/**
+ * last_pay_run = the type used the last time the app sent this supplier to Telleroo; name = guessed from the supplier's name
+ */
+export type PayRunCandidatePayeeTypeFrom = typeof PayRunCandidatePayeeTypeFrom[keyof typeof PayRunCandidatePayeeTypeFrom];
+
+
+export const PayRunCandidatePayeeTypeFrom = {
+  last_pay_run: 'last_pay_run',
+  name: 'name',
+} as const;
+
 export interface PayRunCandidate {
   tenantId: string;
   billId: string;
@@ -870,6 +892,10 @@ export interface PayRunCandidate {
      * @nullable
      */
   requestedBy: string | null;
+  /** How Telleroo should treat the payee (Supplier - Business or Supplier - Person), picked automatically */
+  payeeType: PayRunCandidatePayeeType;
+  /** last_pay_run = the type used the last time the app sent this supplier to Telleroo; name = guessed from the supplier's name */
+  payeeTypeFrom: PayRunCandidatePayeeTypeFrom;
 }
 
 export interface PayRunNotInXero {

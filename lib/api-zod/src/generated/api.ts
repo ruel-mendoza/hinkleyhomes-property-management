@@ -98,7 +98,9 @@ export const GetPayRunCandidatesResponse = zod.object({
   "xeroStatus": zod.enum(['AUTHORISED', 'SUBMITTED', 'DRAFT']).describe('AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run'),
   "xeroUrl": zod.string(),
   "approvalBlock": zod.string().nullable().describe('For a bill not approved in Xero, why it can\'t be approved from the app; null when it can'),
-  "requestedBy": zod.string().nullable().describe('Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did')
+  "requestedBy": zod.string().nullable().describe('Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did'),
+  "payeeType": zod.enum(['BUSINESS', 'PRIVATE']).describe('How Telleroo should treat the payee (Supplier - Business or Supplier - Person), picked automatically'),
+  "payeeTypeFrom": zod.enum(['last_pay_run', 'name']).describe('last_pay_run = the type used the last time the app sent this supplier to Telleroo; name = guessed from the supplier\'s name')
 })).describe('Every unpaid supplier bill in Xero (approved, awaiting approval or draft)'),
   "notInXero": zod.array(zod.object({
   "id": zod.string().describe('The intake check\'s id for the email'),

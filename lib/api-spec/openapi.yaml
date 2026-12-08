@@ -3991,7 +3991,15 @@ components:
         requestedBy:
           description: Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did
           type: ["string", "null"]
-      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, bankKnown, emailLink, xeroStatus, xeroUrl, approvalBlock, requestedBy]
+        payeeType:
+          type: string
+          enum: [BUSINESS, PRIVATE]
+          description: How Telleroo should treat the payee (Supplier - Business or Supplier - Person), picked automatically
+        payeeTypeFrom:
+          type: string
+          enum: [last_pay_run, name]
+          description: last_pay_run = the type used the last time the app sent this supplier to Telleroo; name = guessed from the supplier's name
+      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, bankKnown, emailLink, xeroStatus, xeroUrl, approvalBlock, requestedBy, payeeType, payeeTypeFrom]
     PayeeCheck:
       type: object
       properties:

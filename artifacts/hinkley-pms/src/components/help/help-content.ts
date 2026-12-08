@@ -277,11 +277,11 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         title: "Supplier bills · Pay runs",
         about: "Pay suppliers through Telleroo and follow each pay run until it's paid.",
         steps: [
-                    "Click New pay run. Four figures sort every unpaid bill: Ready to pay, Approve in Xero (drafts and bills awaiting approval), Needs a check, and Left out. Click one to see those bills and what to do.",
-          "Tick the bills to pay. Read any orange notes: they show new bank details, or where the invoice and Xero differ.",
+          "Click New pay run. Four figures sort every unpaid bill: Ready to pay, Approve in Xero (drafts and bills awaiting approval), Needs a check, and Left out. Click one to see those bills and what to do.",
+          "Bills ready to pay and due in the next 7 days are already ticked. Untick any you don't want, tick any others, and read any orange notes (new bank details, or where the invoice and Xero differ).",
+          "Each bill shows Business or Person: how Telleroo treats the payee. The app picks it (the same as last time for that supplier); click it to change.",
           "Check the total. The app shows what's in Telleroo, what's waiting for approval there, and how much to top up.",
-          "Choose whether the payees are businesses or people, then click Send to Telleroo. The pay run appears in Telleroo waiting for approval. (Download file still works if you'd rather upload it yourself.)",
-          "If you ticked bills that aren't approved in Xero, the app asks to approve them first. The invoice emails are tagged Red and Telleroo for you. The pay run shows in the list below until it's paid.",
+          "Click Send to Telleroo (or Approve and send, if some bills aren't approved in Xero yet: they're approved in the same click). Businesses and people go as two pay runs, waiting for approval in Telleroo. The invoice emails are tagged Red and Telleroo for you.",
         ],
         tips: [
           "Only the named approvers can approve bills in Xero from here. Needs a check also lists Red-tagged invoices that aren't in Xero: enter the bill in Xero. If one shows Add amount, type the total from the invoice.",

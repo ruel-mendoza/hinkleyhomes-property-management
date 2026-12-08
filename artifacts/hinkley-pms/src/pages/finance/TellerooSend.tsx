@@ -30,7 +30,8 @@ export function useTellerooSend(flash: (message: string) => void, onDone: () => 
   const queryClient = useQueryClient();
   const status = useGetTellerooSend({ query: { queryKey: getGetTellerooSendQueryKey(), staleTime: 60_000 } });
   const mutation = useSendTellerooPayRun();
-  const [result, setResult] = useState<SendResult | null>(null);
+  const [results, setResults] = useState<SendResult[]>([]);
+  const [sendingAll, setSendingAll] = useState(false);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: getGetTellerooSendQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetPayRunsQueryKey() });
@@ -41,7 +42,7 @@ export function useTellerooSend(flash: (message: string) => void, onDone: () => 
       { data: { bills: retryOf ? [{ tenantId: "retry", billId: retryOf }] : picks, repeatBills, payeesType, retryOf } },
       {
         onSuccess: (data) => {
-          setResult(data);
+          setResults([data]);
           refresh();
           if (data.send && data.send.status !== "test" && data.send.status !== "failed") onDone();
           flash(data.message);
@@ -49,7 +50,28 @@ export function useTellerooSend(flash: (message: string) => void, onDone: () => 
         onError: (error) => flash(`The pay run couldn't be sent: ${errorText(error)}`),
       },
     );
-  return { status: status.data ?? null, send, pending: mutation.isPending, result, clear: () => setResult(null) };
+  // Several pay runs, one after another: businesses and people go to Telleroo as separate
+  // pay runs, because Telleroo sets the payee type for a whole pay run.
+  const sendGroups = async (groups: { picks: Pick[]; repeatBills: Pick[]; payeesType: PayeesType }[]) => {
+    setSendingAll(true);
+    const done: SendResult[] = [];
+    try {
+      for (const group of groups) {
+        try {
+          done.push(await mutation.mutateAsync({ data: { bills: group.picks, repeatBills: group.repeatBills, payeesType: group.payeesType, retryOf: null } }));
+        } catch (error) {
+          flash(`The ${group.payeesType === "PRIVATE" ? "people" : "businesses"} pay run couldn't be sent: ${errorText(error)}`);
+        }
+      }
+    } finally {
+      setSendingAll(false);
+      setResults(done);
+      refresh();
+      if (done.some((data) => data.send && data.send.status !== "test" && data.send.status !== "failed")) onDone();
+      if (done.length) flash(done.map((data) => data.message).join(" "));
+    }
+  };
+  return { status: status.data ?? null, send, sendGroups, pending: mutation.isPending || sendingAll, results, clear: (index: number) => setResults((list) => list.filter((_, i) => i !== index)) };
 }
 
 // Test mode or live, and the switch for approvers.

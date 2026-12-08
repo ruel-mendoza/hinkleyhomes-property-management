@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Download, Mail, PencilLine, Send, ShieldCheck, X } from "lucide-react";
 import { getGetBillApprovalsQueryKey, getGetPayRunCandidatesQueryKey, useApproveBills, useGetPayRunCandidates, type PayRunCandidate, type PayRunNotInXero, type TellerooBalance } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
-import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
 import { VerifyBankModal } from "./FinanceChecks";
 import { InvoiceTotalModal } from "./BillCodingTab";
@@ -23,6 +22,11 @@ import "./finance.css";
 // than a block, and a bill not yet approved in Xero can be picked: before
 // sending, the page asks to approve it in Xero (the To approve approval, so
 // only BILL_APPROVERS can, and Xero confirming tags the email Red).
+// Since 8 Dec 2026 (simpler pay runs): Ready bills due within 7 days are ticked
+// when the page opens; each payee is a business or a person automatically (the
+// type last used for the supplier, else a guess from the name; a switch on the
+// row changes it), and businesses and people go as two pay runs in one click;
+// "Approve and send" approves any unapproved bills in Xero and sends in one step.
 
 const TELLEROO_URL = "https://app.telleroo.com/";
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
@@ -47,6 +51,9 @@ const TRACKER_HELP: Record<PayRunCandidate["tracker"], string | null> = {
   paid: "Its invoice email is tagged Green or Already Paid. If Xero still shows it unpaid, record the payment in Xero, or remove the tag if it's wrong.",
 };
 type View = "ready" | "approve" | "check" | "out";
+type PayeeType = PayRunCandidate["payeeType"];
+const DUE_SOON_DAYS = 7;
+const dueSoon = (bill: PayRunCandidate) => bill.daysOverdue > 0 || (!!bill.dueDate && new Date(`${bill.dueDate.slice(0, 10)}T12:00:00Z`).getTime() - Date.now() <= DUE_SOON_DAYS * 86_400_000);
 type Action = "send" | "file";
 
 // state -> [label, status class]
@@ -65,7 +72,9 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [verifying, setVerifying] = useState<PayRunCandidate | null>(null);
   const [chosenView, setView] = useState<View | null>(null);
-  const [asking, setAsking] = useState<Action | null>(null);
+  const [payeeOverride, setPayeeOverride] = useState<Map<string, PayeeType>>(new Map());
+  const payeeOf = (bill: PayRunCandidate): PayeeType => payeeOverride.get(key(bill)) ?? bill.payeeType;
+  const flipPayee = (bill: PayRunCandidate) => setPayeeOverride((current) => new Map(current).set(key(bill), payeeOf(bill) === "PRIVATE" ? "BUSINESS" : "PRIVATE"));
   const refresh = () => {
     setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() });
@@ -74,7 +83,6 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
   const telleroo = useTellerooFile(flash, refresh);
   const sender = useTellerooSend(flash, refresh);
   const approve = useApproveBills();
-  const [payeesType, setPayeesType] = useState<"BUSINESS" | "PRIVATE">("BUSINESS");
   const [repeatChecked, setRepeatChecked] = useState(false);
   const live = sender.status?.mode === "live";
   const canApprove = query.data?.canApprove ?? false;
@@ -90,6 +98,15 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
     setPicked((current) => new Set([...current, ...fresh.map(key)]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bills, canApprove]);
+  // When the page opens: tick every bill that's ready to pay and due within 7 days (or overdue).
+  const dueTicked = useRef(false);
+  useEffect(() => {
+    if (dueTicked.current || !query.data) return;
+    dueTicked.current = true;
+    const due = bills.filter((bill) => bill.state === "ready" && payableNow(bill) && approved(bill) && dueSoon(bill));
+    for (const bill of due) autoTicked.current.add(key(bill));
+    if (due.length) setPicked((current) => new Set([...current, ...due.map(key)]));
+  }, [bills, query.data]);
 
   const toPay = bills.filter((bill) => payableNow(bill) && approved(bill));
   const toApprove = bills.filter((bill) => payableNow(bill) && !approved(bill));
@@ -116,29 +133,34 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
 
   const run = (action: Action, list: PayRunCandidate[]) => {
     setRepeatChecked(false);
-    const repeat = ids(list.filter((bill) => bill.state === "repeat"));
-    if (action === "send") sender.send(ids(list), repeat, payeesType); else telleroo.make(ids(list), repeat);
+    const repeatOf = (group: PayRunCandidate[]) => ids(group.filter((bill) => bill.state === "repeat"));
+    if (action === "file") { telleroo.make(ids(list), repeatOf(list)); return; }
+    const groups = (["BUSINESS", "PRIVATE"] as const)
+      .map((payeesType) => ({ payeesType, list: list.filter((bill) => payeeOf(bill) === payeesType) }))
+      .filter((group) => group.list.length)
+      .map((group) => ({ payeesType: group.payeesType, picks: ids(group.list), repeatBills: repeatOf(group.list) }));
+    void sender.sendGroups(groups);
   };
-  // Bills not approved in Xero are approved first (the page asks), then the pay run is made.
+  // Bills not approved in Xero are approved first, in the same click, then the pay run is made.
   // Making it re-reads every bill in Xero, so any Xero didn't approve is left out with the reason.
-  const start = (action: Action) => { if (unapproved.length) setAsking(action); else run(action, chosen); };
-  const approveThenRun = async (action: Action) => {
+  const start = async (action: Action) => {
+    if (!unapproved.length) { run(action, chosen); return; }
     try {
       const result = await approve.mutateAsync({ data: { bills: ids(unapproved) } });
       flash(result.message);
-      setAsking(null);
       run(action, chosen);
     } catch (error) {
-      flash(`Not approved in Xero: ${errorText(error)}`);
+      flash(`Not approved in Xero, so nothing was sent: ${errorText(error)}`);
     }
   };
+  const people = chosen.filter((bill) => payeeOf(bill) === "PRIVATE").length;
 
   return (
     <section className="panel table-panel hh-npr">
       <div className="panel-head">
         <div>
           <div className="panel-title">New pay run</div>
-          <div className="panel-caption">Tick the bills to pay. Bills not approved in Xero are approved first, and each invoice email is tagged Red and Telleroo for you.</div>
+          <div className="panel-caption">Bills due in the next 7 days are already ticked. Check the list, then Send: bills not approved in Xero are approved in the same step, and each invoice email is tagged Red and Telleroo for you.</div>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={14} /></button>
       </div>
@@ -167,7 +189,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
               <span>
                 <strong>1. Tick the bills to pay</strong>
                 {view === "approve" && (canApprove
-                  ? ` · not approved in Xero yet. You'll be asked to approve them when you send.${approveTest ? " Approving is in test mode, so Xero won't change and they'll be left out." : ""}`
+                  ? ` · not approved in Xero yet. They're approved when you send.${approveTest ? " Approving is in test mode, so Xero won't change and they'll be left out." : ""}`
                   : ` · only ${approvers.join(", ") || "the named approvers"} can approve bills in Xero.`)}
               </span>
               {pickable.length > 0 && <button type="button" className="button" onClick={tickAll}>{allPicked ? "Untick all" : `Tick all (${pickable.length})`}</button>}
@@ -204,6 +226,11 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
                             {bill.tracker === "not_validated" && <small className="hh-fin-sub">Not tagged Red yet: the invoice email is tagged Red when it's paid here.</small>}
                           </>}
                           {bill.requestedBy && <small className="hh-fin-sub">Added from the Inbox by {bill.requestedBy.split("@")[0]}.</small>}
+                          {picking && canPick(bill) && (
+                            <button type="button" className="hh-npr-payee" onClick={() => flipPayee(bill)} title={`Paid in Telleroo as ${payeeOf(bill) === "PRIVATE" ? "Supplier - Person" : "Supplier - Business"}${!payeeOverride.has(key(bill)) && bill.payeeTypeFrom === "last_pay_run" ? " (as last time)" : ""}. Click to change.`}>
+                              {payeeOf(bill) === "PRIVATE" ? "Person" : "Business"}
+                            </button>
+                          )}
                           {bill.approvedInApp && <small className="hh-fin-sub">Approved in the app by {bill.approvedInApp}.</small>}
                           {bill.checks.map((check) => <small key={check} className="hh-fin-sub warn">{check}</small>)}
                           {bill.warning && <small className="hh-fin-sub warn">{bill.warning}</small>}
@@ -231,7 +258,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
         <div className="hh-npr-step">
           <span>
             <strong>2. Check</strong>{" "}
-            {chosen.length ? `${chosen.length} ${chosen.length === 1 ? "bill" : "bills"} · ${pounds.format(total)}${unapproved.length ? ` · ${unapproved.length} to approve in Xero` : ""}` : "Nothing picked yet"}
+            {chosen.length ? `${chosen.length} ${chosen.length === 1 ? "bill" : "bills"} · ${pounds.format(total)}${unapproved.length ? ` · ${unapproved.length} to approve in Xero` : ""}${people ? ` · ${people} paid as ${people === 1 ? "a person" : "people"}, so 2 pay runs` : ""}` : "Nothing picked yet"}
             {chosen.length > 0 && room !== null && (total <= room
               ? <span className="hh-npr-ok"> · enough in Telleroo ({pounds.format(balance!.available)})</span>
               : <span className="hh-npr-bad"> · top up {pounds.format(total - room)} before approving</span>)}
@@ -246,46 +273,22 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
         )}
 
         <div className="hh-npr-step">
-          <span><strong>3. Send to Telleroo</strong>, where it waits for approval. {live ? "Nothing is paid until it's approved there." : "Test mode shows what would be sent and sends nothing."} Or download the file and upload it as before.</span>
+          <span><strong>3. Send to Telleroo</strong>, where it waits for approval. {live ? "Nothing is paid until it's approved there." : "Test mode shows what would be sent and sends nothing."}{unapproved.length && approveTest ? " Approving is in test mode, so bills not approved in Xero will be left out." : ""}</span>
           <TellerooSendMode flash={flash} />
         </div>
         <div className="hh-npr-actions">
-          <label className="hh-tsend-type">Payees
-            <select value={payeesType} onChange={(event) => setPayeesType(event.target.value as "BUSINESS" | "PRIVATE")}>
-              <option value="BUSINESS">Businesses (Supplier - Business)</option>
-              <option value="PRIVATE">People (Supplier - Person)</option>
-            </select>
-          </label>
-          <button type="button" className="button primary" disabled={!chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => start("send")}>
-            <Send size={14} /> {sender.pending ? "Checking bills…" : live ? "Send to Telleroo" : "Test send"}
+          <button type="button" className="button primary" disabled={!chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => void start("send")}>
+            <Send size={14} /> {approve.isPending ? "Approving in Xero…" : sender.pending ? "Sending…" : `${unapproved.length ? `Approve ${unapproved.length} and send` : live ? "Send to Telleroo" : "Test send"}`}
           </button>
-          <button type="button" className="button" disabled={!chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => start("file")}>
+          <button type="button" className="button" disabled={!chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => void start("file")} title="Download the Telleroo file to upload by hand instead (you pick Business or Person at upload)">
             <Download size={14} /> {telleroo.pending ? "Checking bills in Xero…" : "Download file"}
           </button>
           <a href={TELLEROO_URL} target="_blank" rel="noreferrer" className="button">Open Telleroo <ArrowUpRight size={13} /></a>
         </div>
       </>}
-      {sender.result && <TellerooSendResultPanel result={sender.result} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} onClose={sender.clear} />}
+      {sender.results.map((result, index) => <TellerooSendResultPanel key={result.send?.id ?? index} result={result} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} onClose={() => sender.clear(index)} />)}
       {telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
       {sender.status && <RecentTellerooSends sends={sender.status.recent} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} />}
-
-      {asking && (
-        <ModalShell
-          title={`Approve ${unapproved.length === 1 ? "this bill" : `these ${unapproved.length} bills`} in Xero?`}
-          caption={`${pounds.format(sum(unapproved))} · not approved in Xero yet`}
-          onClose={() => { if (!approve.isPending) setAsking(null); }}
-          onSubmit={(event) => { event.preventDefault(); void approveThenRun(asking); }}
-          testId="modal-pay-run-approve"
-          footer={<>
-            <button type="button" className="button" onClick={() => setAsking(null)} disabled={approve.isPending}>Cancel</button>
-            {chosen.length > unapproved.length && <button type="button" className="button" disabled={approve.isPending} onClick={() => { const action = asking; setAsking(null); run(action, chosen.filter(approved)); }}>Leave them out</button>}
-            <button type="submit" className="button primary" disabled={approve.isPending}>{approve.isPending ? "Approving in Xero…" : asking === "send" ? "Approve and send" : "Approve and download"}</button>
-          </>}
-        >
-          <p className="hh-npr-modal-note">A bill has to be approved in Xero before it's paid, so the payment can be recorded there. Approving also tags each invoice email Red in accounts@.{approveTest ? " Approving is in test mode: Xero won't change, so these bills will be left out of the pay run." : ""}</p>
-          <ul className="hh-apr-confirm">{unapproved.map((bill) => <li key={key(bill)}><span>{bill.supplier} · {bill.number ?? "No number"}</span><strong>{pounds.format(bill.amount)}</strong></li>)}</ul>
-        </ModalShell>
-      )}
 
       {verifying?.alertId && (
         <VerifyBankModal
