@@ -759,6 +759,17 @@ export interface PayRuns {
 }
 
 /**
+ * Approving in Xero from the app is in test mode (shadow, nothing changes in Xero) or live
+ */
+export type PayRunCandidatesApprovalMode = typeof PayRunCandidatesApprovalMode[keyof typeof PayRunCandidatesApprovalMode];
+
+
+export const PayRunCandidatesApprovalMode = {
+  shadow: 'shadow',
+  live: 'live',
+} as const;
+
+/**
  * ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason)
  */
 export type PayRunCandidateState = typeof PayRunCandidateState[keyof typeof PayRunCandidateState];
@@ -784,6 +795,18 @@ export const PayRunCandidateTracker = {
   paid: 'paid',
   not_validated: 'not_validated',
   unknown: 'unknown',
+} as const;
+
+/**
+ * AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run
+ */
+export type PayRunCandidateXeroStatus = typeof PayRunCandidateXeroStatus[keyof typeof PayRunCandidateXeroStatus];
+
+
+export const PayRunCandidateXeroStatus = {
+  AUTHORISED: 'AUTHORISED',
+  SUBMITTED: 'SUBMITTED',
+  DRAFT: 'DRAFT',
 } as const;
 
 export interface PayRunCandidate {
@@ -827,39 +850,21 @@ export interface PayRunCandidate {
   checks: string[];
   /** The bank details being paid are the ones printed on the invoice */
   bankMatchesInvoice: boolean;
+  /** Telleroo has already paid this supplier to these bank details in a paid pay run */
+  bankKnown: boolean;
   /**
      * Outlook link to the invoice email in accounts@
      * @nullable
      */
   emailLink: string | null;
-}
-
-/**
- * Xero status, DRAFT or SUBMITTED (awaiting approval)
- */
-export type PayRunToApproveStatus = typeof PayRunToApproveStatus[keyof typeof PayRunToApproveStatus];
-
-
-export const PayRunToApproveStatus = {
-  DRAFT: 'DRAFT',
-  SUBMITTED: 'SUBMITTED',
-} as const;
-
-export interface PayRunToApprove {
-  tenantId: string;
-  billId: string;
-  company: string;
-  supplier: string;
-  /** @nullable */
-  number: string | null;
-  /** @nullable */
-  dueDate: string | null;
-  amount: number;
-  /** Xero status, DRAFT or SUBMITTED (awaiting approval) */
-  status: PayRunToApproveStatus;
+  /** AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run */
+  xeroStatus: PayRunCandidateXeroStatus;
   xeroUrl: string;
-  /** @nullable */
-  emailLink: string | null;
+  /**
+     * For a bill not approved in Xero, why it can't be approved from the app; null when it can
+     * @nullable
+     */
+  approvalBlock: string | null;
 }
 
 export interface PayRunNotInXero {
@@ -896,9 +901,14 @@ export interface PayRunCandidates {
      * @nullable
      */
   trackerError: string | null;
+  /** Whether the signed-in staff member can approve bills in Xero (named in BILL_APPROVERS) */
+  canApprove: boolean;
+  /** Approving in Xero from the app is in test mode (shadow, nothing changes in Xero) or live */
+  approvalMode: PayRunCandidatesApprovalMode;
+  /** Emails of the staff who can approve bills in Xero */
+  approvers: string[];
+  /** Every unpaid supplier bill in Xero (approved, awaiting approval or draft) */
   bills: PayRunCandidate[];
-  /** Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can't be paid yet */
-  toApprove: PayRunToApprove[];
   /** Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number */
   notInXero: PayRunNotInXero[];
 }

@@ -31,7 +31,7 @@ router.get("/payments/pay-run-candidates", async (req, res): Promise<void> => {
     return;
   }
   try {
-    res.json(GetPayRunCandidatesResponse.parse(await payRunCandidates()));
+    res.json(GetPayRunCandidatesResponse.parse(await payRunCandidates((res.locals.staff as { email?: string } | undefined)?.email ?? null)));
   } catch (error) {
     req.log.error({ err: error }, "Pay run bills could not be read");
     res.status(502).json({ error: "Bills couldn't be read from Xero. Try again in a minute." });

@@ -35,7 +35,7 @@ const money = (value: string | null) => (value === null || value === "" || Numbe
 const sameDetails = (bank: SupplierBankDetails, accountLast4: string | null, sortCode: string | null) =>
   !!accountLast4 && last4(bank.accountNumber) === accountLast4 && (!sortCode || digits(bank.sortCode) === sortCode);
 
-export async function payeeChecks(): Promise<PayeeCheck[]> {
+async function payeeContext() {
   const db = getDb();
   const [runs, suppliers, banks, fileBills] = await Promise.all([
     db.select().from(tellerooPayRunsTable).orderBy(desc(tellerooPayRunsTable.tellerooCreatedAt), desc(tellerooPayRunsTable.createdAt)),
@@ -44,7 +44,6 @@ export async function payeeChecks(): Promise<PayeeCheck[]> {
     db.select({ reference: tellerooFileBillsTable.reference, amount: tellerooFileBillsTable.amount, supplierName: tellerooFileBillsTable.supplierName }).from(tellerooFileBillsTable).orderBy(desc(tellerooFileBillsTable.createdAt)),
   ]);
 
-  const nameOf = new Map(suppliers.map((s) => [s.id, s.name]));
   const byName = new Map<string, string>();
   for (const s of suppliers) byName.set(supplierKey(s.name), s.id);
   for (const bank of banks) if (!byName.has(supplierKey(bank.accountName))) byName.set(supplierKey(bank.accountName), bank.supplierId);
@@ -58,6 +57,33 @@ export async function payeeChecks(): Promise<PayeeCheck[]> {
     return (fromFile ? byName.get(supplierKey(fromFile)) : undefined) ?? byName.get(supplierKey(payeeName)) ?? null;
   };
 
+  return { runs, suppliers, banks, findSupplier };
+}
+
+// The accounts Telleroo has actually paid each supplier (paid pay runs only), as
+// "sortcode|last4". New pay run treats unverified bank details that Telleroo has
+// already paid as known (8 Dec 2026, the user's choice), so regular suppliers
+// aren't held for a phone check.
+export async function paidAccounts(): Promise<Map<string, Set<string>>> {
+  const { runs, findSupplier } = await payeeContext();
+  const out = new Map<string, Set<string>>();
+  for (const run of runs) {
+    if (run.status !== "paid") continue;
+    for (const payment of run.payments) {
+      if (payment.state === "rejected" || !payment.payeeName || !payment.accountLast4) continue;
+      const supplierId = findSupplier(payment.reference, payment.amount, payment.payeeName);
+      if (!supplierId) continue;
+      const set = out.get(supplierId) ?? new Set<string>();
+      set.add(`${digits(payment.sortCode)}|${payment.accountLast4}`);
+      out.set(supplierId, set);
+    }
+  }
+  return out;
+}
+
+export async function payeeChecks(): Promise<PayeeCheck[]> {
+  const { runs, suppliers, banks, findSupplier } = await payeeContext();
+  const nameOf = new Map(suppliers.map((s) => [s.id, s.name]));
   // Newest payment to each payee; pay runs are already newest first.
   const checks = new Map<string, PayeeCheck>();
   for (const run of runs) {

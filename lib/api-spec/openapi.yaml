@@ -3153,21 +3153,29 @@ components:
         trackerError:
           description: Why the accounts@ tags (Red = validated, Telleroo, Green = paid) could not be read; null when they were. When set, every approved bill can be picked
           type: ["string", "null"]
+        canApprove:
+          description: Whether the signed-in staff member can approve bills in Xero (named in BILL_APPROVERS)
+          type: boolean
+        approvalMode:
+          description: Approving in Xero from the app is in test mode (shadow, nothing changes in Xero) or live
+          type: string
+          enum: [shadow, live]
+        approvers:
+          description: Emails of the staff who can approve bills in Xero
+          type: array
+          items:
+            type: string
         bills:
+          description: Every unpaid supplier bill in Xero (approved, awaiting approval or draft)
           type: array
           items:
             $ref: "#/components/schemas/PayRunCandidate"
-        toApprove:
-          description: Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can't be paid yet
-          type: array
-          items:
-            $ref: "#/components/schemas/PayRunToApprove"
         notInXero:
           description: Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number
           type: array
           items:
             $ref: "#/components/schemas/PayRunNotInXero"
-      required: [asOf, complete, trackerError, bills, toApprove, notInXero]
+      required: [asOf, complete, trackerError, canApprove, approvalMode, approvers, bills, notInXero]
     BillsInXero:
       type: object
       properties:
@@ -3593,32 +3601,6 @@ components:
           type: ["number", "null"]
           minimum: 0
       required: [mode, amountLimit]
-    PayRunToApprove:
-      type: object
-      properties:
-        tenantId:
-          type: string
-        billId:
-          type: string
-        company:
-          type: string
-        supplier:
-          type: string
-        number:
-          type: ["string", "null"]
-        dueDate:
-          type: ["string", "null"]
-        amount:
-          type: number
-        status:
-          description: Xero status, DRAFT or SUBMITTED (awaiting approval)
-          type: string
-          enum: [DRAFT, SUBMITTED]
-        xeroUrl:
-          type: string
-        emailLink:
-          type: ["string", "null"]
-      required: [tenantId, billId, company, supplier, number, dueDate, amount, status, xeroUrl, emailLink]
     PayRunNotInXero:
       type: object
       properties:
@@ -3691,10 +3673,22 @@ components:
         bankMatchesInvoice:
           description: The bank details being paid are the ones printed on the invoice
           type: boolean
+        bankKnown:
+          description: Telleroo has already paid this supplier to these bank details in a paid pay run
+          type: boolean
         emailLink:
           description: Outlook link to the invoice email in accounts@
           type: ["string", "null"]
-      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, emailLink]
+        xeroStatus:
+          description: AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run
+          type: string
+          enum: [AUTHORISED, SUBMITTED, DRAFT]
+        xeroUrl:
+          type: string
+        approvalBlock:
+          description: For a bill not approved in Xero, why it can't be approved from the app; null when it can
+          type: ["string", "null"]
+      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, bankKnown, emailLink, xeroStatus, xeroUrl, approvalBlock]
     PayeeCheck:
       type: object
       properties:

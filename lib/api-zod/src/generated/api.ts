@@ -72,6 +72,9 @@ export const GetPayRunCandidatesResponse = zod.object({
   "asOf": zod.string().describe('When the bills were read from Xero'),
   "complete": zod.boolean().describe('False when a company could not be read from Xero'),
   "trackerError": zod.string().nullable().describe('Why the accounts@ tags (Red = validated, Telleroo, Green = paid) could not be read; null when they were. When set, every approved bill can be picked'),
+  "canApprove": zod.boolean().describe('Whether the signed-in staff member can approve bills in Xero (named in BILL_APPROVERS)'),
+  "approvalMode": zod.enum(['shadow', 'live']).describe('Approving in Xero from the app is in test mode (shadow, nothing changes in Xero) or live'),
+  "approvers": zod.array(zod.string()).describe('Emails of the staff who can approve bills in Xero'),
   "bills": zod.array(zod.object({
   "tenantId": zod.string(),
   "billId": zod.string(),
@@ -90,20 +93,12 @@ export const GetPayRunCandidatesResponse = zod.object({
   "approvedInApp": zod.string().nullish().describe('Who approved this bill on Supplier bills > To approve (Xero confirmed it). With no Red-tagged invoice email, this counts as validated and tracker is reported as validated.'),
   "checks": zod.array(zod.string()).describe('Differences between the invoice (as read by the intake check) and the Xero bill, to look at before paying'),
   "bankMatchesInvoice": zod.boolean().describe('The bank details being paid are the ones printed on the invoice'),
-  "emailLink": zod.string().nullable().describe('Outlook link to the invoice email in accounts@')
-})),
-  "toApprove": zod.array(zod.object({
-  "tenantId": zod.string(),
-  "billId": zod.string(),
-  "company": zod.string(),
-  "supplier": zod.string(),
-  "number": zod.string().nullable(),
-  "dueDate": zod.string().nullable(),
-  "amount": zod.number(),
-  "status": zod.enum(['DRAFT', 'SUBMITTED']).describe('Xero status, DRAFT or SUBMITTED (awaiting approval)'),
+  "bankKnown": zod.boolean().describe('Telleroo has already paid this supplier to these bank details in a paid pay run'),
+  "emailLink": zod.string().nullable().describe('Outlook link to the invoice email in accounts@'),
+  "xeroStatus": zod.enum(['AUTHORISED', 'SUBMITTED', 'DRAFT']).describe('AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run'),
   "xeroUrl": zod.string(),
-  "emailLink": zod.string().nullable()
-})).describe('Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can\'t be paid yet'),
+  "approvalBlock": zod.string().nullable().describe('For a bill not approved in Xero, why it can\'t be approved from the app; null when it can')
+})).describe('Every unpaid supplier bill in Xero (approved, awaiting approval or draft)'),
   "notInXero": zod.array(zod.object({
   "id": zod.string().describe('The intake check\'s id for the email'),
   "receivedAt": zod.string(),

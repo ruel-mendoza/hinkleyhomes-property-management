@@ -6,8 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PayRunCandidate } from './payRunCandidate';
+import type { PayRunCandidatesApprovalMode } from './payRunCandidatesApprovalMode';
 import type { PayRunNotInXero } from './payRunNotInXero';
-import type { PayRunToApprove } from './payRunToApprove';
 
 export interface PayRunCandidates {
   /** When the bills were read from Xero */
@@ -19,9 +19,14 @@ export interface PayRunCandidates {
      * @nullable
      */
   trackerError: string | null;
+  /** Whether the signed-in staff member can approve bills in Xero (named in BILL_APPROVERS) */
+  canApprove: boolean;
+  /** Approving in Xero from the app is in test mode (shadow, nothing changes in Xero) or live */
+  approvalMode: PayRunCandidatesApprovalMode;
+  /** Emails of the staff who can approve bills in Xero */
+  approvers: string[];
+  /** Every unpaid supplier bill in Xero (approved, awaiting approval or draft) */
   bills: PayRunCandidate[];
-  /** Bills validated (Red) in accounts@ that are still a draft or awaiting approval in Xero, so they can't be paid yet */
-  toApprove: PayRunToApprove[];
   /** Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number */
   notInXero: PayRunNotInXero[];
 }

@@ -7,6 +7,7 @@
  */
 import type { PayRunCandidateState } from './payRunCandidateState';
 import type { PayRunCandidateTracker } from './payRunCandidateTracker';
+import type { PayRunCandidateXeroStatus } from './payRunCandidateXeroStatus';
 
 export interface PayRunCandidate {
   tenantId: string;
@@ -49,9 +50,19 @@ export interface PayRunCandidate {
   checks: string[];
   /** The bank details being paid are the ones printed on the invoice */
   bankMatchesInvoice: boolean;
+  /** Telleroo has already paid this supplier to these bank details in a paid pay run */
+  bankKnown: boolean;
   /**
      * Outlook link to the invoice email in accounts@
      * @nullable
      */
   emailLink: string | null;
+  /** AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run */
+  xeroStatus: PayRunCandidateXeroStatus;
+  xeroUrl: string;
+  /**
+     * For a bill not approved in Xero, why it can't be approved from the app; null when it can
+     * @nullable
+     */
+  approvalBlock: string | null;
 }

@@ -274,6 +274,7 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 .hh-npr-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hh-npr{margin-bottom:14px}
 .hh-npr-tiles{padding:14px 17px 4px;margin-bottom:0}
+.hh-npr-modal-note{margin:0 0 10px;font-size:13px;color:#a9b6c7}
 .hh-npr-tiles .hh-fin-tile small{overflow-wrap:anywhere}
 .hh-npr-waiting{margin-top:0;border-top:0}
 .hh-npr-step{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 17px 8px;font-size:13px;color:#a9b6c7}
