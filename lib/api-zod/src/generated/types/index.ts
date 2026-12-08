@@ -159,6 +159,8 @@ export * from './getPerformanceParams';
 export * from './getStayAvailabilityParams';
 export * from './getStaysPerformanceParams';
 export * from './getTellerooByCompanyParams';
+export * from './getTellerooByMonth200';
+export * from './getTellerooByMonthParams';
 export * from './guestMessages';
 export * from './guestThread';
 export * from './healthStatus';

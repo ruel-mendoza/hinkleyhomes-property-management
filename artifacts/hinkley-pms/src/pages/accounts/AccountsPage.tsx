@@ -4,11 +4,13 @@ import {
   getGetMoneyOverviewQueryKey,
   getGetRevenueTrendQueryKey,
   getGetTellerooByCompanyQueryKey,
+  getGetTellerooByMonthQueryKey,
   getGetTrackingOptionsQueryKey,
   useGetMoneyOverview,
   useGetReceivables,
   useGetRevenueTrend,
   useGetTellerooByCompany,
+  useGetTellerooByMonth,
   useGetTrackingOptions,
   type MoneyCompany,
 } from "@workspace/api-client-react";
@@ -299,6 +301,21 @@ function ProfitAndLoss() {
     readable.filter((company) => tenantIds.includes(company.tenantId)).reduce((sum, company) => sum + (company.months.find((row) => row.month === month)?.netProfit ?? 0), 0);
   const total = (tenantIds: string[]) => months.reduce((sum, month) => sum + net(tenantIds, month), 0);
   const cell = (value: number, key?: string) => <td key={key} className={`num${value < 0 ? " ac-loss" : ""}`}>{pounds.format(value)}</td>;
+  // Supplier payments sent through Telleroo against invoices with no bill found in Xero:
+  // costs Xero's profit and loss probably doesn't include yet. Xero's own figures are left as they are.
+  const tellerooParams = { months: months.length || 6 };
+  const telleroo = useGetTellerooByMonth(tellerooParams, { query: { queryKey: getGetTellerooByMonthQueryKey(tellerooParams), staleTime: 10 * 60_000, enabled: months.length > 0 } });
+  const missing = (tenantIds: string[], month: string) =>
+    (telleroo.data?.months.find((row) => row.month === month)?.companies ?? []).filter((row) => tenantIds.includes(row.tenantId)).reduce((sum, row) => sum + row.notInXeroTotal, 0);
+  const missingTotal = (tenantIds: string[]) => months.reduce((sum, month) => sum + missing(tenantIds, month), 0);
+  const missingCount = months.reduce((sum, month) => sum + (telleroo.data?.months.find((row) => row.month === month)?.companies ?? []).reduce((total, row) => total + row.notInXeroCount, 0), 0);
+  const missingRow = (tenantIds: string[], label: string, key: string) => (
+    <tr key={key} className="ac-subrow">
+      <td><small className="ac-detail">{label}</small></td>
+      {months.map((month) => { const value = missing(tenantIds, month); return <td key={month} className="num">{value ? <small className="ac-detail bad">−{pounds.format(value)}</small> : <small className="ac-detail">—</small>}</td>; })}
+      <td className="num"><small className="ac-detail bad">−{pounds.format(missingTotal(tenantIds))}</small></td>
+    </tr>
+  );
 
   return (
     <section className="panel ac-panel">
@@ -314,21 +331,30 @@ function ProfitAndLoss() {
               <table className="ac-table">
                 <thead><tr><th>Company</th>{months.map((month) => <th key={month} className="num">{monthLabel(month)}{month === current ? " (so far)" : ""}</th>)}<th className="num">6 months</th></tr></thead>
                 <tbody>
-                  {readable.map((company) => (
+                  {readable.flatMap((company) => [
                     <tr key={company.tenantId}>
                       <td><CompanyTag tenantId={company.tenantId} name={company.name} /></td>
                       {months.map((month) => cell(net([company.tenantId], month), month))}
                       {cell(total([company.tenantId]))}
-                    </tr>
-                  ))}
+                    </tr>,
+                    ...(missingTotal([company.tenantId]) > 0 ? [missingRow([company.tenantId], "Paid through Telleroo, no bill in Xero", `${company.tenantId}-telleroo`)] : []),
+                  ])}
                   <tr className="ac-total">
                     <td>All companies</td>
                     {months.map((month) => cell(net(readable.map((company) => company.tenantId), month), month))}
                     {cell(total(readable.map((company) => company.tenantId)))}
                   </tr>
+                  {missingCount > 0 && (
+                    <tr className="ac-subrow">
+                      <td><small className="ac-detail">If those bills were in Xero</small></td>
+                      {months.map((month) => { const ids = readable.map((company) => company.tenantId); return <td key={month} className="num"><small className="ac-detail">{pounds.format(net(ids, month) - missing(ids, month))}</small></td>; })}
+                      <td className="num"><small className="ac-detail">{pounds.format(total(readable.map((company) => company.tenantId)) - missingTotal(readable.map((company) => company.tenantId)))}</small></td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
+            {missingCount > 0 && <p className="ac-note"><AlertTriangle size={12} /> {plural(missingCount, "supplier payment")} went out through Telleroo for invoices with no bill found in Xero, so these costs are probably missing from Xero's profit and loss. Send the invoices to Dext from <Link href="/bills?tab=inbox">Supplier bills</Link>. Telleroo pay runs started on 23 Nov 2026.</p>}
             {failed.length > 0 && <p className="ac-note"><AlertTriangle size={12} /> Not included: {failed.map((company) => company.name).join(", ")} ({failed[0].error})</p>}
           </>
         )}

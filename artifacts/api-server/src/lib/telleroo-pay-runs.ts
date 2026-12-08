@@ -107,12 +107,22 @@ export async function payRuns() {
 // does. Only paid pay runs count, and only their accepted payments. No Telleroo or
 // Xero calls.
 export async function tellerooByCompany(month: string) {
+  const [result] = await tellerooByMonths([month]);
+  return result!;
+}
+
+// The same for several months at once (Accounts > Profit & loss). notInXero is the
+// part paid against an invoice with no bill found in Xero's saved bill history or
+// open bills: a cost Xero's profit and loss probably doesn't include yet.
+export async function tellerooByMonths(months: string[]) {
   const db = getDb();
+  const wanted = new Set(months);
   const runs = (await db.select().from(tellerooPayRunsTable).where(eq(tellerooPayRunsTable.status, "paid")))
-    .filter((row) => ukMonthOf(row.tellerooCreatedAt ?? row.createdAt) === month);
-  const payments = runs.flatMap((row) => row.payments.filter((payment) => payment.state === "accepted" && Number(payment.amount) > 0));
+    .map((row) => ({ row, month: ukMonthOf(row.tellerooCreatedAt ?? row.createdAt) }))
+    .filter(({ month }) => wanted.has(month));
+  const payments = runs.flatMap(({ row, month }) => row.payments.filter((payment) => payment.state === "accepted" && Number(payment.amount) > 0).map((payment) => ({ payment, month })));
   const keyOf = (value: string | null) => invoiceKey(value ?? "").replace(/^INV/, "").replace(/^0+/, "");
-  const keys = [...new Set(payments.map((payment) => keyOf(payment.reference)).filter((key) => key.length >= 2))];
+  const keys = [...new Set(payments.map(({ payment }) => keyOf(payment.reference)).filter((key) => key.length >= 2))];
   const h = xeroBillHistoryTable;
   const [history, snapshot] = await Promise.all([
     keys.length ? db.select({ tenantId: h.xeroTenantId, supplierName: h.supplierName, billNumber: h.billNumber, status: h.status }).from(h)
@@ -138,24 +148,32 @@ export async function tellerooByCompany(month: string) {
     if (blue.length === 1) return blue[0]!.tenantId;
     return check.billTo ? addressedCompany(check.billTo, aliases)?.tenantId ?? null : null;
   };
-  const byCompany = new Map<string, { total: number; count: number }>();
-  const unmatched = { total: 0, count: 0 };
-  for (const payment of payments) {
+  type Entry = { total: number; count: number; notInXeroTotal: number; notInXeroCount: number };
+  const byMonth = new Map(months.map((month) => [month, { byCompany: new Map<string, Entry>(), unmatched: { total: 0, count: 0 } }]));
+  for (const { payment, month } of payments) {
+    const bucket = byMonth.get(month)!;
     const key = keyOf(payment.reference);
     const found = key.length >= 2 ? bills.filter((bill) => bill.key === key) : [];
     const payee = word(payment.payeeName);
     const sameSupplier = found.filter((bill) => payee && supplierKey(bill.supplierName).includes(payee));
     let companies = new Set((sameSupplier.length ? sameSupplier : found).map((bill) => bill.tenantId));
-    if (companies.size !== 1 && key.length >= 2) {
+    const inXero = companies.size === 1;
+    if (!inXero && key.length >= 2) {
       const emails = checks.filter((check) => keyOf(check.invoiceNumber) === key);
       const sameEmails = emails.filter((check) => payee && supplierKey(check.supplierName ?? "").includes(payee));
       companies = new Set((sameEmails.length ? sameEmails : emails).map(emailCompany).filter((id): id is string => !!id));
     }
     const value = Number(payment.amount);
-    if (companies.size !== 1) { unmatched.total = round(unmatched.total + value); unmatched.count += 1; continue; }
+    if (companies.size !== 1) { bucket.unmatched.total = round(bucket.unmatched.total + value); bucket.unmatched.count += 1; continue; }
     const tenantId = [...companies][0]!;
-    const entry = byCompany.get(tenantId) ?? { total: 0, count: 0 };
-    byCompany.set(tenantId, { total: round(entry.total + value), count: entry.count + 1 });
+    const entry = bucket.byCompany.get(tenantId) ?? { total: 0, count: 0, notInXeroTotal: 0, notInXeroCount: 0 };
+    bucket.byCompany.set(tenantId, {
+      total: round(entry.total + value), count: entry.count + 1,
+      notInXeroTotal: round(entry.notInXeroTotal + (inXero ? 0 : value)), notInXeroCount: entry.notInXeroCount + (inXero ? 0 : 1),
+    });
   }
-  return { month, payRuns: runs.length, companies: [...byCompany].map(([tenantId, entry]) => ({ tenantId, ...entry })), unmatched };
+  return months.map((month) => {
+    const bucket = byMonth.get(month)!;
+    return { month, payRuns: runs.filter((run) => run.month === month).length, companies: [...bucket.byCompany].map(([tenantId, entry]) => ({ tenantId, ...entry })), unmatched: bucket.unmatched };
+  });
 }

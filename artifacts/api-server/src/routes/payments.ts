@@ -1,9 +1,9 @@
 import { Router, type IRouter } from "express";
 import { auditLogTable, getDb, isDatabaseConfigured } from "@workspace/db";
-import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse, GetTellerooByCompanyQueryParams, GetTellerooByCompanyResponse, GetTellerooSendResponse, SendTellerooPayRunBody, SendTellerooPayRunResponse, UpdateTellerooSendSettingsBody, UpdateTellerooSendSettingsResponse } from "@workspace/api-zod";
+import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse, GetTellerooByCompanyQueryParams, GetTellerooByCompanyResponse, GetTellerooByMonthQueryParams, GetTellerooByMonthResponse, GetTellerooSendResponse, SendTellerooPayRunBody, SendTellerooPayRunResponse, UpdateTellerooSendSettingsBody, UpdateTellerooSendSettingsResponse } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { buildTellerooFile, payRunCandidates, TellerooFileError } from "../lib/telleroo-file";
-import { payRuns, tellerooByCompany } from "../lib/telleroo-pay-runs";
+import { payRuns, tellerooByCompany, tellerooByMonths } from "../lib/telleroo-pay-runs";
 import { sendTellerooPayRun, TellerooSendError, tellerooSendStatus, updateTellerooSendSettings } from "../lib/telleroo-send";
 
 // Supplier payments: Telleroo pay runs (read-only, from Supabase; see
@@ -39,6 +39,28 @@ router.get("/payments/telleroo-by-company", async (req, res): Promise<void> => {
     res.json(GetTellerooByCompanyResponse.parse(await tellerooByCompany(query.data.month)));
   } catch (error) {
     req.log.error({ err: error }, "Telleroo totals per company could not be read");
+    res.status(500).json({ error: "Telleroo payments could not be loaded. Try again in a moment." });
+  }
+});
+
+// Accounts > Profit & loss: Telleroo payments per company for the last N UK months.
+router.get("/payments/telleroo-by-month", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) {
+    res.status(503).json({ error: "The database isn't configured, so Telleroo payments can't be shown." });
+    return;
+  }
+  const query = GetTellerooByMonthQueryParams.safeParse(req.query);
+  const count = query.success ? query.data.months ?? 6 : 6;
+  const now = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date()).slice(0, 7);
+  const [year, month] = now.split("-").map(Number) as [number, number];
+  const months = Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1 - (count - 1 - index), 1));
+    return date.toISOString().slice(0, 7);
+  });
+  try {
+    res.json(GetTellerooByMonthResponse.parse({ months: await tellerooByMonths(months) }));
+  } catch (error) {
+    req.log.error({ err: error }, "Telleroo totals per month could not be read");
     res.status(500).json({ error: "Telleroo payments could not be loaded. Try again in a moment." });
   }
 });

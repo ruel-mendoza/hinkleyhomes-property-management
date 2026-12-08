@@ -22,7 +22,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "The four figures at the top open Rent, the rent bank feed and Accounts.",
       "Use the property box at the top to see one property instead of all of them. Type a name or town to find it. The app remembers your choice.",
     ],
-    tips: ["Figures refresh on their own every few minutes. You don't need to reload the page."],
+    tips: ["Figures refresh on their own every few minutes. You don't need to reload the page.", "Revenue trend shows Xero's figures. A red note under it means suppliers were paid through Telleroo for invoices not yet in Xero, so the real profit is lower."],
   },
   "/properties": {
     title: "Properties",
@@ -311,6 +311,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Work through the Month-end checklist from top to bottom.",
       "Use the Company scorecard to see which company is behind.",
       "Paid through Telleroo shows what each company paid suppliers through Telleroo that month. Check those bills are marked paid in Xero.",
+      "In Profit & loss, a red line under a company shows Telleroo payments for invoices with no bill in Xero. Those costs are missing from Xero's profit, so send the invoices to Dext.",
       "Reconcile any bank lines it lists in Xero, then come back to check. Click Refresh from Xero at the top to see your changes sooner (the figures otherwise update every 30 minutes).",
     ],
   },

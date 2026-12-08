@@ -422,12 +422,45 @@ export const GetTellerooByCompanyResponse = zod.object({
   "companies": zod.array(zod.object({
   "tenantId": zod.string(),
   "total": zod.number(),
-  "count": zod.number().int()
+  "count": zod.number().int(),
+  "notInXeroTotal": zod.number().describe('The part paid against an invoice with no bill found in Xero (probably missing from Xero\'s profit and loss)'),
+  "notInXeroCount": zod.number().int()
 })),
   "unmatched": zod.object({
   "total": zod.number(),
   "count": zod.number().int()
 }).describe('Payments whose reference didn\'t match a bill in any company (e.g. refunds)')
+})
+
+
+/**
+ * @summary The same as telleroo-by-company for each of the last N UK months (oldest first), for Accounts > Profit & loss. Read from Supabase only.
+ */
+export const getTellerooByMonthQueryMonthsDefault = 6;
+export const getTellerooByMonthQueryMonthsMax = 12;
+
+
+
+export const GetTellerooByMonthQueryParams = zod.object({
+  "months": zod.coerce.number().int().min(1).max(getTellerooByMonthQueryMonthsMax).default(getTellerooByMonthQueryMonthsDefault)
+})
+
+export const GetTellerooByMonthResponse = zod.object({
+  "months": zod.array(zod.object({
+  "month": zod.string(),
+  "payRuns": zod.number().int().describe('Paid Telleroo pay runs started in the month'),
+  "companies": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "total": zod.number(),
+  "count": zod.number().int(),
+  "notInXeroTotal": zod.number().describe('The part paid against an invoice with no bill found in Xero (probably missing from Xero\'s profit and loss)'),
+  "notInXeroCount": zod.number().int()
+})),
+  "unmatched": zod.object({
+  "total": zod.number(),
+  "count": zod.number().int()
+}).describe('Payments whose reference didn\'t match a bill in any company (e.g. refunds)')
+}))
 })
 
 

@@ -1377,6 +1377,9 @@ export type TellerooByCompanyCompaniesItem = {
   tenantId: string;
   total: number;
   count: number;
+  /** The part paid against an invoice with no bill found in Xero (probably missing from Xero's profit and loss) */
+  notInXeroTotal: number;
+  notInXeroCount: number;
 };
 
 /**
@@ -4749,6 +4752,18 @@ export type GetTellerooByCompanyParams = {
  * @pattern ^[0-9]{4}-[0-9]{2}$
  */
 month: string;
+};
+
+export type GetTellerooByMonthParams = {
+/**
+ * @minimum 1
+ * @maximum 12
+ */
+months?: number;
+};
+
+export type GetTellerooByMonth200 = {
+  months: TellerooByCompany[];
 };
 
 export type GetOwnerStatementsParams = {

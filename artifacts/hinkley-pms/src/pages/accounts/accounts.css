@@ -37,3 +37,5 @@
   .ac-platforms li { flex-direction: column; align-items: flex-start }
   .ac-platform-figures { text-align: left }
 }
+.ac-subrow td { padding-top: 0; border-top: 0 }
+.ac-subrow .ac-detail { margin-top: 0 }

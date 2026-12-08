@@ -10,4 +10,7 @@ export type TellerooByCompanyCompaniesItem = {
   tenantId: string;
   total: number;
   count: number;
+  /** The part paid against an invoice with no bill found in Xero (probably missing from Xero's profit and loss) */
+  notInXeroTotal: number;
+  notInXeroCount: number;
 };

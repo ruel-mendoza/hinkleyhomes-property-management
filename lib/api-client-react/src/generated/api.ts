@@ -86,6 +86,8 @@ import type {
   GetStayAvailabilityParams,
   GetStaysPerformanceParams,
   GetTellerooByCompanyParams,
+  GetTellerooByMonth200,
+  GetTellerooByMonthParams,
   HealthStatus,
   IntakeCheckList,
   IntakeChecksCleared,
@@ -908,6 +910,90 @@ export function useGetTellerooByCompany<TData = Awaited<ReturnType<typeof getTel
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetTellerooByCompanyQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetTellerooByMonthUrl = (params?: GetTellerooByMonthParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/payments/telleroo-by-month?${stringifiedParams}` : `/api/payments/telleroo-by-month`
+}
+
+/**
+ * @summary The same as telleroo-by-company for each of the last N UK months (oldest first), for Accounts > Profit & loss. Read from Supabase only.
+ */
+export const getTellerooByMonth = async (params?: GetTellerooByMonthParams, options?: Parameters<typeof customFetch>[1]): Promise<GetTellerooByMonth200> => {
+
+  return customFetch<GetTellerooByMonth200>(getGetTellerooByMonthUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTellerooByMonthQueryKey = (params?: GetTellerooByMonthParams,) => {
+    return [
+    `/api/payments/telleroo-by-month`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTellerooByMonthQueryOptions = <TData = Awaited<ReturnType<typeof getTellerooByMonth>>, TError = ErrorType<void>>(params?: GetTellerooByMonthParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTellerooByMonth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTellerooByMonthQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTellerooByMonth>>> = ({ signal }) => getTellerooByMonth(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTellerooByMonth>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTellerooByMonthQueryResult = NonNullable<Awaited<ReturnType<typeof getTellerooByMonth>>>
+export type GetTellerooByMonthQueryError = ErrorType<void>
+
+
+/**
+ * @summary The same as telleroo-by-company for each of the last N UK months (oldest first), for Accounts > Profit & loss. Read from Supabase only.
+ */
+
+export function useGetTellerooByMonth<TData = Awaited<ReturnType<typeof getTellerooByMonth>>, TError = ErrorType<void>>(
+ params?: GetTellerooByMonthParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTellerooByMonth>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTellerooByMonthQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

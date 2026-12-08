@@ -186,6 +186,35 @@ paths:
           description: Invalid month
         "503":
           description: The database is not configured
+  /payments/telleroo-by-month:
+    get:
+      operationId: getTellerooByMonth
+      tags: [telleroo]
+      summary: The same as telleroo-by-company for each of the last N UK months (oldest first), for Accounts > Profit & loss. Read from Supabase only.
+      parameters:
+        - name: months
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+            default: 6
+      responses:
+        "200":
+          description: One entry per month
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  months:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TellerooByCompany"
+                required: [months]
+        "503":
+          description: The database is not configured
   /payments/telleroo-send:
     get:
       operationId: getTellerooSend
@@ -3691,7 +3720,12 @@ components:
                 type: number
               count:
                 type: integer
-            required: [tenantId, total, count]
+              notInXeroTotal:
+                description: The part paid against an invoice with no bill found in Xero (probably missing from Xero's profit and loss)
+                type: number
+              notInXeroCount:
+                type: integer
+            required: [tenantId, total, count, notInXeroTotal, notInXeroCount]
         unmatched:
           description: Payments whose reference didn't match a bill in any company (e.g. refunds)
           type: object
