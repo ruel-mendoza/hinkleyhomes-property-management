@@ -65,4 +65,9 @@ export interface PayRunCandidate {
      * @nullable
      */
   approvalBlock: string | null;
+  /**
+     * Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did
+     * @nullable
+     */
+  requestedBy: string | null;
 }

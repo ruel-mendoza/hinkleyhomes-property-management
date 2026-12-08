@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Download, Mail, PencilLine, Send, ShieldCheck, X } from "lucide-react";
 import { getGetBillApprovalsQueryKey, getGetPayRunCandidatesQueryKey, useApproveBills, useGetPayRunCandidates, type PayRunCandidate, type PayRunNotInXero, type TellerooBalance } from "@workspace/api-client-react";
@@ -81,6 +81,15 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
   const approvers = query.data?.approvers ?? [];
   const approveTest = query.data?.approvalMode !== "live";
   const canPick = (bill: PayRunCandidate) => payableNow(bill) && (approved(bill) || (canApprove && !bill.approvalBlock));
+  // Bills added to the pay run from the Inbox are ticked once, when they first show; unticking them sticks.
+  const autoTicked = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = bills.filter((bill) => bill.requestedBy && canPick(bill) && !autoTicked.current.has(key(bill)));
+    if (!fresh.length) return;
+    for (const bill of fresh) autoTicked.current.add(key(bill));
+    setPicked((current) => new Set([...current, ...fresh.map(key)]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bills, canApprove]);
 
   const toPay = bills.filter((bill) => payableNow(bill) && approved(bill));
   const toApprove = bills.filter((bill) => payableNow(bill) && !approved(bill));
@@ -194,6 +203,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
                             {bill.state === "ready" && !bill.bankMatchesInvoice && bill.bankKnown && <small className="hh-fin-sub">Telleroo has paid this account before.</small>}
                             {bill.tracker === "not_validated" && <small className="hh-fin-sub">Not tagged Red yet: the invoice email is tagged Red when it's paid here.</small>}
                           </>}
+                          {bill.requestedBy && <small className="hh-fin-sub">Added from the Inbox by {bill.requestedBy.split("@")[0]}.</small>}
                           {bill.approvedInApp && <small className="hh-fin-sub">Approved in the app by {bill.approvedInApp}.</small>}
                           {bill.checks.map((check) => <small key={check} className="hh-fin-sub warn">{check}</small>)}
                           {bill.warning && <small className="hh-fin-sub warn">{bill.warning}</small>}
@@ -302,7 +312,7 @@ function NotInXero({ notInXero, flash }: { notInXero: PayRunNotInXero[]; flash: 
           <tbody>
             {notInXero.map((invoice) => (
               <tr key={invoice.id}>
-                <td className="hh-chk-summary"><strong>{invoice.supplier ?? "Supplier not read"}</strong>{invoice.companyTag && <small className="hh-fin-sub">For {invoice.companyTag}</small>}</td>
+                <td className="hh-chk-summary"><strong>{invoice.supplier ?? "Supplier not read"}</strong>{invoice.companyTag && <small className="hh-fin-sub">For {invoice.companyTag}</small>}{invoice.requestedBy && <small className="hh-fin-sub">Added from the Inbox by {invoice.requestedBy.split("@")[0]}</small>}</td>
                 <td className="hh-chk-summary">{invoice.number ?? "No number read"}<small className="hh-fin-sub">Received {formatDate(invoice.receivedAt.slice(0, 10))}</small></td>
                 <td className="num">
                   {invoice.total === null

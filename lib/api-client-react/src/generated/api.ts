@@ -119,6 +119,7 @@ import type {
   OverdueReport,
   OwnerStatements,
   PayRunCandidates,
+  PayRunRequestResult,
   PayRuns,
   Performance,
   PresenceHeartbeat,
@@ -7318,6 +7319,154 @@ export const useSendIntakeCheckToDext = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSendIntakeCheckToDextMutationOptions(options));
+    }
+
+export const getAddIntakeCheckToPayRunUrl = (id: string,) => {
+
+
+
+
+  return `/api/invoices/intake-checks/${id}/pay-run`
+}
+
+/**
+ * @summary Adds a passed invoice to the next pay run. Tags its email Red (validated) in accounts@ and records who asked, so New pay run ticks the bill once it is in Xero. Refused when the invoice is already paid or in Telleroo. Audit-logged.
+ */
+export const addIntakeCheckToPayRun = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<PayRunRequestResult> => {
+
+  return customFetch<PayRunRequestResult>(getAddIntakeCheckToPayRunUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAddIntakeCheckToPayRunMutationKey = () => ['addIntakeCheckToPayRun'] as const;
+
+export const getAddIntakeCheckToPayRunMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addIntakeCheckToPayRun>>, TError,AddIntakeCheckToPayRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addIntakeCheckToPayRun>>, TError,AddIntakeCheckToPayRunMutationVariables, TContext> => {
+
+const mutationKey = getAddIntakeCheckToPayRunMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addIntakeCheckToPayRun>>, AddIntakeCheckToPayRunMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  addIntakeCheckToPayRun(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddIntakeCheckToPayRunMutationResult = NonNullable<Awaited<ReturnType<typeof addIntakeCheckToPayRun>>>
+
+    export type AddIntakeCheckToPayRunMutationError = ErrorType<void>
+    export type AddIntakeCheckToPayRunMutationVariables = {id: string}
+
+    /**
+ * @summary Adds a passed invoice to the next pay run. Tags its email Red (validated) in accounts@ and records who asked, so New pay run ticks the bill once it is in Xero. Refused when the invoice is already paid or in Telleroo. Audit-logged.
+ */
+export const useAddIntakeCheckToPayRun = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addIntakeCheckToPayRun>>, TError,AddIntakeCheckToPayRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addIntakeCheckToPayRun>>,
+        TError,
+        AddIntakeCheckToPayRunMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddIntakeCheckToPayRunMutationOptions(options));
+    }
+
+export const getRemoveIntakeCheckFromPayRunUrl = (id: string,) => {
+
+
+
+
+  return `/api/invoices/intake-checks/${id}/pay-run`
+}
+
+/**
+ * @summary Takes an invoice back out of the next pay run (the Red tag stays). Audit-logged.
+ */
+export const removeIntakeCheckFromPayRun = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<PayRunRequestResult> => {
+
+  return customFetch<PayRunRequestResult>(getRemoveIntakeCheckFromPayRunUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveIntakeCheckFromPayRunMutationKey = () => ['removeIntakeCheckFromPayRun'] as const;
+
+export const getRemoveIntakeCheckFromPayRunMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeIntakeCheckFromPayRun>>, TError,RemoveIntakeCheckFromPayRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeIntakeCheckFromPayRun>>, TError,RemoveIntakeCheckFromPayRunMutationVariables, TContext> => {
+
+const mutationKey = getRemoveIntakeCheckFromPayRunMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeIntakeCheckFromPayRun>>, RemoveIntakeCheckFromPayRunMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removeIntakeCheckFromPayRun(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveIntakeCheckFromPayRunMutationResult = NonNullable<Awaited<ReturnType<typeof removeIntakeCheckFromPayRun>>>
+
+    export type RemoveIntakeCheckFromPayRunMutationError = ErrorType<void>
+    export type RemoveIntakeCheckFromPayRunMutationVariables = {id: string}
+
+    /**
+ * @summary Takes an invoice back out of the next pay run (the Red tag stays). Audit-logged.
+ */
+export const useRemoveIntakeCheckFromPayRun = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeIntakeCheckFromPayRun>>, TError,RemoveIntakeCheckFromPayRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeIntakeCheckFromPayRun>>,
+        TError,
+        RemoveIntakeCheckFromPayRunMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveIntakeCheckFromPayRunMutationOptions(options));
     }
 
 export const getGetDextInboxesUrl = () => {

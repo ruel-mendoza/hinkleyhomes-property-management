@@ -28,4 +28,9 @@ export interface PayRunNotInXero {
      * @nullable
      */
   totalEnteredBy: string | null;
+  /**
+     * Who added it to the pay run from the Inbox, if anyone
+     * @nullable
+     */
+  requestedBy: string | null;
 }

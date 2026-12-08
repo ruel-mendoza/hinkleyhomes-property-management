@@ -6,6 +6,7 @@ import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-veri
 import { maskAccount, supplierKey } from "./bill-checks";
 import { billApprovals } from "./bill-approvals";
 import { companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type TrackerState } from "./pay-run-tracker";
+import { payRunRequestMatcher } from "./pay-run-requests";
 import { paidAccounts, payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
 
@@ -187,9 +188,9 @@ export async function payRunCandidates(staffEmail: string | null) {
   const pending = [...snapshot.bills.filter((bill) => bill.status === "SUBMITTED"), ...(snapshot.drafts ?? [])];
   const bills = [...snapshot.bills.filter((bill) => bill.status === "AUTHORISED"), ...pending];
   const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [ctx, readings, tracker, companiesOf, notInXero, approved, approvals] = await Promise.all([
+  const [ctx, readings, tracker, companiesOf, notInXero, approved, approvals, requests] = await Promise.all([
     payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), companyTagLookup(),
-    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(), billApprovals(staffEmail),
+    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(), billApprovals(staffEmail), payRunRequestMatcher(),
   ]);
   const approvalOf = new Map(approvals.bills.map((bill) => [billKey(bill.tenantId, bill.billId), bill]));
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
@@ -213,10 +214,11 @@ export async function payRunCandidates(staffEmail: string | null) {
           ...check, tracker: withApproval(track.state, approved.get(key)), approvedInApp: track.state === "not_validated" ? approved.get(key) ?? null : null, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyMismatch(bill, track, companiesOf)], emailLink: track.link,
           xeroStatus, xeroUrl: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.billId}`,
           approvalBlock: xeroStatus === "AUTHORISED" ? null : approval ? approval.blocks[0] ?? null : "Changed in Xero since the last read. Reload in a minute.",
+          requestedBy: requests.forBill(bill),
         };
       })
       .sort((a, b) => Number(payable(b.tracker)) - Number(payable(a.tracker)) || order[a.state] - order[b.state] || b.daysOverdue - a.daysOverdue || a.supplier.localeCompare(b.supplier)),
-    notInXero,
+    notInXero: notInXero.map(({ internetMessageId, ...row }) => ({ ...row, requestedBy: requests.forMessage(internetMessageId) })),
   };
 }
 
@@ -251,7 +253,7 @@ async function validatedNotInXero(xeroBills: { number: string | null; contactNam
     if (seen.has(dedupe)) continue; // the same invoice emailed twice: keep the newest
     seen.add(dedupe);
     out.push({
-      id: row.id, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total,
+      id: row.id, internetMessageId: row.internetMessageId, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total,
       companyTag: info.companies.map((company) => company.name).join(" and ") || null, emailLink: info.link, totalEnteredBy: row.totalEnteredBy,
     });
   }

@@ -348,3 +348,5 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 .hh-tsend-recent{padding:4px 17px 12px;font-size:13px;color:#a9b6c7}
 .hh-tsend-recent summary{cursor:pointer;color:#c6d1de}
 .hh-tsend-recent .hh-tfile-list{padding-left:16px;margin-top:8px}
+.hh-intake-link{display:block;font:inherit;font-size:12px;line-height:1.4;color:#79cdb0;background:none;border:0;padding:0;margin-top:2px;cursor:pointer;text-align:left;text-decoration:none}
+.hh-intake-link:hover{text-decoration:underline}

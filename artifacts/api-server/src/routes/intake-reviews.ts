@@ -17,6 +17,8 @@ import { aliasFixesFor, loadAliasLookup } from "../lib/intake-alias-fixes";
 import { clearResolvedIntakeReviews, intakeFilesFor, intakeReviewView, removeIntakeReview } from "../lib/intake-reviews";
 import { intakeTrackers } from "../lib/pay-run-tracker";
 import { dextForRows } from "../lib/dext";
+import { payRunRequestsFor } from "../lib/pay-run-requests";
+import { xeroStatusForRows } from "../lib/bills-in-xero";
 
 // Invoices page, "Inbox" and "For review" tabs: what the n8n intake check made
 // of each email to accounts@, and the ones it could not pass or bounce on its
@@ -75,6 +77,10 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
       const info = trackers.byMessage.get(messageId);
       return info ? { dext: info.dext, tenantIds: info.companies.map((company) => company.tenantId) } : undefined;
     }).catch((error: unknown) => { req.log.warn({ err: error }, "Send to Dext details could not be read"); return () => ({ dextTenantId: null, dextSent: null }); });
+    const payRunOf = await payRunRequestsFor(rows.map(({ row }) => row.internetMessageId))
+      .catch((error: unknown) => { req.log.warn({ err: error }, "Pay run requests could not be read"); return () => null; });
+    const xeroOf = await xeroStatusForRows(rows.filter(({ row }) => row.verdict !== "not_invoice").map(({ row }) => row))
+      .catch((error: unknown) => { req.log.warn({ err: error }, "Inbox: Xero status could not be read"); return () => null; });
     const fixed = bounces.filter((row) => aliasFixesFor(row, lookup).fixedByAlias).length;
     const counts = { ...Object.fromEntries(VERDICTS.map((key) => [key, counted.find((row) => row.verdict === key)?.n ?? 0])), fixed } as Record<string, number>;
     counts.bounce = Math.max(0, counts.bounce - fixed);
@@ -100,6 +106,8 @@ router.get("/invoices/intake-checks", async (req, res): Promise<void> => {
         emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
         companyTag: trackers.byMessage.get(row.internetMessageId)?.companies.map((company) => company.name).join(" and ") || null,
         ...dextOf(row),
+        payRun: payRunOf(row.internetMessageId),
+        xero: row.verdict === "not_invoice" ? null : xeroOf(row),
       })),
       counts,
       trackerError: trackers.error,

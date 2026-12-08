@@ -713,3 +713,23 @@ export const dextSendsTable = pgTable(
   },
   (t) => [uniqueIndex("dext_sends_message_uq").on(t.internetMessageId), index("dext_sends_sent_at_idx").on(t.sentAt)],
 ).enableRLS();
+
+// --- Add to pay run (Supplier bills > Inbox, 8 Dec 2026) ------------------------
+// Staff mark a passed invoice for the next pay run straight from the Inbox. The
+// invoice email is tagged Red (validated) in accounts@, and New pay run ticks the
+// bill for them once it's in Xero (matched by invoice number, or the In Xero
+// match). Keyed by the email's Internet message id, like dext_sends.
+export const payRunRequestsTable = pgTable(
+  "pay_run_requests",
+  {
+    id: id(),
+    internetMessageId: text("internet_message_id").notNull(),
+    intakeCheckId: uuid("intake_check_id"),
+    supplierName: text("supplier_name"),
+    invoiceNumber: text("invoice_number"),
+    total: money("total"),
+    requestedBy: text("requested_by").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("pay_run_requests_message_uq").on(t.internetMessageId), index("pay_run_requests_created_idx").on(t.createdAt)],
+).enableRLS();

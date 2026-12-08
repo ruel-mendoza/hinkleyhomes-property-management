@@ -9,6 +9,8 @@ import type { DextSent } from './dextSent';
 import type { IntakeAliasFix } from './intakeAliasFix';
 import type { IntakeFile } from './intakeFile';
 import type { IntakeTracker } from './intakeTracker';
+import type { IntakeXeroBill } from './intakeXeroBill';
+import type { PayRunRequest } from './payRunRequest';
 
 export interface IntakeCheck {
   id: string;
@@ -60,4 +62,8 @@ export interface IntakeCheck {
   dextTenantId: string | null;
   /** When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent */
   dextSent: DextSent | null;
+  /** When the invoice was added to the pay run from the Inbox; null when it wasn't */
+  payRun: PayRunRequest | null;
+  /** The invoice's bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn't in Xero yet */
+  xero: IntakeXeroBill | null;
 }

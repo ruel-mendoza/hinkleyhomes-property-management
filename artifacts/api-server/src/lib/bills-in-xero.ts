@@ -130,3 +130,30 @@ export async function setInvoiceTotal(id: string, total: number, staffEmail: str
   await getDb().update(t).set({ totalGross: value, totalEnteredBy: staffEmail ?? "staff", totalEnteredAt: new Date() }).where(eq(t.id, id));
   return { before: row.totalGross === null ? null : Number(row.totalGross), after: Number(value) };
 }
+
+// Supplier bills > Inbox: where each invoice is in Xero (draft, awaiting approval,
+// approved or paid), with the same match as the In Xero list and no Xero reads.
+export async function xeroStatusForRows(rows: { id: string; supplierName: string | null; invoiceNumber: string | null; totalGross: string | null }[]) {
+  const numbered = rows.filter((row) => invoiceKey(row.invoiceNumber ?? ""));
+  const keys = [...new Set(numbered.map((row) => invoiceKey(row.invoiceNumber!)))];
+  const [snapshot, history, saved] = await Promise.all([
+    savedReceivablesSnapshot(),
+    keys.length ? xeroBillsNumbered(keys) : Promise.resolve([] as XeroBill[]),
+    rows.length ? getDb().select().from(invoiceXeroMatchesTable).where(inArray(invoiceXeroMatchesTable.intakeCheckId, rows.map((row) => row.id))) : Promise.resolve([]),
+  ]);
+  const open: XeroBill[] = [...snapshot.bills, ...(snapshot.drafts ?? [])].map((bill) => ({
+    source: "snapshot", xeroBillId: bill.billId, company: bill.company, supplierName: bill.contactName, billNumber: bill.number, total: bill.total, status: bill.status,
+  }));
+  const openIds = new Set(open.map((bill) => bill.xeroBillId.toLowerCase()));
+  const bills = [...open, ...history.filter((bill) => !openIds.has(bill.xeroBillId.toLowerCase()))];
+  const savedOf = new Map(saved.map((row) => [row.intakeCheckId, row]));
+  return (row: { id: string; supplierName: string | null; invoiceNumber: string | null; totalGross: string | null }) => {
+    const live = row.invoiceNumber ? findXeroBill({ invoiceNumber: row.invoiceNumber, supplierName: row.supplierName, total: row.totalGross }, bills) : null;
+    const old = savedOf.get(row.id);
+    const billId = live?.xeroBillId ?? old?.xeroBillId;
+    if (!billId) return null;
+    const raw = live?.status ?? old?.xeroStatus ?? null;
+    const status: Status = raw && (STATUSES as string[]).includes(raw) ? (raw as Status) : "DRAFT";
+    return { status, company: live?.company ?? old?.company ?? null, url: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${billId}` };
+  };
+}

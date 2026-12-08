@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Send, Settings2, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, FileText, Link2, Mail, Plus, RefreshCw, Search, Send, Settings2, Trash2, Wallet, X } from "lucide-react";
 import { TabNote } from "./TabNote";
 import {
   getGetIntakeFallbackStatusQueryKey,
   getListIntakeChecksQueryKey,
   getListIntakeReviewsQueryKey,
   getGetDextInboxesQueryKey,
+  getGetPayRunCandidatesQueryKey,
+  useAddIntakeCheckToPayRun,
+  useRemoveIntakeCheckFromPayRun,
   useClearNotInvoiceIntakeChecks,
   useGetDextInboxes,
   useSendIntakeCheckToDext,
@@ -51,6 +54,8 @@ const TRACKER: Record<IntakeTracker, [string, string]> = {
   paid: ["Paid", "paid"],
   unknown: ["Tags not read", "na"],
 };
+// Where the invoice's bill is in Xero. Awaiting approval links to To approve.
+const XERO_STATUS: Record<string, string> = { DRAFT: "Draft in Xero", SUBMITTED: "Awaiting approval in Xero", AUTHORISED: "Approved in Xero", PAID: "Paid in Xero" };
 const TRACKER_FILTERS: IntakeTracker[] = ["not_validated", "validated", "telleroo", "paid"];
 // Invoices still to forward to Dext: passed, fixed by alias or validated (Red tag), not yet paid, and not already sent or tagged Dext.
 // A bounce fixed by an alias comes back as verdict "bounce" with fixedByAlias set.
@@ -71,6 +76,8 @@ export function groupByInvoice<T extends IntakeCheck>(rows: T[]): { row: T; time
   return out;
 }
 // Invoices (not emails) still to send to Dext, so the count matches the rows the list shows.
+// A passed (or fixed, or Red-tagged) invoice not yet paid or in Telleroo: it can be sent to Dext and added to the pay run.
+const actionable = (row: IntakeCheck) => row.verdict !== "not_invoice" && (row.verdict === "pass" || row.fixedByAlias || row.tracker === "validated") && row.tracker !== "paid" && row.tracker !== "telleroo";
 export const dextTodoInvoices = (rows: IntakeCheck[]) => groupByInvoice(rows.filter(needsDext)).length;
 const ACTION: Record<string, string> = {
   shadow_proposed: "Shadow mode: you were sent the request instead",
@@ -105,6 +112,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
   const [clearing, setClearing] = useState(false);
   const [addingAlias, setAddingAlias] = useState<IntakeAliasFix | null>(null);
   const [sending, setSending] = useState<IntakeCheck | null>(null);
+  const [paying, setPaying] = useState<IntakeCheck | null>(null);
   const [dextSetup, setDextSetup] = useState(false);
   const dext = useGetDextInboxes({ query: { queryKey: getGetDextInboxesQueryKey(), staleTime: 5 * 60_000 } });
   const dextReady = dext.data?.inboxes.filter((inbox) => inbox.address) ?? [];
@@ -205,13 +213,26 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
                         <td className="hh-chk-summary">
                           {row.verdict === "not_invoice" ? <small className="hh-fin-sub">—</small> : <span className={`status ${TRACKER[row.tracker][1]}`}>{TRACKER[row.tracker][0]}</span>}
                           {row.verdict !== "not_invoice" && row.companyTag && <small className="hh-fin-sub" title="The company tag on the email in accounts@">For {row.companyTag}</small>}
+                          {row.xero ? (
+                            row.xero.status === "SUBMITTED"
+                              ? <button type="button" className="hh-intake-link" onClick={() => setParams({ tab: "approve" })} title="Open To approve">{XERO_STATUS.SUBMITTED}{row.xero.company ? ` · ${row.xero.company}` : ""}</button>
+                              : <a className="hh-intake-link" href={row.xero.url} target="_blank" rel="noreferrer noopener" title="Open the bill in Xero">{XERO_STATUS[row.xero.status]}{row.xero.company ? ` · ${row.xero.company}` : ""}</a>
+                          ) : actionable(row) && <small className="hh-fin-sub">Not in Xero yet</small>}
+                          {row.payRun && <small className="hh-fin-sub">Added to the pay run by {row.payRun.requestedBy.split("@")[0]}</small>}
                           {row.dextSent && <small className="hh-fin-sub">{row.dextSent.sentAt ? `Sent to ${row.dextSent.company ? `${row.dextSent.company}'s ` : ""}Dext ${when(row.dextSent.sentAt)}${row.dextSent.sentBy ? ` by ${row.dextSent.sentBy.split("@")[0]}` : ""}` : "Tagged Dext"}</small>}
+                          {actionable(row) && (
+                            <span className="hh-intake-fixes">
+                              {!row.dextSent && dext.data && <button type="button" className="hh-intake-fix" onClick={() => setSending(row)} data-testid="button-intake-dext"><Send size={12} aria-hidden="true" /> Send to Dext</button>}
+                              {!row.payRun && <button type="button" className="hh-intake-fix" onClick={() => setPaying(row)} data-testid="button-intake-pay-run"><Wallet size={12} aria-hidden="true" /> Add to pay run</button>}
+                            </span>
+                          )}
                         </td>
                       )}
                       <td>
                         <span className="hh-intake-files">
                           {row.files.length > 0 && <InvoiceFileLinks files={row.files} />}
-                          {row.verdict !== "not_invoice" && dext.data && <button type="button" className="icon-btn" onClick={() => setSending(row)} title={row.dextSent ? "Already sent to Dext: send again" : "Send to Dext"} aria-label="Send to Dext" data-testid="button-send-to-dext"><Send size={15} aria-hidden="true" /></button>}
+                          {row.payRun && <button type="button" className="icon-btn" onClick={() => setPaying(row)} title="In the next pay run: take it out" aria-label="Take out of the pay run" data-testid="button-intake-pay-run-remove"><Wallet size={15} aria-hidden="true" /></button>}
+                          {row.verdict !== "not_invoice" && dext.data && (row.dextSent || !actionable(row)) && <button type="button" className="icon-btn" onClick={() => setSending(row)} title={row.dextSent ? "Already sent to Dext: send again" : "Send to Dext"} aria-label="Send to Dext" data-testid="button-send-to-dext"><Send size={15} aria-hidden="true" /></button>}
                           {row.emailLink && <a className="icon-btn" href={row.emailLink} target="_blank" rel="noreferrer noopener" title="Open the email in accounts@" aria-label="Open the email in accounts@"><Mail size={15} aria-hidden="true" /></a>}
                           {!row.files.length && !row.emailLink && (row.verdict === "not_invoice" || !dext.data) && <small className="hh-fin-sub">—</small>}
                         </span>
@@ -233,6 +254,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
       {addingAlias?.kind === "company" && <CompanyAliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}
       {addingAlias?.kind === "spelling" && <AliasModal alias={null} initialText={addingAlias.text} onClose={() => setAddingAlias(null)} onDone={aliasAdded} />}
       {sending && dext.data && <SendToDextModal row={sending} inboxes={dext.data} onClose={() => setSending(null)} onDone={(message) => { setSending(null); void queryClient.invalidateQueries({ queryKey: getListIntakeChecksQueryKey() }); flash(message); }} />}
+      {paying && <PayRunModal row={paying} inboxes={dext.data ?? null} onClose={() => setPaying(null)} onDone={(message) => { setPaying(null); void queryClient.invalidateQueries({ queryKey: getListIntakeChecksQueryKey() }); void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() }); flash(message); }} />}
       {dextSetup && dext.data && <DextAddressesModal data={dext.data} onClose={() => setDextSetup(false)} onDone={(message) => { setDextSetup(false); flash(message); }} />}
       {clearing && counts && <ClearNotInvoicesModal count={counts.not_invoice} onClose={() => setClearing(false)} onDone={(message) => { setClearing(false); flash(message); }} />}
     </>
@@ -372,6 +394,65 @@ function SendToDextModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; 
       {again && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> {row.dextSent?.sentAt ? `Already sent to Dext ${when(row.dextSent.sentAt)}${row.dextSent.sentBy ? ` by ${row.dextSent.sentBy}` : ""}.` : "The email is already tagged Dext."} Only send it again if Dext didn't get it, or Xero may get the bill twice.</p>}
       {send.isError && <p className="hh-field-error" role="alert">{errorText(send.error)}</p>}
       <p className="hh-fin-foot">The original email and its attachments are forwarded from accounts@ and tagged Dext there. Your name is kept in the audit log.</p>
+    </ModalShell>
+  );
+}
+
+// Adds a passed invoice to the next pay run: its email is tagged Red in accounts@
+// and New pay run ticks the bill once it's in Xero. An invoice not yet sent to
+// Dext can be sent at the same time, as it has to be in Xero before it's paid.
+function PayRunModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; inboxes: DextInboxes | null; onClose: () => void; onDone: (message: string) => void }) {
+  const removing = !!row.payRun;
+  const usable = inboxes?.inboxes.filter((inbox) => inbox.address) ?? [];
+  const canDext = !removing && !row.dextSent && usable.length > 0;
+  const suggested = usable.find((inbox) => inbox.tenantId === row.dextTenantId);
+  const [alsoDext, setAlsoDext] = useState(canDext);
+  const [tenantId, setTenantId] = useState(suggested?.tenantId ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const add = useAddIntakeCheckToPayRun();
+  const remove = useRemoveIntakeCheckFromPayRun();
+  const dextSend = useSendIntakeCheckToDext();
+  const busy = add.isPending || remove.isPending || dextSend.isPending;
+  const invoice = [row.supplierName, row.invoiceNumber, row.total !== null ? pence.format(row.total) : null].filter(Boolean).join(" · ") || row.subject || "This email";
+  const submit = async () => {
+    setError(null);
+    try {
+      if (removing) { await remove.mutateAsync({ id: row.id }); onDone("Taken out of the pay run. The Red tag stays on the email."); return; }
+      const sent = canDext && alsoDext && tenantId ? await dextSend.mutateAsync({ id: row.id, data: { tenantId, again: false } }) : null;
+      const result = await add.mutateAsync({ id: row.id });
+      onDone(["Added to the pay run", result.tagged ? "tagged Red in accounts@" : null, sent ? `sent to ${sent.company}'s Dext` : null].filter(Boolean).join(", ") + ".");
+    } catch (failure) { setError(errorText(failure)); }
+  };
+  return (
+    <ModalShell
+      title={removing ? "Take out of the pay run" : "Add to pay run"}
+      caption={invoice}
+      onClose={onClose}
+      onSubmit={(event) => { event.preventDefault(); void submit(); }}
+      testId="modal-intake-pay-run"
+      footer={<>
+        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="submit" className="button primary" disabled={busy || (canDext && alsoDext && !tenantId)}>{busy ? "Saving…" : removing ? "Take it out" : alsoDext && canDext ? "Send to Dext and add" : "Add to pay run"}</button>
+      </>}
+    >
+      {removing ? (
+        <p className="hh-chk-summary">Added by {row.payRun?.requestedBy} on {when(row.payRun?.requestedAt ?? "")}. It won't be ticked in New pay run any more. The Red tag stays on the email.</p>
+      ) : (
+        <p className="hh-chk-summary">The invoice email is tagged Red in accounts@. Once the bill is in Xero, it's ticked for you in New pay run. Until then it waits under Needs a check, Not in Xero yet. Telleroo's approval is still the final check.</p>
+      )}
+      {canDext && (
+        <div className="field">
+          <label className="hh-fin-check"><input type="checkbox" checked={alsoDext} onChange={(event) => setAlsoDext(event.target.checked)} /> Send it to Dext too, so it gets into Xero</label>
+          {alsoDext && (
+            <select value={tenantId} onChange={(event) => setTenantId(event.target.value)} aria-label="Which company's Dext?">
+              <option value="">Choose a company</option>
+              {usable.map((inbox) => <option key={inbox.tenantId} value={inbox.tenantId}>{inbox.company}</option>)}
+            </select>
+          )}
+        </div>
+      )}
+      {error && <p className="hh-field-error" role="alert">{error}</p>}
+      <p className="hh-fin-foot">Your name is kept in the audit log.</p>
     </ModalShell>
   );
 }

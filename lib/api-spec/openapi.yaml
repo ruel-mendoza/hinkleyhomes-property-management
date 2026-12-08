@@ -1877,6 +1877,53 @@ paths:
           description: Inbox log row or email not found
         "503":
           description: Database or Microsoft 365 is not configured
+  /invoices/intake-checks/{id}/pay-run:
+    post:
+      operationId: addIntakeCheckToPayRun
+      tags: [xero]
+      summary: Adds a passed invoice to the next pay run. Tags its email Red (validated) in accounts@ and records who asked, so New pay run ticks the bill once it is in Xero. Refused when the invoice is already paid or in Telleroo. Audit-logged.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayRunRequestResult"
+        "400":
+          description: Already paid, in Telleroo or not an invoice
+        "404":
+          description: Inbox log row not found
+        "503":
+          description: Database is not configured
+    delete:
+      operationId: removeIntakeCheckFromPayRun
+      tags: [xero]
+      summary: Takes an invoice back out of the next pay run (the Red tag stays). Audit-logged.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayRunRequestResult"
+        "404":
+          description: Inbox log row not found
+        "503":
+          description: Database is not configured
   /invoices/dext-inboxes:
     get:
       operationId: getDextInboxes
@@ -3623,7 +3670,10 @@ components:
         totalEnteredBy:
           description: The staff member who typed the amount in, when it wasn't read from the invoice
           type: ["string", "null"]
-      required: [id, receivedAt, supplier, number, total, companyTag, emailLink, totalEnteredBy]
+        requestedBy:
+          description: Who added it to the pay run from the Inbox, if anyone
+          type: ["string", "null"]
+      required: [id, receivedAt, supplier, number, total, companyTag, emailLink, totalEnteredBy, requestedBy]
     PayRunCandidate:
       type: object
       properties:
@@ -3688,7 +3738,10 @@ components:
         approvalBlock:
           description: For a bill not approved in Xero, why it can't be approved from the app; null when it can
           type: ["string", "null"]
-      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, bankKnown, emailLink, xeroStatus, xeroUrl, approvalBlock]
+        requestedBy:
+          description: Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did
+          type: ["string", "null"]
+      required: [tenantId, billId, company, supplier, number, dueDate, daysOverdue, amount, state, reason, warning, account, alertId, tracker, checks, bankMatchesInvoice, bankKnown, emailLink, xeroStatus, xeroUrl, approvalBlock, requestedBy]
     PayeeCheck:
       type: object
       properties:
@@ -6512,7 +6565,47 @@ components:
           oneOf:
             - $ref: "#/components/schemas/DextSent"
             - type: "null"
-      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink, companyTag, dextTenantId, dextSent]
+        payRun:
+          description: When the invoice was added to the pay run from the Inbox; null when it wasn't
+          oneOf:
+            - $ref: "#/components/schemas/PayRunRequest"
+            - type: "null"
+        xero:
+          description: The invoice's bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn't in Xero yet
+          oneOf:
+            - $ref: "#/components/schemas/IntakeXeroBill"
+            - type: "null"
+      required: [id, processedAt, senderEmail, subject, supplierName, invoiceNumber, invoiceDate, total, billTo, verdict, issueCodes, action, checkedBy, files, aliasFixes, fixedByAlias, tracker, emailLink, companyTag, dextTenantId, dextSent, payRun, xero]
+    IntakeXeroBill:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [DRAFT, SUBMITTED, AUTHORISED, PAID]
+        company:
+          type: ["string", "null"]
+        url:
+          type: string
+      required: [status, company, url]
+    PayRunRequest:
+      type: object
+      properties:
+        requestedBy:
+          type: string
+        requestedAt:
+          type: string
+      required: [requestedBy, requestedAt]
+    PayRunRequestResult:
+      type: object
+      properties:
+        payRun:
+          oneOf:
+            - $ref: "#/components/schemas/PayRunRequest"
+            - type: "null"
+        tagged:
+          description: Whether the invoice email was tagged Red in accounts@ just now
+          type: boolean
+      required: [payRun, tagged]
     DextSent:
       type: object
       properties:

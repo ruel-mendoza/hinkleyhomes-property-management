@@ -865,6 +865,11 @@ export interface PayRunCandidate {
      * @nullable
      */
   approvalBlock: string | null;
+  /**
+     * Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did
+     * @nullable
+     */
+  requestedBy: string | null;
 }
 
 export interface PayRunNotInXero {
@@ -889,6 +894,11 @@ export interface PayRunNotInXero {
      * @nullable
      */
   totalEnteredBy: string | null;
+  /**
+     * Who added it to the pay run from the Inbox, if anyone
+     * @nullable
+     */
+  requestedBy: string | null;
 }
 
 export interface PayRunCandidates {
@@ -3742,6 +3752,28 @@ export interface DextSent {
   times: number;
 }
 
+export interface PayRunRequest {
+  requestedBy: string;
+  requestedAt: string;
+}
+
+export type IntakeXeroBillStatus = typeof IntakeXeroBillStatus[keyof typeof IntakeXeroBillStatus];
+
+
+export const IntakeXeroBillStatus = {
+  DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
+  AUTHORISED: 'AUTHORISED',
+  PAID: 'PAID',
+} as const;
+
+export interface IntakeXeroBill {
+  status: IntakeXeroBillStatus;
+  /** @nullable */
+  company: string | null;
+  url: string;
+}
+
 export interface IntakeCheck {
   id: string;
   processedAt: string;
@@ -3792,6 +3824,16 @@ export interface IntakeCheck {
   dextTenantId: string | null;
   /** When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent */
   dextSent: DextSent | null;
+  /** When the invoice was added to the pay run from the Inbox; null when it wasn't */
+  payRun: PayRunRequest | null;
+  /** The invoice's bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn't in Xero yet */
+  xero: IntakeXeroBill | null;
+}
+
+export interface PayRunRequestResult {
+  payRun: PayRunRequest | null;
+  /** Whether the invoice email was tagged Red in accounts@ just now */
+  tagged: boolean;
 }
 
 export interface DextSendInput {

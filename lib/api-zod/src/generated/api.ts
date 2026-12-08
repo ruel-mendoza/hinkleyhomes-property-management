@@ -97,7 +97,8 @@ export const GetPayRunCandidatesResponse = zod.object({
   "emailLink": zod.string().nullable().describe('Outlook link to the invoice email in accounts@'),
   "xeroStatus": zod.enum(['AUTHORISED', 'SUBMITTED', 'DRAFT']).describe('AUTHORISED (approved), SUBMITTED (awaiting approval) or DRAFT. Bills not approved are approved in Xero before they go in a pay run'),
   "xeroUrl": zod.string(),
-  "approvalBlock": zod.string().nullable().describe('For a bill not approved in Xero, why it can\'t be approved from the app; null when it can')
+  "approvalBlock": zod.string().nullable().describe('For a bill not approved in Xero, why it can\'t be approved from the app; null when it can'),
+  "requestedBy": zod.string().nullable().describe('Who added the invoice to the pay run from the Inbox (the bill is ticked for them); null when nobody did')
 })).describe('Every unpaid supplier bill in Xero (approved, awaiting approval or draft)'),
   "notInXero": zod.array(zod.object({
   "id": zod.string().describe('The intake check\'s id for the email'),
@@ -107,7 +108,8 @@ export const GetPayRunCandidatesResponse = zod.object({
   "total": zod.number().nullable(),
   "companyTag": zod.string().nullable().describe('The blue company tag on the email, if any'),
   "emailLink": zod.string().nullable(),
-  "totalEnteredBy": zod.string().nullable().describe('The staff member who typed the amount in, when it wasn\'t read from the invoice')
+  "totalEnteredBy": zod.string().nullable().describe('The staff member who typed the amount in, when it wasn\'t read from the invoice'),
+  "requestedBy": zod.string().nullable().describe('Who added it to the pay run from the Inbox, if anyone')
 })).describe('Invoices the intake check caught in the last 60 days that are validated (Red) in accounts@ but have no unpaid bill in Xero with the same invoice number')
 })
 
@@ -2726,7 +2728,16 @@ export const ListIntakeChecksResponse = zod.object({
   "sentBy": zod.string().nullable(),
   "sentAt": zod.string().nullable(),
   "times": zod.number().int()
-}),zod.null()]).describe('When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent')
+}),zod.null()]).describe('When the email was sent to Dext from the app, or tagged Dext in accounts@; null when not sent'),
+  "payRun": zod.union([zod.object({
+  "requestedBy": zod.string(),
+  "requestedAt": zod.string()
+}),zod.null()]).describe('When the invoice was added to the pay run from the Inbox; null when it wasn\'t'),
+  "xero": zod.union([zod.object({
+  "status": zod.enum(['DRAFT', 'SUBMITTED', 'AUTHORISED', 'PAID']),
+  "company": zod.string().nullable(),
+  "url": zod.string()
+}),zod.null()]).describe('The invoice\'s bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn\'t in Xero yet')
 })),
   "counts": zod.object({
   "pass": zod.number().int(),
@@ -3293,6 +3304,38 @@ export const SendIntakeCheckToDextResponse = zod.object({
   "address": zod.string(),
   "sentAt": zod.string(),
   "tagged": zod.boolean().describe('Whether the email in accounts@ was tagged Dext')
+})
+
+
+/**
+ * @summary Adds a passed invoice to the next pay run. Tags its email Red (validated) in accounts@ and records who asked, so New pay run ticks the bill once it is in Xero. Refused when the invoice is already paid or in Telleroo. Audit-logged.
+ */
+export const AddIntakeCheckToPayRunParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const AddIntakeCheckToPayRunResponse = zod.object({
+  "payRun": zod.union([zod.object({
+  "requestedBy": zod.string(),
+  "requestedAt": zod.string()
+}),zod.null()]),
+  "tagged": zod.boolean().describe('Whether the invoice email was tagged Red in accounts@ just now')
+})
+
+
+/**
+ * @summary Takes an invoice back out of the next pay run (the Red tag stays). Audit-logged.
+ */
+export const RemoveIntakeCheckFromPayRunParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const RemoveIntakeCheckFromPayRunResponse = zod.object({
+  "payRun": zod.union([zod.object({
+  "requestedBy": zod.string(),
+  "requestedAt": zod.string()
+}),zod.null()]),
+  "tagged": zod.boolean().describe('Whether the invoice email was tagged Red in accounts@ just now')
 })
 
 
