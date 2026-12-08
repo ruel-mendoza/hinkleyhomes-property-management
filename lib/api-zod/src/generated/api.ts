@@ -2795,7 +2795,9 @@ export const ListIntakeChecksResponse = zod.object({
   "xero": zod.union([zod.object({
   "status": zod.enum(['DRAFT', 'SUBMITTED', 'AUTHORISED', 'PAID']),
   "company": zod.string().nullable(),
-  "url": zod.string()
+  "url": zod.string(),
+  "paidOn": zod.coerce.date().nullish().describe('When the bill was paid in Xero, if that was in the last 14 days (the Xero snapshot\'s recent payments).'),
+  "paidFrom": zod.string().nullish().describe('The Xero bank account it was paid from, with paidOn.')
 }),zod.null()]).describe('The invoice\'s bill in Xero (from the saved Xero copy and the daily match, no Xero reads); null when it isn\'t in Xero yet')
 })),
   "counts": zod.object({

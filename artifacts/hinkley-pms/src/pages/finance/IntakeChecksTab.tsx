@@ -220,7 +220,7 @@ export function IntakeChecksTab({ get, setParams, flash }: { get: (key: string) 
                           {row.xero ? (
                             row.xero.status === "SUBMITTED"
                               ? <button type="button" className="hh-intake-link" onClick={() => setParams({ tab: "approve" })} title="Open To approve">{XERO_STATUS.SUBMITTED}{row.xero.company ? ` · ${row.xero.company}` : ""}</button>
-                              : <a className="hh-intake-link" href={row.xero.url} target="_blank" rel="noreferrer noopener" title="Open the bill in Xero">{XERO_STATUS[row.xero.status]}{row.xero.company ? ` · ${row.xero.company}` : ""}</a>
+                              : <a className="hh-intake-link" href={row.xero.url} target="_blank" rel="noreferrer noopener" title={row.xero.paidFrom ? `Paid from ${row.xero.paidFrom}. Open the bill in Xero` : "Open the bill in Xero"}>{XERO_STATUS[row.xero.status]}{row.xero.paidOn ? ` ${new Date(row.xero.paidOn).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}{row.xero.company ? ` · ${row.xero.company}` : ""}</a>
                           ) : actionable(row) && <small className="hh-fin-sub">Not in Xero yet</small>}
                           {row.payRun && <small className="hh-fin-sub">Added to the pay run by {row.payRun.requestedBy.split("@")[0]}</small>}
                           {row.dextSent && <small className="hh-fin-sub">{row.dextSent.sentAt ? `Sent to ${row.dextSent.company ? `${row.dextSent.company}'s ` : ""}Dext ${when(row.dextSent.sentAt)}${row.dextSent.sentBy ? ` by ${row.dextSent.sentBy.split("@")[0]}` : ""}` : "Tagged Dext"}</small>}

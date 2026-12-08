@@ -11,7 +11,7 @@ import { logger } from "./logger";
 // snapshot (not set up yet, or older than 24 hours). Staff can ask for a refresh
 // (one execution, at most once every 5 minutes for everyone).
 
-export type XeroDataset = "sales_open" | "bills_open" | "bank_transactions" | "payments" | "bank_accounts" | "bank_summary" | "profit_and_loss";
+export type XeroDataset = "sales_open" | "bills_open" | "bank_transactions" | "payments" | "payments_recent" | "bank_accounts" | "bank_summary" | "profit_and_loss";
 export type SnapshotData = { data: unknown; params: Record<string, unknown>; fetchedAt: Date };
 
 const MAX_AGE_MS = 24 * 60 * 60_000;
@@ -19,7 +19,7 @@ const READ_CACHE_MS = 60_000;
 const REFRESH_EVERY_MS = 5 * 60_000;
 const REFRESH_TRIGGER = "snapshot_refresh";
 const DATASET_LABELS: Record<string, string> = {
-  sales_open: "invoices", bills_open: "bills", bank_transactions: "bank transactions", payments: "payments",
+  sales_open: "invoices", bills_open: "bills", bank_transactions: "bank transactions", payments: "payments", payments_recent: "recent payments",
   bank_accounts: "bank accounts", bank_summary: "bank balances", profit_and_loss: "profit and loss",
 };
 

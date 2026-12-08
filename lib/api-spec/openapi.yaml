@@ -6678,6 +6678,13 @@ components:
           type: ["string", "null"]
         url:
           type: string
+        paidOn:
+          type: ["string", "null"]
+          format: date
+          description: When the bill was paid in Xero, if that was in the last 14 days (the Xero snapshot's recent payments).
+        paidFrom:
+          type: ["string", "null"]
+          description: The Xero bank account it was paid from, with paidOn.
       required: [status, company, url]
     PayRunRequest:
       type: object

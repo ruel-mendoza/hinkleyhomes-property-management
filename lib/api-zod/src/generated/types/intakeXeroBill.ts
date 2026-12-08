@@ -12,4 +12,14 @@ export interface IntakeXeroBill {
   /** @nullable */
   company: string | null;
   url: string;
+  /**
+     * When the bill was paid in Xero, if that was in the last 14 days (the Xero snapshot's recent payments).
+     * @nullable
+     */
+  paidOn?: Date | null;
+  /**
+     * The Xero bank account it was paid from, with paidOn.
+     * @nullable
+     */
+  paidFrom?: string | null;
 }

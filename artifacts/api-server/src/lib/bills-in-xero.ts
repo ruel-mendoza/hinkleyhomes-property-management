@@ -3,12 +3,14 @@ import { billCodingReviewsTable, billDraftWritesTable, getDb, integrationSyncRun
 import { savedReceivablesSnapshot } from "../routes/receivables";
 import { findXeroBill, invoiceKey, xeroBillsNumbered, type XeroBill } from "./intake-reviews";
 import { intakeTrackers } from "./pay-run-tracker";
+import { paidBillsAsXero, recentBillPayments } from "./xero-payments";
 
 // Supplier bills > Bill coding > In Xero: every invoice caught in accounts@ in the
 // last 90 days, checked against Xero's bills with the same rule For review uses
 // (same invoice number, and the same supplier or total). Xero's bills come from
 // the open bills in the Xero snapshot (current status: draft, awaiting approval,
-// approved) and the daily checks' bill history (incl. paid); voided and deleted
+// approved), bills paid in Xero in the last 14 days (same snapshot) and the daily
+// checks' bill history (incl. paid); voided and deleted
 // bills don't count. No extra Xero reads: only the saved snapshot (or the one already
 // in memory) is used, never a live read (4 Dec 2026), so opening Bill coding or the
 // hourly draft bills run costs no n8n executions.
@@ -38,13 +40,8 @@ export async function billsInXero() {
   });
 
   const keys = [...new Set(invoices.map((row) => invoiceKey(row.invoiceNumber!)))];
-  const [snapshot, history, trackers] = await Promise.all([savedReceivablesSnapshot(), keys.length ? xeroBillsNumbered(keys) : Promise.resolve([] as XeroBill[]), intakeTrackers(invoices)]);
-  // Open bills first, so their current status wins over an older history row.
-  const open: XeroBill[] = [...snapshot.bills, ...(snapshot.drafts ?? [])].map((bill) => ({
-    source: "snapshot", xeroBillId: bill.billId, company: bill.company, supplierName: bill.contactName, billNumber: bill.number, total: bill.total, status: bill.status,
-  }));
-  const openIds = new Set(open.map((bill) => bill.xeroBillId.toLowerCase()));
-  const bills = [...open, ...history.filter((bill) => !openIds.has(bill.xeroBillId.toLowerCase()))];
+  const [snapshot, history, trackers, paid] = await Promise.all([savedReceivablesSnapshot(), keys.length ? xeroBillsNumbered(keys) : Promise.resolve([] as XeroBill[]), intakeTrackers(invoices), recentBillPayments()]);
+  const bills = currentBills(snapshot, paid, history);
 
   // Bills the app's bill coding wrote or updated in Xero.
   const written = new Set<string>();
@@ -136,17 +133,15 @@ export async function setInvoiceTotal(id: string, total: number, staffEmail: str
 export async function xeroStatusForRows(rows: { id: string; supplierName: string | null; invoiceNumber: string | null; totalGross: string | null }[]) {
   const numbered = rows.filter((row) => invoiceKey(row.invoiceNumber ?? ""));
   const keys = [...new Set(numbered.map((row) => invoiceKey(row.invoiceNumber!)))];
-  const [snapshot, history, saved] = await Promise.all([
+  const [snapshot, history, saved, paid] = await Promise.all([
     savedReceivablesSnapshot(),
     keys.length ? xeroBillsNumbered(keys) : Promise.resolve([] as XeroBill[]),
     rows.length ? getDb().select().from(invoiceXeroMatchesTable).where(inArray(invoiceXeroMatchesTable.intakeCheckId, rows.map((row) => row.id))) : Promise.resolve([]),
+    recentBillPayments(),
   ]);
-  const open: XeroBill[] = [...snapshot.bills, ...(snapshot.drafts ?? [])].map((bill) => ({
-    source: "snapshot", xeroBillId: bill.billId, company: bill.company, supplierName: bill.contactName, billNumber: bill.number, total: bill.total, status: bill.status,
-  }));
-  const openIds = new Set(open.map((bill) => bill.xeroBillId.toLowerCase()));
-  const bills = [...open, ...history.filter((bill) => !openIds.has(bill.xeroBillId.toLowerCase()))];
+  const bills = currentBills(snapshot, paid, history);
   const savedOf = new Map(saved.map((row) => [row.intakeCheckId, row]));
+  const paymentOf = new Map(paid.map((payment) => [payment.billId.toLowerCase(), payment]));
   return (row: { id: string; supplierName: string | null; invoiceNumber: string | null; totalGross: string | null }) => {
     const live = row.invoiceNumber ? findXeroBill({ invoiceNumber: row.invoiceNumber, supplierName: row.supplierName, total: row.totalGross }, bills) : null;
     const old = savedOf.get(row.id);
@@ -154,6 +149,30 @@ export async function xeroStatusForRows(rows: { id: string; supplierName: string
     if (!billId) return null;
     const raw = live?.status ?? old?.xeroStatus ?? null;
     const status: Status = raw && (STATUSES as string[]).includes(raw) ? (raw as Status) : "DRAFT";
-    return { status, company: live?.company ?? old?.company ?? null, url: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${billId}` };
+    const payment = status === "PAID" ? paymentOf.get(billId.toLowerCase()) : undefined;
+    return { status, company: live?.company ?? old?.company ?? null, url: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${billId}`, paidOn: payment?.paidOn ?? null, paidFrom: payment?.paidFrom ?? null };
   };
+}
+
+// Xero's bills in order of how current their status is: open bills (the 30-minute
+// snapshot), then bills paid in the last 14 days and no longer open (same snapshot),
+// then the daily checks' history. Each bill appears once.
+function currentBills(snapshot: Awaited<ReturnType<typeof savedReceivablesSnapshot>>, paid: Awaited<ReturnType<typeof recentBillPayments>>, history: XeroBill[]): XeroBill[] {
+  const open: XeroBill[] = [...snapshot.bills, ...(snapshot.drafts ?? [])].map((bill) => ({
+    source: "snapshot", xeroBillId: bill.billId, company: bill.company, supplierName: bill.contactName, billNumber: bill.number, total: bill.total, status: bill.status,
+  }));
+  const seen = new Set(open.map((bill) => bill.xeroBillId.toLowerCase()));
+  const out = [...open];
+  // A recent payment marks the bill Paid; the history row (when there is one) keeps its full total.
+  const historyOf = new Map(history.map((bill) => [bill.xeroBillId.toLowerCase(), bill]));
+  const paidBills = paidBillsAsXero(paid).map((bill) => {
+    const known = historyOf.get(bill.xeroBillId.toLowerCase());
+    return known ? { ...known, status: "PAID" } : bill;
+  });
+  for (const bill of [...paidBills, ...history]) {
+    if (seen.has(bill.xeroBillId.toLowerCase())) continue;
+    seen.add(bill.xeroBillId.toLowerCase());
+    out.push(bill);
+  }
+  return out;
 }

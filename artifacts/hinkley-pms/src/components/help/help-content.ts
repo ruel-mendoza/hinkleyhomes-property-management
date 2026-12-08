@@ -220,7 +220,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Check that each invoice was saved, and open its link if needed.",
           "Passed invoices that aren't paid yet have two buttons under Accounts. Send to Dext forwards the email with its attachments to the company's Dext and tags it Dext. Press To send to Dext to see only the invoices that haven't gone yet.",
           "Add to pay run tags the invoice email Red and ticks the bill for you in New pay run once it's in Xero. You can send it to Dext at the same time. To take it out again, press the wallet button.",
-          "Under Accounts you can also see where the bill is in Xero: not in Xero yet, draft, awaiting approval, approved or paid. Awaiting approval opens To approve; the others open the bill in Xero.",
+          "Under Accounts you can also see where the bill is in Xero: not in Xero yet, draft, awaiting approval, approved or paid. Awaiting approval opens To approve; the others open the bill in Xero. A bill paid in the last 14 days shows the day it was paid (hover to see the bank account).",
           "Bounced and Sent for review show only invoices still waiting. Once the email is tagged Red, Telleroo or paid, or sent to Dext, the invoice moves to Resolved.",
           "Use Clear all to tidy away emails that weren't invoices.",
           "Anything the check wasn't sure about goes to For review.",

@@ -9,6 +9,8 @@ import { companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoi
 import { payRunRequestMatcher } from "./pay-run-requests";
 import { paidAccounts, payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
+import { findXeroBill, invoiceKey, xeroBillsNumbered } from "./intake-reviews";
+import { paidBillsAsXero, recentBillPayments } from "./xero-payments";
 
 // Telleroo pay run upload file for Supplier bills > To pay. Staff tick bills,
 // the app re-reads each one in Xero and builds Telleroo's CSV
@@ -223,9 +225,11 @@ export async function payRunCandidates(staffEmail: string | null) {
 }
 
 // Invoices the intake check caught in the last 60 days whose email is validated
-// (Red, not yet in Telleroo or paid) but with no unpaid Xero bill (approved,
-// awaiting approval or draft) that has the same invoice number. Without a number
-// read, a bill from the same supplier for the same total counts as a match.
+// (Red, not yet in Telleroo or paid) but with no Xero bill that has the same invoice
+// number: unpaid (approved, awaiting approval or draft), paid in the last 14 days
+// (payments in the Xero snapshot) or in the daily checks' bill history (incl. paid;
+// voided and deleted left out). Without a number read, a bill from the same supplier
+// for the same total counts as a match.
 const NOT_IN_XERO_DAYS = 60;
 async function validatedNotInXero(xeroBills: { number: string | null; contactName: string; total: number }[]) {
   const t = invoiceIntakeChecksTable;
@@ -234,7 +238,11 @@ async function validatedNotInXero(xeroBills: { number: string | null; contactNam
     .from(t)
     .where(and(gte(t.processedAt, new Date(Date.now() - NOT_IN_XERO_DAYS * 86_400_000)), ne(t.verdict, "not_invoice")))
     .orderBy(desc(t.processedAt));
-  const trackers = await intakeTrackers(rows);
+  const keys = [...new Set(rows.map((row) => invoiceKey(row.invoiceNumber ?? "")).filter(Boolean))];
+  const [trackers, history, paid] = await Promise.all([intakeTrackers(rows), keys.length ? xeroBillsNumbered(keys) : Promise.resolve([]), recentBillPayments()]);
+  // Paid and older bills must also have the same supplier or total (findXeroBill), as
+  // numbers like "1079" come round again from other suppliers over the months.
+  const closed = [...paidBillsAsXero(paid), ...history];
   const numbers = new Set(xeroBills.map((bill) => normNumber(bill.number)).filter((number) => number.length >= 3));
   const firstWord = (name: string | null) => supplierKey(name ?? "").split(" ").find((word) => word.length >= 3) ?? null;
   const seen = new Set<string>();
@@ -246,7 +254,7 @@ async function validatedNotInXero(xeroBills: { number: string | null; contactNam
     const total = row.totalGross === null ? null : Number(row.totalGross);
     const word = firstWord(row.supplierName);
     const inXero = number.length >= 3
-      ? numbers.has(number)
+      ? numbers.has(number) || !!findXeroBill({ invoiceNumber: row.invoiceNumber, supplierName: row.supplierName, total: row.totalGross }, closed)
       : total !== null && xeroBills.some((bill) => Math.abs(bill.total - total) < 0.01 && !!word && supplierKey(bill.contactName).includes(word));
     if (inXero) continue;
     const dedupe = number.length >= 3 ? number : row.id;

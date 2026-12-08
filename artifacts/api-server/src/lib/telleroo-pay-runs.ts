@@ -1,6 +1,7 @@
 import { desc, eq, gte, inArray, max, notInArray, or, sql } from "drizzle-orm";
 import { getDb, invoiceIntakeChecksTable, tellerooAccountsTable, tellerooEventsTable, tellerooPayRunsTable, xeroBillHistoryTable, type TellerooAccount } from "@workspace/db";
 import { savedReceivablesSnapshot } from "../routes/receivables";
+import { recentBillPayments } from "./xero-payments";
 import { supplierKey } from "./bill-checks";
 import { loadCompanyAliases } from "./bill-coding";
 import { addressedCompany } from "./bill-coding-rules";
@@ -124,15 +125,17 @@ export async function tellerooByMonths(months: string[]) {
   const keyOf = (value: string | null) => invoiceKey(value ?? "").replace(/^INV/, "").replace(/^0+/, "");
   const keys = [...new Set(payments.map(({ payment }) => keyOf(payment.reference)).filter((key) => key.length >= 2))];
   const h = xeroBillHistoryTable;
-  const [history, snapshot] = await Promise.all([
+  const [history, snapshot, paid] = await Promise.all([
     keys.length ? db.select({ tenantId: h.xeroTenantId, supplierName: h.supplierName, billNumber: h.billNumber, status: h.status }).from(h)
       .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${h.billNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys))
       : Promise.resolve([] as { tenantId: string; supplierName: string; billNumber: string | null; status: string }[]),
     savedReceivablesSnapshot().catch(() => null),
+    recentBillPayments().catch(() => []),
   ]);
   const bills = [
     ...history.filter((bill) => bill.status !== "VOIDED" && bill.status !== "DELETED").map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.supplierName, key: keyOf(bill.billNumber) })),
     ...[...(snapshot?.bills ?? []), ...(snapshot?.drafts ?? [])].map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.contactName, key: keyOf(bill.number) })),
+    ...paid.map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.supplier ?? "", key: keyOf(bill.billNumber) })),
   ];
   const word = (name: string | null) => supplierKey(name ?? "").split(" ").find((part) => part.length >= 3) ?? "";
   // The fallback: invoices caught in accounts@ with the same number.
