@@ -188,9 +188,15 @@ export async function companyTagLookup(): Promise<(categories: string[]) => Comp
 // the Outlook conversation are deliberately not counted: suppliers send several
 // invoices in one thread, so one Paid tag would mark them all paid (checked on
 // live data 2 Dec 2026: it only ever upgraded already-tagged rows).
+// The one exception is a forward to Dext (8 Dec 2026): Michelle forwards the
+// invoice by hand ("Fw: …" to …@dext.cc), and the forward stays in the
+// supplier email's Outlook conversation (checked on live data). An email counts
+// as sent to Dext when a message in its conversation went to a Dext address
+// after the email arrived, so a later invoice in the same thread isn't counted.
 
-type TaggedMail = { internetMessageId: string | null; categories: string[]; webLink: string | null };
-type GraphPage = { value?: { internetMessageId?: string; categories?: string[]; webLink?: string }[]; "@odata.nextLink"?: string };
+type TaggedMail = { internetMessageId: string | null; categories: string[]; webLink: string | null; conversationId: string | null; receivedAt: number; toDext: boolean };
+type GraphPage = { value?: { internetMessageId?: string; categories?: string[]; webLink?: string; conversationId?: string; receivedDateTime?: string; toRecipients?: { emailAddress?: { address?: string } }[] }[]; "@odata.nextLink"?: string };
+const isDextAddress = (address: string | undefined) => !!address && /@([a-z0-9-]+\.)*dext\.(cc|com)$/i.test(address.trim());
 
 const INBOX_CACHE_MS = 5 * 60_000;
 const MAX_LOOKBACK_DAYS = 120;
@@ -200,10 +206,16 @@ let inboxCache: { at: number; since: number; mails: TaggedMail[] } | null = null
 async function taggedMailSince(since: Date): Promise<TaggedMail[]> {
   if (inboxCache && Date.now() - inboxCache.at < INBOX_CACHE_MS && inboxCache.since <= since.getTime()) return inboxCache.mails;
   const mails: TaggedMail[] = [];
-  let next: string | undefined = `/users/${upn()}/messages?$filter=${encodeURIComponent(`receivedDateTime ge ${since.toISOString()}`)}&$select=internetMessageId,categories,webLink&$top=500`;
+  let next: string | undefined = `/users/${upn()}/messages?$filter=${encodeURIComponent(`receivedDateTime ge ${since.toISOString()}`)}&$select=internetMessageId,categories,webLink,conversationId,receivedDateTime,toRecipients&$top=500`;
   for (let page = 0; next && page < MAX_PAGES; page += 1) {
     const body: GraphPage = await graphGet<GraphPage>(next, "The accounts inbox could not be read");
-    for (const mail of body.value ?? []) mails.push({ internetMessageId: mail.internetMessageId ?? null, categories: mail.categories ?? [], webLink: mail.webLink ?? null });
+    for (const mail of body.value ?? []) {
+      mails.push({
+        internetMessageId: mail.internetMessageId ?? null, categories: mail.categories ?? [], webLink: mail.webLink ?? null,
+        conversationId: mail.conversationId ?? null, receivedAt: Date.parse(mail.receivedDateTime ?? "") || 0,
+        toDext: (mail.toRecipients ?? []).some((to) => isDextAddress(to.emailAddress?.address)),
+      });
+    }
     next = body["@odata.nextLink"];
   }
   inboxCache = { at: Date.now(), since: since.getTime(), mails };
@@ -235,10 +247,14 @@ export async function intakeTrackers(rows: { internetMessageId: string; processe
   }
   const companiesOf = await companyTagLookup();
   const byId = new Map(mails.filter((mail) => mail.internetMessageId).map((mail) => [mail.internetMessageId!, mail]));
+  // When each conversation was last forwarded to Dext.
+  const dextSent = new Map<string, number>();
+  for (const mail of mails) if (mail.toDext && mail.conversationId) dextSent.set(mail.conversationId, Math.max(dextSent.get(mail.conversationId) ?? 0, mail.receivedAt));
   for (const row of rows) {
     const mail = byId.get(row.internetMessageId);
     if (!mail) continue; // older than the window or deleted: shown as unknown
-    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink, companies: companiesOf(mail.categories), dext: mail.categories.some((tag) => tag.toLowerCase().includes("dext")) });
+    const forwarded = !!mail.conversationId && !mail.toDext && (dextSent.get(mail.conversationId) ?? 0) >= mail.receivedAt;
+    byMessage.set(row.internetMessageId, { state: tagState(mail.categories), link: mail.webLink, companies: companiesOf(mail.categories), dext: forwarded || mail.categories.some((tag) => tag.toLowerCase().includes("dext")) });
   }
   return { byMessage, error: null };
 }

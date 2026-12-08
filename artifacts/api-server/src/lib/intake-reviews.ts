@@ -272,7 +272,8 @@ async function clearReviews(): Promise<number> {
 }
 
 // Reviews whose email the accounts team has already tagged Red (validated),
-// Telleroo or paid in accounts@: a person has checked the invoice, which is what
+// Telleroo or paid in accounts@, or sent to Dext (tagged Dext, or forwarded to a
+// Dext address by hand; 8 Dec 2026): a person has checked the invoice, which is what
 // For review asks for (2 Dec 2026: 37 of 50 open reviews were tagged but never
 // ticked off, many of them card purchases that never become a Xero bill).
 // If accounts@ can't be read, nothing is cleared this time.
@@ -283,8 +284,8 @@ async function clearTaggedInAccounts(open: InvoiceIntakeReview[]): Promise<numbe
   if (trackers.error) return 0;
   let cleared = 0;
   for (const row of open) {
-    const state = trackers.byMessage.get(row.internetMessageId)?.state;
-    const tag = state ? DEALT_WITH[state] : undefined;
+    const info = trackers.byMessage.get(row.internetMessageId);
+    const tag = (info ? DEALT_WITH[info.state] : undefined) ?? (info?.dext ? "sent to Dext" : undefined);
     if (tag && (await removeIntakeReview(row, "intake_review.tagged_in_accounts", { taggedInAccounts: tag }, { email: null }))) cleared += 1;
   }
   return cleared;
