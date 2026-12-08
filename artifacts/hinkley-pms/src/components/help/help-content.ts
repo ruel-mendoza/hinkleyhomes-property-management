@@ -274,19 +274,20 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         about: "Pay suppliers through Telleroo and follow each pay run until it's paid.",
         steps: [
           "Tag the invoice email Red in accounts@ once it's validated. Only Red-tagged bills appear in New pay run.",
-          "Click New pay run and tick the bills marked Ready. Read any orange notes: they show where the invoice and Xero differ.",
+          "Click New pay run. Four figures sort every approved bill: Ready to pay, Needs a check (usually bank details), Waiting on Xero, and Left out. Click one to see those bills and what to do.",
+          "In Ready to pay, tick the bills to pay. Read any orange notes: they show where the invoice and Xero differ.",
           "Check the total. The app shows what's in Telleroo, what's waiting for approval there, and how much to top up.",
           "Choose whether the payees are businesses or people, then click Send to Telleroo. The pay run appears in Telleroo waiting for approval. (Download file still works if you'd rather upload it yourself.)",
           "The app tags the invoice emails Telleroo for you. The pay run shows in the list below until it's paid.",
         ],
         tips: [
-          "Validated invoices that can't be paid yet are listed under the bills: approve the draft in Xero, or enter the bill in Xero if it isn't there. If one shows Add amount, type the total from the invoice.",
+          "Waiting on Xero lists Red-tagged invoices Xero isn't ready to pay: approve the draft in Xero, or enter the bill if it isn't there. If one shows Add amount, type the total from the invoice.",
           "Nothing is paid until someone approves the pay run in Telleroo.",
           "Send to Telleroo starts in test mode: it shows what it would send and sends nothing. An approver switches it to live next to the button.",
           "If Telleroo rejects a payment (for example a payee name it doesn't accept), that bill is left out of the pay run and can go in the next one.",
           "A bill already in an earlier file can only be paid again after you tick that you've checked it hasn't been paid.",
           "Bank details that match the invoice don't need a phone call. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
-          "Bills already tagged Telleroo, Green or Already Paid are hidden. Click Show them to see why a bill is missing.",
+          "Bills tagged Telleroo, Green or Already Paid, or not tagged Red, are under Left out. If Xero still shows one unpaid, record the payment in Xero or fix the tag.",
         ],
       },
       alerts: {

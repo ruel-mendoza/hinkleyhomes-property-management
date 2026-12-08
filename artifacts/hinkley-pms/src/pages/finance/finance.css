@@ -273,13 +273,16 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 /* Pay runs > New pay run */
 .hh-npr-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .hh-npr{margin-bottom:14px}
+.hh-npr-tiles{padding:14px 17px 4px;margin-bottom:0}
+.hh-npr-tiles .hh-fin-tile small{overflow-wrap:anywhere}
+.hh-npr-waiting{margin-top:0;border-top:0}
 .hh-npr-step{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 17px 8px;font-size:13px;color:#a9b6c7}
 .hh-npr-step strong{color:#e2e9f1}
 .hh-npr-ok{color:#79cdb0}
 .hh-npr-bad{color:#f08f91;font-weight:600}
 .hh-npr-note{margin:0;padding:4px 17px;font-size:13px;color:#a9b6c7}
 .hh-npr-note.warn{color:#edc16b}
-.hh-npr-waiting{margin-top:6px;border-top:1px solid #2a3749}
+
 .hh-fin-sub.good{color:#79cdb0;display:flex;align-items:center;gap:4px}
 .hh-xero-fresh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .hh-xero-fresh small{font-size:12px;color:#95a2b5}
