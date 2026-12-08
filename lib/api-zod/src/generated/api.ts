@@ -407,6 +407,31 @@ export const CreateTellerooFileResponse = zod.object({
 
 
 /**
+ * @summary Payments sent through Telleroo in one UK month, totalled per Xero company. Each payment's company comes from its reference (the invoice number) matched to the bill in Xero; read from Supabase only (no Telleroo or Xero calls).
+ */
+export const getTellerooByCompanyQueryMonthRegExp = new RegExp('^[0-9]{4}-[0-9]{2}$');
+
+
+export const GetTellerooByCompanyQueryParams = zod.object({
+  "month": zod.coerce.string().regex(getTellerooByCompanyQueryMonthRegExp).describe('The UK month, YYYY-MM')
+})
+
+export const GetTellerooByCompanyResponse = zod.object({
+  "month": zod.string(),
+  "payRuns": zod.number().int().describe('Paid Telleroo pay runs started in the month'),
+  "companies": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "total": zod.number(),
+  "count": zod.number().int()
+})),
+  "unmatched": zod.object({
+  "total": zod.number(),
+  "count": zod.number().int()
+}).describe('Payments whose reference didn\'t match a bill in any company (e.g. refunds)')
+})
+
+
+/**
  * @summary Whether pay runs can be sent straight to Telleroo, test or live, the Telleroo account they come from and the latest sends.
  */
 export const GetTellerooSendResponse = zod.object({

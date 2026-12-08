@@ -1373,6 +1373,29 @@ export interface BillApprovalSettingsInput {
   amountLimit: number | null;
 }
 
+export type TellerooByCompanyCompaniesItem = {
+  tenantId: string;
+  total: number;
+  count: number;
+};
+
+/**
+ * Payments whose reference didn't match a bill in any company (e.g. refunds)
+ */
+export type TellerooByCompanyUnmatched = {
+  total: number;
+  count: number;
+};
+
+export interface TellerooByCompany {
+  month: string;
+  /** Paid Telleroo pay runs started in the month */
+  payRuns: number;
+  companies: TellerooByCompanyCompaniesItem[];
+  /** Payments whose reference didn't match a bill in any company (e.g. refunds) */
+  unmatched: TellerooByCompanyUnmatched;
+}
+
 /**
  * Statements with income that Rental Ninja hasn't split into payouts yet; they aren't in the payout and fee totals
  */
@@ -4719,6 +4742,14 @@ export interface CompanyAliasInput {
      */
   notes: string | null;
 }
+
+export type GetTellerooByCompanyParams = {
+/**
+ * The UK month, YYYY-MM
+ * @pattern ^[0-9]{4}-[0-9]{2}$
+ */
+month: string;
+};
 
 export type GetOwnerStatementsParams = {
 /**

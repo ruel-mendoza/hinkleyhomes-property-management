@@ -310,6 +310,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Work through the Month-end checklist from top to bottom.",
       "Use the Company scorecard to see which company is behind.",
+      "Paid through Telleroo shows what each company paid suppliers through Telleroo that month. Check those bills are marked paid in Xero.",
       "Reconcile any bank lines it lists in Xero, then come back to check. Click Refresh from Xero at the top to see your changes sooner (the figures otherwise update every 30 minutes).",
     ],
   },

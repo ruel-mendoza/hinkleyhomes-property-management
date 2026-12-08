@@ -1,9 +1,9 @@
 import { Router, type IRouter } from "express";
 import { auditLogTable, getDb, isDatabaseConfigured } from "@workspace/db";
-import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse, GetTellerooSendResponse, SendTellerooPayRunBody, SendTellerooPayRunResponse, UpdateTellerooSendSettingsBody, UpdateTellerooSendSettingsResponse } from "@workspace/api-zod";
+import { CreateTellerooFileBody, CreateTellerooFileResponse, GetPayRunCandidatesResponse, GetPayRunsResponse, GetTellerooByCompanyQueryParams, GetTellerooByCompanyResponse, GetTellerooSendResponse, SendTellerooPayRunBody, SendTellerooPayRunResponse, UpdateTellerooSendSettingsBody, UpdateTellerooSendSettingsResponse } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { buildTellerooFile, payRunCandidates, TellerooFileError } from "../lib/telleroo-file";
-import { payRuns } from "../lib/telleroo-pay-runs";
+import { payRuns, tellerooByCompany } from "../lib/telleroo-pay-runs";
 import { sendTellerooPayRun, TellerooSendError, tellerooSendStatus, updateTellerooSendSettings } from "../lib/telleroo-send";
 
 // Supplier payments: Telleroo pay runs (read-only, from Supabase; see
@@ -21,6 +21,25 @@ router.get("/payments/pay-runs", async (req, res): Promise<void> => {
   } catch (error) {
     req.log.error({ err: error }, "Pay runs could not be read");
     res.status(500).json({ error: "Pay runs could not be loaded. Try again in a moment." });
+  }
+});
+
+// Accounts > Month-end checklist: Telleroo payments in a month, per company.
+router.get("/payments/telleroo-by-company", async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) {
+    res.status(503).json({ error: "The database isn't configured, so Telleroo payments can't be shown." });
+    return;
+  }
+  const query = GetTellerooByCompanyQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "Give the month as YYYY-MM." });
+    return;
+  }
+  try {
+    res.json(GetTellerooByCompanyResponse.parse(await tellerooByCompany(query.data.month)));
+  } catch (error) {
+    req.log.error({ err: error }, "Telleroo totals per company could not be read");
+    res.status(500).json({ error: "Telleroo payments could not be loaded. Try again in a moment." });
   }
 });
 

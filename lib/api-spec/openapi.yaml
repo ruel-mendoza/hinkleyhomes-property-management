@@ -162,6 +162,30 @@ paths:
           description: Invalid request
         "503":
           description: The database or the Xero gateway is not configured
+  /payments/telleroo-by-company:
+    get:
+      operationId: getTellerooByCompany
+      tags: [telleroo]
+      summary: Payments sent through Telleroo in one UK month, totalled per Xero company. Each payment's company comes from its reference (the invoice number) matched to the bill in Xero; read from Supabase only (no Telleroo or Xero calls).
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: The UK month, YYYY-MM
+          schema:
+            type: string
+            pattern: "^[0-9]{4}-[0-9]{2}$"
+      responses:
+        "200":
+          description: Totals per company, and the payments no company could be found for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TellerooByCompany"
+        "400":
+          description: Invalid month
+        "503":
+          description: The database is not configured
   /payments/telleroo-send:
     get:
       operationId: getTellerooSend
@@ -3648,6 +3672,36 @@ components:
           type: ["number", "null"]
           minimum: 0
       required: [mode, amountLimit]
+    TellerooByCompany:
+      type: object
+      properties:
+        month:
+          type: string
+        payRuns:
+          description: Paid Telleroo pay runs started in the month
+          type: integer
+        companies:
+          type: array
+          items:
+            type: object
+            properties:
+              tenantId:
+                type: string
+              total:
+                type: number
+              count:
+                type: integer
+            required: [tenantId, total, count]
+        unmatched:
+          description: Payments whose reference didn't match a bill in any company (e.g. refunds)
+          type: object
+          properties:
+            total:
+              type: number
+            count:
+              type: integer
+          required: [total, count]
+      required: [month, payRuns, companies, unmatched]
     PayRunNotInXero:
       type: object
       properties:

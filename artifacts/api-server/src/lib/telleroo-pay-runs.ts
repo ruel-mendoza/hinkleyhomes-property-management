@@ -1,5 +1,11 @@
-import { desc, gte, max, notInArray, or } from "drizzle-orm";
-import { getDb, tellerooAccountsTable, tellerooEventsTable, tellerooPayRunsTable, type TellerooAccount } from "@workspace/db";
+import { desc, eq, gte, inArray, max, notInArray, or, sql } from "drizzle-orm";
+import { getDb, invoiceIntakeChecksTable, tellerooAccountsTable, tellerooEventsTable, tellerooPayRunsTable, xeroBillHistoryTable, type TellerooAccount } from "@workspace/db";
+import { savedReceivablesSnapshot } from "../routes/receivables";
+import { supplierKey } from "./bill-checks";
+import { loadCompanyAliases } from "./bill-coding";
+import { addressedCompany } from "./bill-coding-rules";
+import { intakeTrackers } from "./pay-run-tracker";
+import { invoiceKey } from "./intake-reviews";
 import { payeeChecks } from "./telleroo-payees";
 
 // Pay runs for the Supplier bills page. The app never calls Telleroo: the n8n
@@ -89,4 +95,67 @@ export async function payRuns() {
     })),
     balance: balanceOf(accounts, openAmount),
   };
+}
+
+// Accounts > Month-end checklist: what went out through Telleroo in a UK month,
+// per Xero company. Every pay run comes from the Hinkley Homes Ltd Telleroo
+// account, so each payment's company is found from its reference (the invoice
+// number, as Michelle types it) matched to a bill in Xero's saved bill history
+// or open bills; the payee name breaks a tie. Many invoices paid this way were
+// never entered in Xero, so failing that the invoice's email in accounts@ is used
+// (the blue company tag, else who the invoice is addressed to), as Send to Dext
+// does. Only paid pay runs count, and only their accepted payments. No Telleroo or
+// Xero calls.
+export async function tellerooByCompany(month: string) {
+  const db = getDb();
+  const runs = (await db.select().from(tellerooPayRunsTable).where(eq(tellerooPayRunsTable.status, "paid")))
+    .filter((row) => ukMonthOf(row.tellerooCreatedAt ?? row.createdAt) === month);
+  const payments = runs.flatMap((row) => row.payments.filter((payment) => payment.state === "accepted" && Number(payment.amount) > 0));
+  const keyOf = (value: string | null) => invoiceKey(value ?? "").replace(/^INV/, "").replace(/^0+/, "");
+  const keys = [...new Set(payments.map((payment) => keyOf(payment.reference)).filter((key) => key.length >= 2))];
+  const h = xeroBillHistoryTable;
+  const [history, snapshot] = await Promise.all([
+    keys.length ? db.select({ tenantId: h.xeroTenantId, supplierName: h.supplierName, billNumber: h.billNumber, status: h.status }).from(h)
+      .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${h.billNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys))
+      : Promise.resolve([] as { tenantId: string; supplierName: string; billNumber: string | null; status: string }[]),
+    savedReceivablesSnapshot().catch(() => null),
+  ]);
+  const bills = [
+    ...history.filter((bill) => bill.status !== "VOIDED" && bill.status !== "DELETED").map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.supplierName, key: keyOf(bill.billNumber) })),
+    ...[...(snapshot?.bills ?? []), ...(snapshot?.drafts ?? [])].map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.contactName, key: keyOf(bill.number) })),
+  ];
+  const word = (name: string | null) => supplierKey(name ?? "").split(" ").find((part) => part.length >= 3) ?? "";
+  // The fallback: invoices caught in accounts@ with the same number.
+  const t = invoiceIntakeChecksTable;
+  const [checks, aliases] = await Promise.all([
+    keys.length ? db.select({ internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, billTo: t.billTo }).from(t)
+      .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${t.invoiceNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys)) : Promise.resolve([] as { internetMessageId: string; processedAt: Date; supplierName: string | null; invoiceNumber: string | null; billTo: string | null }[]),
+    loadCompanyAliases().catch(() => []),
+  ]);
+  const tags = await intakeTrackers(checks).catch(() => null);
+  const emailCompany = (check: (typeof checks)[number]) => {
+    const blue = tags?.byMessage.get(check.internetMessageId)?.companies ?? [];
+    if (blue.length === 1) return blue[0]!.tenantId;
+    return check.billTo ? addressedCompany(check.billTo, aliases)?.tenantId ?? null : null;
+  };
+  const byCompany = new Map<string, { total: number; count: number }>();
+  const unmatched = { total: 0, count: 0 };
+  for (const payment of payments) {
+    const key = keyOf(payment.reference);
+    const found = key.length >= 2 ? bills.filter((bill) => bill.key === key) : [];
+    const payee = word(payment.payeeName);
+    const sameSupplier = found.filter((bill) => payee && supplierKey(bill.supplierName).includes(payee));
+    let companies = new Set((sameSupplier.length ? sameSupplier : found).map((bill) => bill.tenantId));
+    if (companies.size !== 1 && key.length >= 2) {
+      const emails = checks.filter((check) => keyOf(check.invoiceNumber) === key);
+      const sameEmails = emails.filter((check) => payee && supplierKey(check.supplierName ?? "").includes(payee));
+      companies = new Set((sameEmails.length ? sameEmails : emails).map(emailCompany).filter((id): id is string => !!id));
+    }
+    const value = Number(payment.amount);
+    if (companies.size !== 1) { unmatched.total = round(unmatched.total + value); unmatched.count += 1; continue; }
+    const tenantId = [...companies][0]!;
+    const entry = byCompany.get(tenantId) ?? { total: 0, count: 0 };
+    byCompany.set(tenantId, { total: round(entry.total + value), count: entry.count + 1 });
+  }
+  return { month, payRuns: runs.length, companies: [...byCompany].map(([tenantId, entry]) => ({ tenantId, ...entry })), unmatched };
 }

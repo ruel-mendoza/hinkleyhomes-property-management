@@ -3,10 +3,12 @@ import { AlertTriangle, ExternalLink } from "lucide-react";
 import {
   getGetMoneyOverviewQueryKey,
   getGetRevenueTrendQueryKey,
+  getGetTellerooByCompanyQueryKey,
   getGetTrackingOptionsQueryKey,
   useGetMoneyOverview,
   useGetReceivables,
   useGetRevenueTrend,
+  useGetTellerooByCompany,
   useGetTrackingOptions,
   type MoneyCompany,
 } from "@workspace/api-client-react";
@@ -37,7 +39,7 @@ const trackingQueryOptions = { query: { queryKey: getGetTrackingOptionsQueryKey(
 type CheckState = "ok" | "warn" | "bad" | "unknown";
 // uncounted: shown, but left out of "checks passing" because the app can't confirm it either way.
 type Check = { state: CheckState; label: string; detail?: string; uncounted?: boolean };
-type CompanyChecks = { company: MoneyCompany; reconciled: Check; platforms: Check; bills: Check; tracking: Check };
+type CompanyChecks = { company: MoneyCompany; reconciled: Check; platforms: Check; bills: Check; tracking: Check; telleroo: Check };
 const STATUS_CLASS: Record<CheckState, string> = { ok: "completed", warn: "pending", bad: "overdue", unknown: "" };
 const MONEY_HELD = { client: "Client money", own: "Own income" } as const;
 
@@ -48,6 +50,9 @@ function useMonthEnd() {
   const tracking = useGetTrackingOptions(trackingQueryOptions);
   const today = ukToday();
   const monthEnd = lastMonthEnd(today);
+  // Paid through Telleroo in the month being closed: a figure to check against Xero, not a pass or fail.
+  const tellerooParams = { month: monthEnd.slice(0, 7) };
+  const telleroo = useGetTellerooByCompany(tellerooParams, { query: { queryKey: getGetTellerooByCompanyQueryKey(tellerooParams), staleTime: 10 * 60_000 } });
   const monthStartLabel = shortDate(`${today.slice(0, 8)}01`);
   const companies = money.data?.xero.companies ?? [];
 
@@ -79,13 +84,19 @@ function useMonthEnd() {
         : problem?.includes("could not read") ? { state: "unknown", label: "Couldn't check" }
           : { state: "bad", label: `No "${category}" category`, detail: "Bills can't be coded to a property in this company" };
 
-    return { company, reconciled, platforms, bills, tracking: trackingCheck };
+    const paid = telleroo.data?.companies.find((item) => item.tenantId === company.tenantId);
+    const tellerooCheck: Check = !telleroo.data ? { state: "unknown", label: telleroo.isLoading ? "Checking…" : "Couldn't check", uncounted: true }
+      : paid ? { state: "unknown", label: pence.format(paid.total), detail: `${plural(paid.count, "payment")}: check each is marked paid in Xero`, uncounted: true }
+        : { state: "unknown", label: "None", uncounted: true };
+
+    return { company, reconciled, platforms, bills, tracking: trackingCheck, telleroo: tellerooCheck };
   });
 
   const checks = rows.flatMap((row) => [row.reconciled, row.platforms, row.bills, row.tracking]).filter((check) => !check.uncounted);
   return {
     money,
     receivables,
+    telleroo,
     today,
     monthEnd,
     monthStartLabel,
@@ -164,7 +175,7 @@ export default function AccountsPage() {
         {moneyState ?? (rows.length === 0 ? <div className="empty-state"><p>No Xero companies to show.</p></div> : (
           <div className="table-wrap">
             <table className="ac-table">
-              <thead><tr><th>Company</th><th>Bank reconciled to {shortDate(view.monthEnd)}</th><th>Payment platforms cleared</th><th>Bills approved</th><th>Property tracking</th></tr></thead>
+              <thead><tr><th>Company</th><th>Bank reconciled to {shortDate(view.monthEnd)}</th><th>Payment platforms cleared</th><th>Bills approved</th><th>Property tracking</th><th>Paid through Telleroo in {new Date(`${view.monthEnd}T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}</th></tr></thead>
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.company.tenantId}>
@@ -173,10 +184,12 @@ export default function AccountsPage() {
                     <CheckCell check={row.platforms} />
                     <CheckCell check={row.bills} />
                     <CheckCell check={row.tracking} />
+                    <CheckCell check={row.telleroo} />
                   </tr>
                 ))}
               </tbody>
             </table>
+            {!!view.telleroo.data?.unmatched.count && <p className="ac-note">Telleroo also sent {plural(view.telleroo.data.unmatched.count, "payment")} ({pence.format(view.telleroo.data.unmatched.total)}) whose reference doesn't match a bill in Xero, such as refunds. <Link href="/bills?tab=payruns">Pay runs →</Link></p>}
             <p className="ac-note"><AlertTriangle size={12} /> Xero doesn't share the bank-feed lines waiting on its Reconcile screen, so the app can show a bank is behind but can't confirm it's reconciled. Check each bank account in Xero.</p>
           </div>
         ))}

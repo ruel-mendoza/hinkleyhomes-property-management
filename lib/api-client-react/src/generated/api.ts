@@ -85,6 +85,7 @@ import type {
   GetPerformanceParams,
   GetStayAvailabilityParams,
   GetStaysPerformanceParams,
+  GetTellerooByCompanyParams,
   HealthStatus,
   IntakeCheckList,
   IntakeChecksCleared,
@@ -149,6 +150,7 @@ import type {
   StaysPerformance,
   StaysSyncResult,
   SyncCohoActionsParams,
+  TellerooByCompany,
   TellerooFile,
   TellerooFileRequest,
   TellerooSendRequest,
@@ -833,6 +835,90 @@ export const useCreateTellerooFile = <TError = ErrorType<void>,
       > => {
       return useMutation(getCreateTellerooFileMutationOptions(options));
     }
+
+export const getGetTellerooByCompanyUrl = (params: GetTellerooByCompanyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/payments/telleroo-by-company?${stringifiedParams}` : `/api/payments/telleroo-by-company`
+}
+
+/**
+ * @summary Payments sent through Telleroo in one UK month, totalled per Xero company. Each payment's company comes from its reference (the invoice number) matched to the bill in Xero; read from Supabase only (no Telleroo or Xero calls).
+ */
+export const getTellerooByCompany = async (params: GetTellerooByCompanyParams, options?: Parameters<typeof customFetch>[1]): Promise<TellerooByCompany> => {
+
+  return customFetch<TellerooByCompany>(getGetTellerooByCompanyUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTellerooByCompanyQueryKey = (params?: GetTellerooByCompanyParams,) => {
+    return [
+    `/api/payments/telleroo-by-company`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetTellerooByCompanyQueryOptions = <TData = Awaited<ReturnType<typeof getTellerooByCompany>>, TError = ErrorType<void>>(params: GetTellerooByCompanyParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTellerooByCompany>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTellerooByCompanyQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTellerooByCompany>>> = ({ signal }) => getTellerooByCompany(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTellerooByCompany>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTellerooByCompanyQueryResult = NonNullable<Awaited<ReturnType<typeof getTellerooByCompany>>>
+export type GetTellerooByCompanyQueryError = ErrorType<void>
+
+
+/**
+ * @summary Payments sent through Telleroo in one UK month, totalled per Xero company. Each payment's company comes from its reference (the invoice number) matched to the bill in Xero; read from Supabase only (no Telleroo or Xero calls).
+ */
+
+export function useGetTellerooByCompany<TData = Awaited<ReturnType<typeof getTellerooByCompany>>, TError = ErrorType<void>>(
+ params: GetTellerooByCompanyParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTellerooByCompany>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTellerooByCompanyQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetTellerooSendUrl = () => {
 
