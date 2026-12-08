@@ -81,6 +81,20 @@ paths:
                 $ref: "#/components/schemas/XeroSnapshotRefreshResult"
         "503":
           description: The snapshot workflow is not set up
+  /xero/recent-payments:
+    get:
+      operationId: getRecentInvoicePayments
+      tags: [xero]
+      summary: Payments against sales invoices and supplier bills in each company in the last 14 days, from the saved Xero snapshot (no Xero reads)
+      responses:
+        "200":
+          description: Recent invoice payments by company
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecentInvoicePayments"
+        "503":
+          description: The database is not configured
   /bill-approvals:
     get:
       operationId: getBillApprovals
@@ -3500,6 +3514,68 @@ components:
           minimum: 0.01
           maximum: 10000000
       required: [total]
+    RecentInvoicePayments:
+      type: object
+      properties:
+        ready:
+          type: boolean
+          description: False until the n8n Xero snapshot workflow saves recent payments.
+        asOf:
+          type: ["string", "null"]
+          format: date-time
+        days:
+          type: integer
+        companies:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecentInvoicePaymentsCompany"
+      required: [ready, asOf, days, companies]
+    RecentInvoicePaymentsCompany:
+      type: object
+      properties:
+        tenantId:
+          type: string
+        name:
+          type: string
+        received:
+          type: number
+        receivedCount:
+          type: integer
+        paid:
+          type: number
+        paidCount:
+          type: integer
+        payments:
+          type: array
+          description: Newest first, at most 25.
+          items:
+            $ref: "#/components/schemas/RecentInvoicePayment"
+      required: [tenantId, name, received, receivedCount, paid, paidCount, payments]
+    RecentInvoicePayment:
+      type: object
+      properties:
+        id:
+          type: string
+        date:
+          type: string
+          format: date
+        direction:
+          type: string
+          enum: [in, out]
+          description: in = received against a sales invoice, out = paid against a supplier bill.
+        contact:
+          type: ["string", "null"]
+        number:
+          type: ["string", "null"]
+        amount:
+          type: number
+        bankAccount:
+          type: ["string", "null"]
+        reconciled:
+          type: boolean
+        url:
+          type: string
+      required: [id, date, direction, contact, number, amount, bankAccount, reconciled, url]
     XeroSnapshotStatus:
       type: object
       properties:

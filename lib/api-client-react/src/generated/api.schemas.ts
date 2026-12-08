@@ -1166,6 +1166,53 @@ export interface InvoiceTotalEntry {
 }
 
 /**
+ * in = received against a sales invoice, out = paid against a supplier bill.
+ */
+export type RecentInvoicePaymentDirection = typeof RecentInvoicePaymentDirection[keyof typeof RecentInvoicePaymentDirection];
+
+
+export const RecentInvoicePaymentDirection = {
+  in: 'in',
+  out: 'out',
+} as const;
+
+export interface RecentInvoicePayment {
+  id: string;
+  date: string;
+  /** in = received against a sales invoice, out = paid against a supplier bill. */
+  direction: RecentInvoicePaymentDirection;
+  /** @nullable */
+  contact: string | null;
+  /** @nullable */
+  number: string | null;
+  amount: number;
+  /** @nullable */
+  bankAccount: string | null;
+  reconciled: boolean;
+  url: string;
+}
+
+export interface RecentInvoicePaymentsCompany {
+  tenantId: string;
+  name: string;
+  received: number;
+  receivedCount: number;
+  paid: number;
+  paidCount: number;
+  /** Newest first, at most 25. */
+  payments: RecentInvoicePayment[];
+}
+
+export interface RecentInvoicePayments {
+  /** False until the n8n Xero snapshot workflow saves recent payments. */
+  ready: boolean;
+  /** @nullable */
+  asOf: string | null;
+  days: number;
+  companies: RecentInvoicePaymentsCompany[];
+}
+
+/**
  * snapshot (saved figures in use), live (no usable snapshot yet, so Xero is read through the gateway) or none (Xero not set up)
  */
 export type XeroSnapshotStatusSource = typeof XeroSnapshotStatusSource[keyof typeof XeroSnapshotStatusSource];

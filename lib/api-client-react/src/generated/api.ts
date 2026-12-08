@@ -136,6 +136,7 @@ import type {
   PropertySummary,
   PublicListingList,
   Receivables,
+  RecentInvoicePayments,
   ReminderLogList,
   ReminderSettings,
   ReminderSettingsUpdate,
@@ -496,6 +497,83 @@ export const useRefreshXeroSnapshot = <TError = ErrorType<void>,
       > => {
       return useMutation(getRefreshXeroSnapshotMutationOptions(options));
     }
+
+export const getGetRecentInvoicePaymentsUrl = () => {
+
+
+
+
+  return `/api/xero/recent-payments`
+}
+
+/**
+ * @summary Payments against sales invoices and supplier bills in each company in the last 14 days, from the saved Xero snapshot (no Xero reads)
+ */
+export const getRecentInvoicePayments = async ( options?: Parameters<typeof customFetch>[1]): Promise<RecentInvoicePayments> => {
+
+  return customFetch<RecentInvoicePayments>(getGetRecentInvoicePaymentsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRecentInvoicePaymentsQueryKey = () => {
+    return [
+    `/api/xero/recent-payments`
+    ] as const;
+    }
+
+
+export const getGetRecentInvoicePaymentsQueryOptions = <TData = Awaited<ReturnType<typeof getRecentInvoicePayments>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRecentInvoicePayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRecentInvoicePaymentsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRecentInvoicePayments>>> = ({ signal }) => getRecentInvoicePayments({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRecentInvoicePayments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetRecentInvoicePaymentsQueryResult = NonNullable<Awaited<ReturnType<typeof getRecentInvoicePayments>>>
+export type GetRecentInvoicePaymentsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Payments against sales invoices and supplier bills in each company in the last 14 days, from the saved Xero snapshot (no Xero reads)
+ */
+
+export function useGetRecentInvoicePayments<TData = Awaited<ReturnType<typeof getRecentInvoicePayments>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRecentInvoicePayments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetRecentInvoicePaymentsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetBillApprovalsUrl = () => {
 

@@ -157,6 +157,35 @@ export const RefreshXeroSnapshotResponse = zod.object({
 
 
 /**
+ * @summary Payments against sales invoices and supplier bills in each company in the last 14 days, from the saved Xero snapshot (no Xero reads)
+ */
+export const GetRecentInvoicePaymentsResponse = zod.object({
+  "ready": zod.boolean().describe('False until the n8n Xero snapshot workflow saves recent payments.'),
+  "asOf": zod.coerce.date().nullable(),
+  "days": zod.number().int(),
+  "companies": zod.array(zod.object({
+  "tenantId": zod.string(),
+  "name": zod.string(),
+  "received": zod.number(),
+  "receivedCount": zod.number().int(),
+  "paid": zod.number(),
+  "paidCount": zod.number().int(),
+  "payments": zod.array(zod.object({
+  "id": zod.string(),
+  "date": zod.coerce.date(),
+  "direction": zod.enum(['in', 'out']).describe('in = received against a sales invoice, out = paid against a supplier bill.'),
+  "contact": zod.string().nullable(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "bankAccount": zod.string().nullable(),
+  "reconciled": zod.boolean(),
+  "url": zod.string()
+})).describe('Newest first, at most 25.')
+}))
+})
+
+
+/**
  * @summary Supplier bills that are a draft or awaiting approval in Xero, with the checks before approving each, plus recent approvals made in the app
  */
 export const GetBillApprovalsResponse = zod.object({

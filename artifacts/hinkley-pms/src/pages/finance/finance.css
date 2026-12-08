@@ -350,3 +350,25 @@ td.hh-chk-summary{min-width:260px;width:60ch}
 .hh-tsend-recent .hh-tfile-list{padding-left:16px;margin-top:8px}
 .hh-intake-link{display:block;font:inherit;font-size:12px;line-height:1.4;color:#79cdb0;background:none;border:0;padding:0;margin-top:2px;cursor:pointer;text-align:left;text-decoration:none}
 .hh-intake-link:hover{text-decoration:underline}
+
+/* Overview: Recent invoice payments (one tab per company) */
+.hh-rp-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:4px 0 12px}
+.hh-rp-tabs button{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:8px 10px;border:1px solid #2c3b52;border-radius:8px;background:#1c2a3e;color:#dbe3ee;font:inherit;font-size:12px;text-align:left;cursor:pointer;min-width:0}
+.hh-rp-tabs button strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.hh-rp-tabs button span{color:#95a2b5}
+.hh-rp-tabs button em{font-style:normal}
+.hh-rp-tabs button em.in{color:#79cdb0}
+.hh-rp-tabs button.active{border-color:#267966;background:#1f3a3c}
+.hh-rp-table{width:100%;border-collapse:collapse;font-size:13px}
+.hh-rp-table td{padding:7px 8px;border-top:1px solid #24334a;vertical-align:top}
+.hh-rp-table a{color:#dbe3ee;text-decoration:none}
+.hh-rp-table a:hover{text-decoration:underline}
+.hh-rp-table small{display:block;font-size:12px;color:#95a2b5;margin-top:2px}
+.hh-rp-date{width:64px;color:#95a2b5;white-space:nowrap}
+.hh-rp-amount{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hh-rp-amount svg{vertical-align:-2px;margin-right:4px}
+.hh-rp-amount.in{color:#79cdb0}
+.hh-rp-more{margin-top:10px}
+@media (max-width:1100px){.hh-rp-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.hh-rp-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:460px){.hh-rp-tabs{grid-template-columns:1fr}}

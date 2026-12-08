@@ -40,6 +40,7 @@ import { bankFeedQueryOptions } from '@/pages/finance/BankFeedPage';
 import { MoneyTrend } from '@/pages/finance/MoneyTrend';
 import { ReceivablesStrip } from '@/pages/finance/XeroLedger';
 import { SupplierBillsStrip } from '@/pages/finance/SupplierBillsPage';
+import { RecentPayments } from '@/pages/finance/RecentPayments';
 import { PropertiesStrip } from '@/pages/properties/PropertiesPage';
 import OwedToUsPage from '@/pages/finance/OwedToUsPage';
 import SupplierBillsPage from '@/pages/finance/SupplierBillsPage';
@@ -209,6 +210,7 @@ function Overview({ profileName, configured, statusLoading, properties, properti
     <MoneyTrend side={<OccupancyCard propertyReference={propertyReference} />} />
     <ReceivablesStrip />
     <SupplierBillsStrip />
+    <RecentPayments />
     <AccountsStrip />
     <OwnerStatementsStrip />
     <PropertiesStrip />

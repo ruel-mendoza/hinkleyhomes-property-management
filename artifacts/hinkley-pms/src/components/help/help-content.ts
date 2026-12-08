@@ -21,6 +21,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Each strip shows one area's key figures. Click a figure or the strip's button to open that page.",
       "The four figures at the top open Rent, the rent bank feed and Accounts.",
       "Use the property box at the top to see one property instead of all of them. Type a name or town to find it. The app remembers your choice.",
+      "Recent invoice payments shows what came in and went out against invoices in Xero in the last 14 days. Pick a company to see its list, and click a name to open the invoice in Xero.",
     ],
     tips: ["Figures refresh on their own every few minutes. You don't need to reload the page.", "Revenue trend shows Xero's figures. A red note under it means suppliers were paid through Telleroo for invoices not yet in Xero, so the real profit is lower."],
   },
