@@ -14,8 +14,8 @@
 --   2. Run the whole file. Re-running it is safe: it replaces the jobs.
 --   3. Switch off these n8n workflows (keep them, just deactivate):
 --      COHO actions sync, COHO unit snapshot, Rent ready to match in COHO,
---      Xero daily checks. In "Smoobu sync (webhook + hourly)" delete only the
---      schedule trigger: the Smoobu webhook part must stay in n8n.
+--      Xero daily checks. Replace "Smoobu sync (webhook + hourly)" with the
+--      exported "Smoobu webhook" (no schedule trigger); it must stay in n8n.
 --
 -- Check it's working:
 --   select jobname, schedule, active from cron.job where jobname like 'pms-%';
