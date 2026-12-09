@@ -184,6 +184,8 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
             ))}
           </div>
 
+          <PayRunRules />
+
           {picking && (
             <div className="hh-npr-step">
               <span>
@@ -299,6 +301,23 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
         />
       )}
     </section>
+  );
+}
+
+// The rules for which bills New pay run lists and where, closed until someone opens it.
+function PayRunRules() {
+  return (
+    <details className="hh-npr-rules">
+      <summary>Which bills are listed here?</summary>
+      <ul>
+        <li><strong>Only bills in Xero can be paid.</strong> Every unpaid supplier bill in Xero for the five companies is listed: approved, awaiting approval or draft. The list is refreshed from Xero every 30 minutes.</li>
+        <li><strong>Ready to pay:</strong> approved in Xero, with bank details on file for the supplier.</li>
+        <li><strong>Approve in Xero:</strong> drafts and bills awaiting approval. Ticked ones are approved in Xero when you send, by a named approver.</li>
+        <li><strong>Needs a check:</strong> no bank details, bank details that differ from the invoice, or a payment Telleroo can't take. Invoices tagged Red in accounts@ (including ones added from the Inbox) with no bill in Xero yet are here too. They move up once Dext or someone enters the bill in Xero.</li>
+        <li><strong>Left out:</strong> the invoice email is tagged paid or Telleroo in accounts@, so nothing is paid twice.</li>
+        <li><strong>Ticked for you:</strong> bills ready to pay that are due in the next 7 days or overdue, and bills added from the Inbox. A bill marked Already in a file was in an earlier Telleroo file: tick it only once you've checked it wasn't paid.</li>
+      </ul>
+    </details>
   );
 }
 

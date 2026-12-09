@@ -284,7 +284,8 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Click Send to Telleroo (or Approve and send, if some bills aren't approved in Xero yet: they're approved in the same click). Businesses and people go as two pay runs, waiting for approval in Telleroo. The invoice emails are tagged Red and Telleroo for you.",
         ],
         tips: [
-          "Only the named approvers can approve bills in Xero from here. Needs a check also lists Red-tagged invoices that aren't in Xero: enter the bill in Xero. If one shows Add amount, type the total from the invoice.",
+          "Only bills in Xero can be paid. An invoice added from the Inbox waits under Needs a check (Not in Xero) until Dext or someone enters the bill in Xero; then it moves up and is ticked. Open \"Which bills are listed here?\" in New pay run for the full rules.",
+          "Only the named approvers can approve bills in Xero from here. If an invoice under Needs a check shows Add amount, type the total from the invoice.",
           "Nothing is paid until someone approves the pay run in Telleroo.",
           "Send to Telleroo starts in test mode: it shows what it would send and sends nothing. An approver switches it to live next to the button.",
           "If Telleroo rejects a payment (for example a payee name it doesn't accept), that bill is left out of the pay run and can go in the next one.",
