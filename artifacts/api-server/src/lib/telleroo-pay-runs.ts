@@ -98,6 +98,61 @@ export async function payRuns() {
   };
 }
 
+// The company (and, where one is found, the Xero bill) each Telleroo payment paid,
+// from its reference (the invoice number, as Michelle types it) matched to a bill in
+// Xero's saved bill history, open bills or recent bill payments; the payee name
+// breaks a tie. Failing that, an invoice with the same number caught in accounts@
+// (the blue company tag, else who it is addressed to). null when no single company
+// is found. No Telleroo or Xero calls.
+export type TellerooPaymentMatch = { tenantId: string; billId: string | null; billNumber: string | null; source: "xero" | "email" };
+export async function matchTellerooPayments(payments: { payeeName: string | null; reference: string | null }[]): Promise<(TellerooPaymentMatch | null)[]> {
+  const db = getDb();
+  const keyOf = (value: string | null) => invoiceKey(value ?? "").replace(/^INV/, "").replace(/^0+/, "");
+  const keys = [...new Set(payments.map((payment) => keyOf(payment.reference)).filter((key) => key.length >= 2))];
+  if (!keys.length) return payments.map(() => null);
+  const h = xeroBillHistoryTable;
+  const t = invoiceIntakeChecksTable;
+  const [history, snapshot, paid, checks, aliases] = await Promise.all([
+    db.select({ tenantId: h.xeroTenantId, billId: h.xeroBillId, supplierName: h.supplierName, billNumber: h.billNumber, status: h.status }).from(h)
+      .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${h.billNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys)),
+    savedReceivablesSnapshot().catch(() => null),
+    recentBillPayments().catch(() => []),
+    db.select({ internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, billTo: t.billTo }).from(t)
+      .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${t.invoiceNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys)),
+    loadCompanyAliases().catch(() => []),
+  ]);
+  const bills = [
+    ...history.filter((bill) => bill.status !== "VOIDED" && bill.status !== "DELETED").map((bill) => ({ tenantId: bill.tenantId, billId: bill.billId, billNumber: bill.billNumber, supplierName: bill.supplierName })),
+    ...[...(snapshot?.bills ?? []), ...(snapshot?.drafts ?? [])].map((bill) => ({ tenantId: bill.tenantId, billId: bill.billId, billNumber: bill.number, supplierName: bill.contactName })),
+    ...paid.map((bill) => ({ tenantId: bill.tenantId, billId: bill.billId, billNumber: bill.billNumber, supplierName: bill.supplier ?? "" })),
+  ].map((bill) => ({ ...bill, key: keyOf(bill.billNumber) }));
+  const word = (name: string | null) => supplierKey(name ?? "").split(" ").find((part) => part.length >= 3) ?? "";
+  const tags = await intakeTrackers(checks).catch(() => null);
+  const emailCompany = (check: (typeof checks)[number]) => {
+    const blue = tags?.byMessage.get(check.internetMessageId)?.companies ?? [];
+    if (blue.length === 1) return blue[0]!.tenantId;
+    return check.billTo ? addressedCompany(check.billTo, aliases)?.tenantId ?? null : null;
+  };
+  return payments.map((payment) => {
+    const key = keyOf(payment.reference);
+    if (key.length < 2) return null;
+    const payee = word(payment.payeeName);
+    const found = bills.filter((bill) => bill.key === key);
+    const sameSupplier = found.filter((bill) => payee && supplierKey(bill.supplierName).includes(payee));
+    const pool = sameSupplier.length ? sameSupplier : found;
+    const companies = new Set(pool.map((bill) => bill.tenantId));
+    if (companies.size === 1) {
+      const billIds = [...new Set(pool.map((bill) => bill.billId))];
+      return { tenantId: pool[0]!.tenantId, billId: billIds.length === 1 ? billIds[0]! : null, billNumber: pool[0]!.billNumber, source: "xero" };
+    }
+    const emails = checks.filter((check) => keyOf(check.invoiceNumber) === key);
+    const sameEmails = emails.filter((check) => payee && supplierKey(check.supplierName ?? "").includes(payee));
+    const withCompany = (sameEmails.length ? sameEmails : emails).map((check) => ({ check, tenantId: emailCompany(check) })).filter((entry): entry is { check: (typeof checks)[number]; tenantId: string } => !!entry.tenantId);
+    if (new Set(withCompany.map((entry) => entry.tenantId)).size !== 1) return null;
+    return { tenantId: withCompany[0]!.tenantId, billId: null, billNumber: withCompany[0]!.check.invoiceNumber, source: "email" };
+  });
+}
+
 // Accounts > Month-end checklist: what went out through Telleroo in a UK month,
 // per Xero company. Every pay run comes from the Hinkley Homes Ltd Telleroo
 // account, so each payment's company is found from its reference (the invoice
@@ -122,53 +177,16 @@ export async function tellerooByMonths(months: string[]) {
     .map((row) => ({ row, month: ukMonthOf(row.tellerooCreatedAt ?? row.createdAt) }))
     .filter(({ month }) => wanted.has(month));
   const payments = runs.flatMap(({ row, month }) => row.payments.filter((payment) => payment.state === "accepted" && Number(payment.amount) > 0).map((payment) => ({ payment, month })));
-  const keyOf = (value: string | null) => invoiceKey(value ?? "").replace(/^INV/, "").replace(/^0+/, "");
-  const keys = [...new Set(payments.map(({ payment }) => keyOf(payment.reference)).filter((key) => key.length >= 2))];
-  const h = xeroBillHistoryTable;
-  const [history, snapshot, paid] = await Promise.all([
-    keys.length ? db.select({ tenantId: h.xeroTenantId, supplierName: h.supplierName, billNumber: h.billNumber, status: h.status }).from(h)
-      .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${h.billNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys))
-      : Promise.resolve([] as { tenantId: string; supplierName: string; billNumber: string | null; status: string }[]),
-    savedReceivablesSnapshot().catch(() => null),
-    recentBillPayments().catch(() => []),
-  ]);
-  const bills = [
-    ...history.filter((bill) => bill.status !== "VOIDED" && bill.status !== "DELETED").map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.supplierName, key: keyOf(bill.billNumber) })),
-    ...[...(snapshot?.bills ?? []), ...(snapshot?.drafts ?? [])].map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.contactName, key: keyOf(bill.number) })),
-    ...paid.map((bill) => ({ tenantId: bill.tenantId, supplierName: bill.supplier ?? "", key: keyOf(bill.billNumber) })),
-  ];
-  const word = (name: string | null) => supplierKey(name ?? "").split(" ").find((part) => part.length >= 3) ?? "";
-  // The fallback: invoices caught in accounts@ with the same number.
-  const t = invoiceIntakeChecksTable;
-  const [checks, aliases] = await Promise.all([
-    keys.length ? db.select({ internetMessageId: t.internetMessageId, processedAt: t.processedAt, supplierName: t.supplierName, invoiceNumber: t.invoiceNumber, billTo: t.billTo }).from(t)
-      .where(inArray(sql<string>`ltrim(regexp_replace(ltrim(regexp_replace(upper(${t.invoiceNumber}), '[^A-Z0-9]', '', 'g'), '0'), '^INV', ''), '0')`, keys)) : Promise.resolve([] as { internetMessageId: string; processedAt: Date; supplierName: string | null; invoiceNumber: string | null; billTo: string | null }[]),
-    loadCompanyAliases().catch(() => []),
-  ]);
-  const tags = await intakeTrackers(checks).catch(() => null);
-  const emailCompany = (check: (typeof checks)[number]) => {
-    const blue = tags?.byMessage.get(check.internetMessageId)?.companies ?? [];
-    if (blue.length === 1) return blue[0]!.tenantId;
-    return check.billTo ? addressedCompany(check.billTo, aliases)?.tenantId ?? null : null;
-  };
+  const matches = await matchTellerooPayments(payments.map(({ payment }) => payment));
   type Entry = { total: number; count: number; notInXeroTotal: number; notInXeroCount: number };
   const byMonth = new Map(months.map((month) => [month, { byCompany: new Map<string, Entry>(), unmatched: { total: 0, count: 0 } }]));
-  for (const { payment, month } of payments) {
+  for (const [index, { payment, month }] of payments.entries()) {
     const bucket = byMonth.get(month)!;
-    const key = keyOf(payment.reference);
-    const found = key.length >= 2 ? bills.filter((bill) => bill.key === key) : [];
-    const payee = word(payment.payeeName);
-    const sameSupplier = found.filter((bill) => payee && supplierKey(bill.supplierName).includes(payee));
-    let companies = new Set((sameSupplier.length ? sameSupplier : found).map((bill) => bill.tenantId));
-    const inXero = companies.size === 1;
-    if (!inXero && key.length >= 2) {
-      const emails = checks.filter((check) => keyOf(check.invoiceNumber) === key);
-      const sameEmails = emails.filter((check) => payee && supplierKey(check.supplierName ?? "").includes(payee));
-      companies = new Set((sameEmails.length ? sameEmails : emails).map(emailCompany).filter((id): id is string => !!id));
-    }
+    const match = matches[index];
     const value = Number(payment.amount);
-    if (companies.size !== 1) { bucket.unmatched.total = round(bucket.unmatched.total + value); bucket.unmatched.count += 1; continue; }
-    const tenantId = [...companies][0]!;
+    if (!match) { bucket.unmatched.total = round(bucket.unmatched.total + value); bucket.unmatched.count += 1; continue; }
+    const { tenantId } = match;
+    const inXero = match.source === "xero";
     const entry = bucket.byCompany.get(tenantId) ?? { total: 0, count: 0, notInXeroTotal: 0, notInXeroCount: 0 };
     bucket.byCompany.set(tenantId, {
       total: round(entry.total + value), count: entry.count + 1,

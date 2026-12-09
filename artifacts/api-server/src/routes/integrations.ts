@@ -17,6 +17,7 @@ import { parseIntakeReview, recordIntakeReview } from "../lib/intake-reviews";
 import { runIntakeFallback } from "../lib/intake-fallback";
 import { matchIntakeWithXero } from "../lib/bills-in-xero";
 import { runXeroSnapshot } from "../lib/xero-snapshot-run";
+import { refreshTellerooExport } from "../lib/telleroo-export";
 import { DraftBillsError, runDraftBills } from "../lib/bill-drafts";
 import { checkWhatsappLeads, WhatsappLeadError } from "../lib/whatsapp-leads";
 import { smoobuMode } from "../lib/integrations-env";
@@ -431,6 +432,17 @@ router.post("/integrations/xero/snapshot", requireSyncKey, async (req, res): Pro
   try { res.json(await runXeroSnapshot("schedule")); } catch (error) {
     req.log.error({ err: error }, "Xero snapshot run failed");
     res.status(502).json({ error: "The Xero snapshot couldn't be read." });
+  }
+});
+
+// Telleroo payments for the group's central database (lib/telleroo-export.ts), rebuilt
+// hourly by Supabase pg_cron (lib/db/sql/scheduled-syncs.sql). The central database reads
+// the result through central_export.telleroo_payments (lib/db/sql/central-db-reader.sql).
+router.post("/integrations/telleroo/export", requireSyncKey, async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  try { res.json(await refreshTellerooExport()); } catch (error) {
+    req.log.error({ err: error }, "Telleroo export refresh failed");
+    res.status(502).json({ error: "Telleroo payments couldn't be copied for the central database." });
   }
 });
 

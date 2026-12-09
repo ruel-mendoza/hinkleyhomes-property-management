@@ -82,7 +82,7 @@ revoke all on function private.pms_call(text, int[], int[], int) from public, an
 select cron.unschedule(jobname) from cron.job where jobname in (
   'pms-coho-actions-sync', 'pms-rent-match-actions', 'pms-smoobu-sync', 'pms-coho-unit-snapshot', 'pms-xero-daily-checks',
   'pms-intake-fallback', 'pms-whatsapp-leads', 'pms-intake-xero-match', 'pms-bill-drafts',
-  'pms-xero-snapshot', 'pms-xero-snapshot-edges'
+  'pms-xero-snapshot', 'pms-xero-snapshot-edges', 'pms-telleroo-export'
 );
 
 -- COHO actions mirror: hourly 7am-7pm, every day.
@@ -131,6 +131,12 @@ select cron.schedule('pms-intake-xero-match', '0 8,9 * * *',
 -- (test mode: checked in Xero only). No n8n execution when nothing is ready.
 select cron.schedule('pms-bill-drafts', '50 * * * *',
   $$select private.pms_call('/api/integrations/bill-drafts/run', array[9,10,11,12,13,14,15,16,17], array[1,2,3,4,5], 240000)$$);
+
+-- Telleroo payments for the group's central database (9 Dec 2026): hourly at :25, 7am-9pm
+-- UK, plus 3am. Rebuilds telleroo_payment_export from the saved pay runs (no Telleroo calls),
+-- which the central database reads through central_export (lib/db/sql/central-db-reader.sql).
+select cron.schedule('pms-telleroo-export', '25 * * * *',
+  $$select private.pms_call('/api/integrations/telleroo/export', array[3,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21], null, 120000)$$);
 
 -- Possible leads from WhatsApp: hourly at :40, 8am-8pm, every day. OpenAI rates
 -- contacts with new messages (up to 15 a run); nothing is sent when none are waiting.

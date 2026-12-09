@@ -185,3 +185,43 @@ export const tellerooPayRunSendsTable = pgTable(
 ).enableRLS();
 
 export type TellerooPayRunSend = typeof tellerooPayRunSendsTable.$inferSelect;
+
+// One row per Telleroo payment, for the group's central database (Ed, 9 Dec 2026),
+// which reads it through the view central_export.telleroo_payments
+// (lib/db/sql/central-db-reader.sql). Rebuilt by the app from telleroo_pay_runs,
+// telleroo_events and the PMS's bill match (lib/telleroo-export.ts). Holds no bank details.
+// payment_id is Telleroo's idempotent key when the payment has one; otherwise the pay
+// run id, a hash of payee, amount and reference, and a count (pay runs made by hand
+// in Telleroo have no key).
+// status: sent | failed | cancelled | rejected | pending
+// sent_at_source: telleroo_event (Telleroo's payment_sent webhook) | pay_run_date
+// match_source: pms (sent from New pay run) | xero (bill found in Xero) | email (invoice in accounts@)
+export const tellerooPaymentExportTable = pgTable(
+  "telleroo_payment_export",
+  {
+    paymentId: text("payment_id").primaryKey(),
+    payRunId: text("pay_run_id").notNull(),
+    payRunName: text("pay_run_name"),
+    payRunStatus: text("pay_run_status").notNull(),
+    payRunCreatedAt: timestamp("pay_run_created_at", { withTimezone: true }),
+    transactionId: text("telleroo_transaction_id"),
+    status: text("status").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentAtSource: text("sent_at_source"),
+    payeeName: text("payee_name"),
+    amount: money("amount"),
+    currency: text("currency"),
+    reference: text("reference"),
+    companyTenantId: text("company_tenant_id"),
+    companyName: text("company_name"),
+    xeroBillId: text("xero_bill_id"),
+    invoiceNumber: text("invoice_number"),
+    matchSource: text("match_source"),
+    ...timestamps,
+  },
+  (t) => [
+    index("telleroo_payment_export_pay_run_idx").on(t.payRunId),
+    index("telleroo_payment_export_updated_idx").on(t.updatedAt),
+    check("telleroo_payment_export_status_check", sql`${t.status} in ('sent', 'failed', 'cancelled', 'rejected', 'pending')`),
+  ],
+).enableRLS();

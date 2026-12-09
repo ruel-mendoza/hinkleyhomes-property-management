@@ -4,6 +4,9 @@
 --   telleroo_pay_runs   read, add and update (latest state of each pay run)
 --   telleroo_accounts   read, add and update (Telleroo balance, from 1 Dec 2026)
 -- Row policies in lib/db/src/schema/telleroo.ts enforce the same; the database push adds them.
+-- Because it may only add to telleroo_events, the n8n "Save event" insert must use
+-- "on conflict do nothing" with no column: "on conflict (dedupe_key)" needs read rights
+-- and fails with "permission denied" (9 Dec 2026: no webhook had been saved since go-live).
 --
 -- Run in Supabase > SQL Editor, in two steps. Replace the password first and
 -- keep it only in the n8n Postgres credential "Postgres (Telleroo)".

@@ -42,7 +42,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "insert into public.telleroo_events (dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload)\nselect dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload\nfrom jsonb_to_record($1::jsonb) as r(dedupe_key text, event_type text, pay_run_id text, transaction_id text, idempotent_key text, payload jsonb)\non conflict (dedupe_key) do nothing;",
+        "query": "insert into public.telleroo_events (dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload)\nselect dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload\nfrom jsonb_to_record($1::jsonb) as r(dedupe_key text, event_type text, pay_run_id text, transaction_id text, idempotent_key text, payload jsonb)\non conflict do nothing;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }

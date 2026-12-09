@@ -8,15 +8,15 @@
         "authentication": "headerAuth",
         "options": {}
       },
-      "id": "b37488be-2522-4903-9923-bdbfac5d6c6e",
+      "id": "8fe1b57c-6b58-4ac2-b343-7c9b01efa91f",
       "name": "Telleroo webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        7040,
-        784
+        9712,
+        608
       ],
-      "webhookId": "0a143a57-ce4a-491e-8876-250e973e9772",
+      "webhookId": "ee3d6ca0-feea-40de-8e4e-0711b734f8f3",
       "credentials": {
         "httpHeaderAuth": {
           "id": "tdzhqSdyEsCujkEd",
@@ -29,31 +29,31 @@
       "parameters": {
         "jsCode": "// Telleroo posts { webhook: { type, pay_run_id | transaction_id, idempotent_key } }.\n// credit_received is a top-up into the Telleroo account; it only refreshes the balance.\nconst TYPES = ['payment_sent', 'payment_failed', 'payment_cancelled', 'pay_run_awaiting_approval', 'pay_run_approved', 'pay_run_payments_sent', 'credit_received'];\nconst out = [];\nfor (const item of $input.all()) {\n  const w = item.json.body?.webhook ?? {};\n  if (!TYPES.includes(w.type)) continue;\n  const ref = w.pay_run_id ?? w.transaction_id ?? '';\n  out.push({ json: {\n    dedupe_key: `${w.type}:${ref}:${w.idempotent_key ?? ''}`,\n    event_type: w.type,\n    pay_run_id: w.pay_run_id ?? null,\n    transaction_id: w.transaction_id ?? null,\n    idempotent_key: w.idempotent_key ?? null,\n    payload: w,\n  } });\n}\nreturn out;"
       },
-      "id": "dfe4a9eb-47da-48d9-a170-6a2c33ed017e",
+      "id": "46de3fda-6f77-49e3-aac7-e25dec3b2582",
       "name": "Read event",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        7264,
-        784
+        9936,
+        608
       ],
       "notes": "Unknown event types are ignored."
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "insert into public.telleroo_events (dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload)\nselect dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload\nfrom jsonb_to_record($1::jsonb) as r(dedupe_key text, event_type text, pay_run_id text, transaction_id text, idempotent_key text, payload jsonb)\non conflict (dedupe_key) do nothing;",
+        "query": "insert into public.telleroo_events (dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload)\nselect dedupe_key, event_type, pay_run_id, transaction_id, idempotent_key, payload\nfrom jsonb_to_record($1::jsonb) as r(dedupe_key text, event_type text, pay_run_id text, transaction_id text, idempotent_key text, payload jsonb)\non conflict do nothing;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }
       },
-      "id": "ae298249-3f53-4065-a1b2-ec28d9c707b5",
+      "id": "9f4b0ab8-308e-4ae1-a251-574c530aa8f2",
       "name": "Save event",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        7504,
-        656
+        10176,
+        480
       ],
       "retryOnFail": true,
       "maxTries": 3,
@@ -75,13 +75,13 @@
           "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }
       },
-      "id": "49ff5923-ef99-498d-9ce2-6aa8a669ef40",
+      "id": "ea43c5d5-e861-47d5-90d4-41ae558a7951",
       "name": "Find pay run",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        7504,
-        864
+        10176,
+        688
       ],
       "retryOnFail": true,
       "maxTries": 3,
@@ -119,13 +119,13 @@
         },
         "options": {}
       },
-      "id": "74cf0c1e-d4f9-4039-8060-291f70eba98c",
+      "id": "ad2dfb8a-758b-4182-818a-f2465fcc506c",
       "name": "Pay run known?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        7728,
-        864
+        10400,
+        688
       ]
     },
     {
@@ -139,13 +139,13 @@
           ]
         }
       },
-      "id": "be40acfd-7fe7-44a3-9808-fa1a7cec6698",
+      "id": "954eeff1-fe39-4277-8926-2121d8b2268b",
       "name": "Every 30 min 7am-7pm weekdays",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        7040,
-        1104
+        9712,
+        928
       ]
     },
     {
@@ -154,13 +154,13 @@
         "query": "select telleroo_id as pay_run_id\nfrom public.telleroo_pay_runs\nwhere status not in ('paid', 'cancelled')\n  and last_checked_at < now() - interval '25 minutes'\norder by last_checked_at\nlimit 50;",
         "options": {}
       },
-      "id": "fce96aa9-d637-4d2c-88b4-c0975cf23558",
+      "id": "10561e6a-28e7-41c9-aae8-e8d0b7bafdec",
       "name": "Open pay runs",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        7504,
-        1104
+        10176,
+        928
       ],
       "credentials": {
         "postgres": {
@@ -188,19 +188,20 @@
           "timeout": 30000
         }
       },
-      "id": "03dfcada-7e03-4ba5-89fd-bec82932e3df",
+      "id": "a819fe26-07da-466e-aeea-c554f2d842a0",
       "name": "Get pay run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        7936,
-        960
+        10608,
+        784
       ],
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "credentials": {
         "oAuth2Api": {
+          "id": "slaRoPF3OxEMC5NR",
           "name": "Telleroo (production)"
         }
       },
@@ -211,13 +212,13 @@
       "parameters": {
         "jsCode": "// Keep what the app needs; bank account numbers cut to the last 4 digits. The sort code and\n// Telleroo's payee id are kept for the app's payee check (bank details paid vs verified on file).\nconst last4 = (v) => { const d = String(v ?? '').replace(/\\D/g, ''); return d ? d.slice(-4) : null; };\nconst pounds = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v).toFixed(2));\nconst out = [];\n// A pay run Telleroo can't return (e.g. not found) has no payrun and is skipped, so one bad id doesn't stop the rest.\nfor (const item of $input.all()) {\n  const p = item.json.payrun;\n  if (!p?.id) continue;\n  const payments = [];\n  for (const state of ['initialized', 'accepted', 'rejected']) {\n    for (const x of p[`${state}_payments`] ?? []) {\n      payments.push({\n        state,\n        amount: x.amount === '' || x.amount == null ? null : String(x.amount),\n        payeeName: x.payee_name ?? null,\n        accountLast4: last4(x.account_no ?? x.iban),\n        sortCode: String(x.sort_code ?? '').replace(/\\D/g, '') || null,\n        payeeId: x.payee_id ?? null,\n        reference: x.reference ?? null,\n        idempotentKey: x.idempotent_key ?? null,\n        info: x.info ?? null,\n      });\n    }\n  }\n  out.push({ json: {\n    telleroo_id: p.id,\n    idempotent_key: p.idempotent_key ?? null,\n    name: p.name ?? null,\n    account_id: p.account_id ?? null,\n    status: p.status ?? 'unknown',\n    payees_type: p.payees_type ?? null,\n    payments_reason: p.payments_reason ?? null,\n    scheduled_for: p.scheduled_for ?? null,\n    requested_amount: pounds(p.requested_amount),\n    accepted_amount: pounds(p.accepted_amount),\n    paid_amount: pounds(p.paid_amount),\n    due_amount: pounds(p.due_amount),\n    currency: p.currency_code ?? null,\n    payments,\n    telleroo_url: p.deeplink?.telleroo_payrun ?? null,\n    telleroo_created_at: p.created_at ?? null,\n  } });\n}\nreturn out;"
       },
-      "id": "515bd63f-0d33-4bb4-b9c9-df45f787a1b3",
+      "id": "5d935d37-c158-4354-abc2-872a2ffb52ec",
       "name": "Trim pay run",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        8160,
-        960
+        10832,
+        784
       ]
     },
     {
@@ -228,13 +229,13 @@
           "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }
       },
-      "id": "d0469fca-afac-4fb8-b310-dc9fd6678daf",
+      "id": "5bcfc48f-447a-4d40-b86b-d50d8660caf1",
       "name": "Save pay run",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        8384,
-        960
+        11056,
+        784
       ],
       "retryOnFail": true,
       "maxTries": 3,
@@ -253,25 +254,16 @@
         "width": 620,
         "color": 5
       },
-      "id": "0a23f2ee-f339-4aeb-baae-bd581f23910d",
+      "id": "980bf2ab-9669-41e8-bb78-5e5744bb0f48",
       "name": "Setup notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        6976,
-        224
+        9648,
+        48
       ]
     },
     {
-      "id": "db8bb25f-58b0-4d81-99a1-dc9e55d27513",
-      "name": "Balance event?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        7728,
-        528
-      ],
-      "notes": "A top-up or a pay run moving on changes the balance, so read it again.",
       "parameters": {
         "conditions": {
           "options": {
@@ -295,16 +287,30 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "id": "8232f114-9732-4996-8bd3-65020538035a",
+      "name": "Balance event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        10400,
+        352
+      ],
+      "notes": "A top-up or a pay run moving on changes the balance, so read it again."
     },
     {
-      "id": "036b78db-10df-4a33-8976-aa361cbf7368",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select 1 as due\nwhere exists (select 1 from public.telleroo_pay_runs where status not in ('paid', 'cancelled'))\n   or not exists (select 1 from public.telleroo_accounts where last_checked_at > now() - interval '20 hours');",
+        "options": {}
+      },
+      "id": "43da1a3f-de9c-498c-b986-6ec2e80c2af8",
       "name": "Balance due?",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        7504,
-        1312
+        10176,
+        1136
       ],
       "credentials": {
         "postgres": {
@@ -312,33 +318,9 @@
           "name": "Postgres (Telleroo)"
         }
       },
-      "notes": "Reads the balance every check while a pay run is open, otherwise once a day. No row = skip.",
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "select 1 as due\nwhere exists (select 1 from public.telleroo_pay_runs where status not in ('paid', 'cancelled'))\n   or not exists (select 1 from public.telleroo_accounts where last_checked_at > now() - interval '20 hours');",
-        "options": {}
-      }
+      "notes": "Reads the balance every check while a pay run is open, otherwise once a day. No row = skip."
     },
     {
-      "id": "3c338a80-b074-4093-95f1-6c58c760c534",
-      "name": "Get accounts",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        7936,
-        1312
-      ],
-      "executeOnce": true,
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "credentials": {
-        "oAuth2Api": {
-          "name": "Telleroo (production)"
-        }
-      },
-      "onError": "continueRegularOutput",
-      "notes": "Read-only GET /accounts (balances in pence). Same 'Telleroo (production)' credential as Get pay run.",
       "parameters": {
         "url": "https://api.telleroo.com/accounts",
         "authentication": "genericCredentialType",
@@ -364,29 +346,56 @@
         "options": {
           "timeout": 30000
         }
-      }
+      },
+      "id": "5dacd704-9fd2-401c-844b-89bf7a7678d0",
+      "name": "Get accounts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        10608,
+        1136
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "slaRoPF3OxEMC5NR",
+          "name": "Telleroo (production)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Read-only GET /accounts (balances in pence). Same 'Telleroo (production)' credential as Get pay run."
     },
     {
-      "id": "7e5fc879-c865-4f44-b182-25aacde0f76d",
+      "parameters": {
+        "jsCode": "// Telleroo gives balances in pence; save pounds. Account numbers cut to the last 4 digits.\nconst pounds = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : (Number(v) / 100).toFixed(2));\nconst out = [];\nfor (const item of $input.all()) {\n  for (const a of item.json.accounts ?? []) {\n    if (!a?.id) continue;\n    const digits = String(a.account_no ?? '').replace(/\\D/g, '');\n    out.push({ json: {\n      telleroo_id: a.id,\n      name: a.name ?? null,\n      currency: a.currency ?? null,\n      account_last4: digits ? digits.slice(-4) : null,\n      balance: pounds(a.balance),\n      awaiting_approval_balance: pounds(a.awaiting_approval_balance),\n      awaiting_funds_balance: pounds(a.awaiting_funds_balance),\n    } });\n  }\n}\nreturn out;"
+      },
+      "id": "83ffefd7-e28b-49bd-8503-b6865f290639",
       "name": "Trim accounts",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        8160,
-        1312
-      ],
-      "parameters": {
-        "jsCode": "// Telleroo gives balances in pence; save pounds. Account numbers cut to the last 4 digits.\nconst pounds = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : (Number(v) / 100).toFixed(2));\nconst out = [];\nfor (const item of $input.all()) {\n  for (const a of item.json.accounts ?? []) {\n    if (!a?.id) continue;\n    const digits = String(a.account_no ?? '').replace(/D/g, '');\n    out.push({ json: {\n      telleroo_id: a.id,\n      name: a.name ?? null,\n      currency: a.currency ?? null,\n      account_last4: digits ? digits.slice(-4) : null,\n      balance: pounds(a.balance),\n      awaiting_approval_balance: pounds(a.awaiting_approval_balance),\n      awaiting_funds_balance: pounds(a.awaiting_funds_balance),\n    } });\n  }\n}\nreturn out;"
-      }
+        10832,
+        1136
+      ]
     },
     {
-      "id": "0a7ee9c3-a815-49a3-9a32-9c46420d81de",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "insert into public.telleroo_accounts\n  (telleroo_id, name, currency, account_last4, balance, awaiting_approval_balance, awaiting_funds_balance, last_checked_at)\nselect telleroo_id, name, currency, account_last4, balance, awaiting_approval_balance, awaiting_funds_balance, now()\nfrom jsonb_to_record($1::jsonb) as r(\n  telleroo_id text, name text, currency text, account_last4 text,\n  balance numeric(12,2), awaiting_approval_balance numeric(12,2), awaiting_funds_balance numeric(12,2))\non conflict (telleroo_id) do update set\n  name = excluded.name, currency = excluded.currency, account_last4 = excluded.account_last4,\n  balance = excluded.balance, awaiting_approval_balance = excluded.awaiting_approval_balance,\n  awaiting_funds_balance = excluded.awaiting_funds_balance, last_checked_at = now(), updated_at = now();",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "id": "751827b8-c705-4d45-a935-14fb4624a907",
       "name": "Save accounts",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        8384,
-        1312
+        11056,
+        1136
       ],
       "retryOnFail": true,
       "maxTries": 3,
@@ -395,13 +404,6 @@
         "postgres": {
           "id": "b1lUgXDUForsckrD",
           "name": "Postgres (Telleroo)"
-        }
-      },
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "insert into public.telleroo_accounts\n  (telleroo_id, name, currency, account_last4, balance, awaiting_approval_balance, awaiting_funds_balance, last_checked_at)\nselect telleroo_id, name, currency, account_last4, balance, awaiting_approval_balance, awaiting_funds_balance, now()\nfrom jsonb_to_record($1::jsonb) as r(\n  telleroo_id text, name text, currency text, account_last4 text,\n  balance numeric(12,2), awaiting_approval_balance numeric(12,2), awaiting_funds_balance numeric(12,2))\non conflict (telleroo_id) do update set\n  name = excluded.name, currency = excluded.currency, account_last4 = excluded.account_last4,\n  balance = excluded.balance, awaiting_approval_balance = excluded.awaiting_approval_balance,\n  awaiting_funds_balance = excluded.awaiting_funds_balance, last_checked_at = now(), updated_at = now();",
-        "options": {
-          "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }
       }
     }
@@ -556,13 +558,13 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "215f4334-aa78-499c-8494-c9b3e45fdab0",
+  "versionId": "dbad2fd9-e4b6-4396-85b8-2f7445636de1",
   "meta": {
     "instanceId": "91160feec6de89661e3d4b7dd60fed55faacbf586fcb319fc3311f46435572a0"
   },
