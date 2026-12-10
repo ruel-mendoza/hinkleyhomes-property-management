@@ -1,4 +1,4 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { auditLogTable, exceptionQueueTable, getDb, smoobuRepliesTable } from "@workspace/db";
 import { readSmoobuReplyEnv } from "./integrations-env";
 import { logger } from "./logger";
@@ -51,7 +51,18 @@ async function readConversation(bookingId: string): Promise<SmoobuMessage[]> {
   }
 }
 
+// Whether the database push has added smoobu_replies yet (checked until it has).
+let tableReady = false;
+async function repliesTableReady(): Promise<boolean> {
+  if (tableReady) return true;
+  const [row] = (await getDb().execute(sql`select to_regclass('public.smoobu_replies') is not null as ready`)).rows as { ready: boolean }[];
+  tableReady = Boolean(row?.ready);
+  return tableReady;
+}
+const NOT_PUSHED = "Smoobu replies aren't set up yet: the database push hasn't added their table. Reply in Smoobu.";
+
 async function recentReplies(bookingId: string) {
+  if (!(await repliesTableReady())) return [];
   return getDb().select({
     id: smoobuRepliesTable.id, body: smoobuRepliesTable.body, staffName: smoobuRepliesTable.staffName, status: smoobuRepliesTable.status,
     reason: smoobuRepliesTable.reason, createdAt: smoobuRepliesTable.createdAt,
@@ -63,7 +74,7 @@ export async function smoobuConversation(bookingId: unknown, staff: Staff) {
   if (!isBookingId(bookingId)) throw new SmoobuReplyError("Choose a Smoobu conversation.");
   const service = smoobuReplyService(staff.email);
   if (service.mode === "off") throw new SmoobuReplyError(service.reason ?? "Replies are switched off.", 503);
-  const [messages, replies] = await Promise.all([readConversation(bookingId), recentReplies(bookingId)]);
+  const [messages, replies, ready] = await Promise.all([readConversation(bookingId), recentReplies(bookingId), repliesTableReady()]);
   return {
     bookingId,
     lastSeenMessageId: newestId(messages),
@@ -72,7 +83,7 @@ export async function smoobuConversation(bookingId: unknown, staff: Staff) {
       id: reply.id, text: reply.body, staffName: reply.staffName, status: reply.status as "pending" | "sent" | "test" | "failed" | "unknown",
       reason: reply.reason, at: reply.createdAt.toISOString(),
     })),
-    reply: { enabled: service.enabled, reason: service.reason, mode: service.mode },
+    reply: ready ? { enabled: service.enabled, reason: service.reason, mode: service.mode } : { enabled: false, reason: NOT_PUSHED, mode: service.mode },
   };
 }
 
@@ -111,6 +122,7 @@ export async function sendSmoobuReply(input: { bookingId: unknown; text: unknown
   }
   const service = smoobuReplyService(input.staff.email);
   if (!service.enabled) throw new SmoobuReplyError(service.reason ?? "Replies aren't available.", 403);
+  if (!(await repliesTableReady())) throw new SmoobuReplyError(NOT_PUSHED, 503);
   const env = readSmoobuReplyEnv();
 
   // Anything new since the box was opened? Then don't send: show it first.

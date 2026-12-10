@@ -262,15 +262,21 @@ const SMOOBU_STATUS: Record<string, string> = { pending: "Sending…", test: "Te
 
 function SmoobuRow({ thread, replies }: { thread: GuestThread; replies: SmoobuReplyService }) {
   const [replying, setReplying] = useState(false);
+  const [full, setFull] = useState(false);
+  // The preview is cut to 160 characters; the whole latest message is in `text`.
+  const longer = Boolean(thread.text && thread.preview && thread.text.replace(/\s+/g, " ").trim().length > thread.preview.length);
   return (
     <li>
       <div>
         <strong>{thread.guestName ?? "Guest"}</strong>
         <small>{[thread.apartmentName, thread.lastMessageAt ? new Date(thread.lastMessageAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null].filter(Boolean).join(" · ")}</small>
-        {thread.preview && <p>{thread.preview}</p>}
-        {replies.mode !== "off" && thread.bookingId && !replying && (
-          <div className="hh-msg-actions"><button type="button" className="hh-msg-more" onClick={() => setReplying(true)} title={replies.reason ?? undefined}>Reply</button></div>
-        )}
+        {full && thread.text ? <p className="hh-msg-full">{thread.text}</p> : thread.preview && <p>{thread.preview}{longer ? "…" : ""}</p>}
+        <div className="hh-msg-actions">
+          {longer && <button type="button" className="hh-msg-more" aria-expanded={full} onClick={() => setFull(!full)}>{full ? "Show less" : "Show full message"}</button>}
+          {replies.mode !== "off" && thread.bookingId && !replying && (
+            <button type="button" className="hh-msg-more" onClick={() => setReplying(true)} title={replies.reason ?? undefined}>Reply</button>
+          )}
+        </div>
         {replying && thread.bookingId && <SmoobuReplyBox bookingId={thread.bookingId} guestName={thread.guestName} onDone={() => setReplying(false)} />}
       </div>
     </li>
@@ -325,7 +331,7 @@ function SmoobuReplyBox({ bookingId, guestName, onDone }: { bookingId: string; g
               </li>
             ))}
           </ol>
-          {!data.messages.length && !notInSmoobu.length && <p className="hh-msg-replynote">No messages in this conversation yet.</p>}
+          {!data.messages.length && !notInSmoobu.length && <p className="hh-msg-replynote">Smoobu has no guest chat for this booking yet. The latest item is usually a booking notification (see Show full message above), so check in Smoobu how this guest is contacted before replying.</p>}
           {!data.reply.enabled ? <p className="hh-msg-replynote">{data.reply.reason}</p> : (
             <>
               <label className="sr-only" htmlFor={`smoobu-reply-${bookingId}`}>Reply to {guestName ?? "this guest"}</label>

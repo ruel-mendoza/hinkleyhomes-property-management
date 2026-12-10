@@ -486,7 +486,7 @@ export async function handleSmoobuEvent(body: unknown): Promise<{ action: string
 
 // --- Guest messages -------------------------------------------------------------
 
-export type GuestThread = { bookingId: string | null; guestName: string | null; apartmentName: string | null; lastMessageAt: string | null; preview: string | null };
+export type GuestThread = { bookingId: string | null; guestName: string | null; apartmentName: string | null; lastMessageAt: string | null; preview: string | null; text: string | null };
 export type GuestMessages = { threadsToday: number; unreadMessages: number; threads: GuestThread[]; error: string | null };
 
 const THREADS_TTL_MS = 2 * 60_000;
@@ -495,6 +495,13 @@ let threadsCache: { at: number; value: GuestMessages } | null = null;
 export const forgetGuestThreads = () => { threadsCache = null; };
 
 const plain = (value: string | null) => (value ? value.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null : null);
+// The whole latest message, with its line breaks, for "Show full message" on
+// Messages. Booking-portal notifications (company bookings) are long, and
+// Smoobu often has no guest chat for those bookings, so this is all there is.
+const fullText = (value: string | null) => (value
+  ? value.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 3000) || null
+  : null);
 
 // The newest Airbnb, Booking.com and direct-booking conversations. Smoobu lists
 // threads newest first (we ask for 25 a page) and only gives an unread total for the whole
@@ -513,6 +520,7 @@ export async function guestMessages(): Promise<GuestMessages> {
         // "YYYY-MM-DD HH:MM:SS", UK time.
         lastMessageAt: text(latest.created_at)?.replace(" ", "T") ?? null,
         preview: plain(text(latest.text_content) ?? text(latest.html_content) ?? text(latest.subject)),
+        text: fullText(text(latest.text_content) ?? text(latest.html_content) ?? text(latest.subject)),
       };
     });
     const today = ukToday();

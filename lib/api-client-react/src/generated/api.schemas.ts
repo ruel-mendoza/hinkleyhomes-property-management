@@ -130,6 +130,11 @@ export interface GuestThread {
   lastMessageAt: string | null;
   /** @nullable */
   preview: string | null;
+  /**
+     * The whole latest message (up to 3,000 characters) with its line breaks
+     * @nullable
+     */
+  text: string | null;
 }
 
 export interface GuestMessages {

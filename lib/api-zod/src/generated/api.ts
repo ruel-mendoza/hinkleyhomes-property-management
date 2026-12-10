@@ -1820,7 +1820,8 @@ export const GetStaysResponse = zod.object({
   "guestName": zod.string().nullable(),
   "apartmentName": zod.string().nullable(),
   "lastMessageAt": zod.string().nullable(),
-  "preview": zod.string().nullable()
+  "preview": zod.string().nullable(),
+  "text": zod.string().nullable().describe('The whole latest message (up to 3,000 characters) with its line breaks')
 })),
   "error": zod.string().nullable()
 }),
@@ -3110,7 +3111,8 @@ export const GetMessagesResponse = zod.object({
   "guestName": zod.string().nullable(),
   "apartmentName": zod.string().nullable(),
   "lastMessageAt": zod.string().nullable(),
-  "preview": zod.string().nullable()
+  "preview": zod.string().nullable(),
+  "text": zod.string().nullable().describe('The whole latest message (up to 3,000 characters) with its line breaks')
 })),
   "error": zod.string().nullable()
 }),

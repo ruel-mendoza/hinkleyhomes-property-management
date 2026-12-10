@@ -64,3 +64,4 @@
 .hh-msg-list p.hh-msg-replynote.bad{color:#f19a8f}
 .hh-msg-pending{align-self:flex-end;max-width:85%;padding:6px 10px;border-radius:8px;background:#1d3a35;font-size:13px;color:#c0cad8;opacity:.75;overflow-wrap:anywhere}
 .hh-msg-pending small{display:block;margin:0 0 2px}
+.hh-msg-list p.hh-msg-full{display:block;-webkit-line-clamp:unset;white-space:pre-line;max-height:320px;overflow-y:auto}

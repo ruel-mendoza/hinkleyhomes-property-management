@@ -2789,7 +2789,10 @@ components:
           type: ["string", "null"]
         preview:
           type: ["string", "null"]
-      required: [bookingId, guestName, apartmentName, lastMessageAt, preview]
+        text:
+          description: The whole latest message (up to 3,000 characters) with its line breaks
+          type: ["string", "null"]
+      required: [bookingId, guestName, apartmentName, lastMessageAt, preview, text]
     GuestMessages:
       type: object
       properties:
