@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { GuestMessages } from './guestMessages';
+import type { SmoobuReplyService } from './smoobuReplyService';
 import type { WhatsappInbox } from './whatsappInbox';
 
 export interface Messages {
   whatsapp: WhatsappInbox;
   smoobu: GuestMessages;
+  smoobuReplies: SmoobuReplyService;
 }

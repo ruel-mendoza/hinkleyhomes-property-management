@@ -101,6 +101,34 @@ export const whatsappRepliesTable = pgTable(
 
 export type WhatsappReply = typeof whatsappRepliesTable.$inferSelect;
 
+// Replies to Smoobu guests (Airbnb, Booking.com, direct) typed on the Messages
+// page and sent with Smoobu's send-message-to-guest call. Smoobu returns no
+// message id, so the conversation read back from Smoobu shows the message once
+// it's there; this row records who sent what and how Smoobu answered.
+// test = checked but not sent; unknown = no answer, it may or may not have gone.
+export const smoobuRepliesTable = pgTable(
+  "smoobu_replies",
+  {
+    id: id(),
+    smoobuBookingId: text("smoobu_booking_id").notNull(),
+    body: text("body").notNull(),
+    staffName: text("staff_name").notNull(),
+    staffEmail: text("staff_email").notNull(),
+    staffUserId: text("staff_user_id"),
+    status: text("status").notNull().default("pending"),
+    reason: text("reason"),
+    httpStatus: integer("http_status"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index("smoobu_replies_booking_idx").on(t.smoobuBookingId, t.createdAt.desc()),
+    check("smoobu_replies_status_check", sql`${t.status} in ('pending', 'sent', 'test', 'failed', 'unknown')`),
+  ],
+).enableRLS();
+
+export type SmoobuReply = typeof smoobuRepliesTable.$inferSelect;
+
 // Possible leads from WhatsApp (/leads): one row per contact number, with
 // OpenAI's view of whether their messages are new business. Only the message
 // text goes to OpenAI (no name or number). Re-rated when they send something

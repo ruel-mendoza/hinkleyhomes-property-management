@@ -2,7 +2,10 @@ import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Clock, ExternalLink, MessageCircle, MessageSquare, PlugZap, Send } from "lucide-react";
-import { getGetMessagesQueryKey, useGetMessages, useSendWhatsappReply, type Messages, type WhatsappConversation, type WhatsappMessagePreview, type WhatsappReplyResult, type WhatsappReplyService } from "@workspace/api-client-react";
+import {
+  getGetMessagesQueryKey, getGetSmoobuConversationQueryKey, useGetMessages, useGetSmoobuConversation, useSendSmoobuReply, useSendWhatsappReply,
+  type GuestThread, type Messages, type SmoobuReplyResult, type SmoobuReplyService, type WhatsappConversation, type WhatsappMessagePreview, type WhatsappReplyResult, type WhatsappReplyService,
+} from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { WHATSAPP_LINE_LABELS } from "@/lib/whatsapp-lines";
 import "./messages.css";
@@ -38,7 +41,7 @@ export default function MessagesPage() {
         <div>
           <div className="eyebrow">WhatsApp · Smoobu</div>
           <h1 className="page-title">Messages</h1>
-          <p className="page-sub">Guest and tenant messages in one place. {data?.whatsapp.replyService.mode !== "off" && data?.whatsapp.replyService.canSend ? "Reply to recent WhatsApp chats here; Smoobu replies are sent in Smoobu." : "Replies are sent in WhatsApp and Smoobu."}</p>
+          <p className="page-sub">Guest and tenant messages in one place. {(data?.whatsapp.replyService.mode !== "off" && data?.whatsapp.replyService.canSend) || data?.smoobuReplies.enabled ? "Click Reply on a conversation to answer it here." : "Replies are sent in WhatsApp and Smoobu."}</p>
         </div>
       </div>
 
@@ -54,7 +57,7 @@ export default function MessagesPage() {
           </div>
           <div className="hh-msg-grid">
             <WhatsappPanel inbox={data.whatsapp} />
-            <SmoobuPanel smoobu={data.smoobu} />
+            <SmoobuPanel smoobu={data.smoobu} replies={data.smoobuReplies} />
           </div>
         </>
       )}
@@ -240,31 +243,113 @@ function WhatsappRow({ conversation, repliesTracked, service }: { conversation: 
   );
 }
 
-function SmoobuPanel({ smoobu }: { smoobu: Messages["smoobu"] }) {
+function SmoobuPanel({ smoobu, replies }: { smoobu: Messages["smoobu"]; replies: SmoobuReplyService }) {
   return (
     <section className="panel hh-msg-panel">
       <div className="panel-head">
         <div><div className="panel-title">Smoobu guests</div><div className="panel-caption">The newest {smoobu.threads.length || ""} Airbnb, Booking.com and direct conversations{smoobu.unreadMessages ? ` · ${smoobu.unreadMessages.toLocaleString("en-GB")} unread` : ""}</div></div>
-        <a className="button" href={SMOOBU_URL} target="_blank" rel="noreferrer">Reply in Smoobu <ExternalLink size={13} /></a>
+        <a className="button" href={SMOOBU_URL} target="_blank" rel="noreferrer">Open Smoobu <ExternalLink size={13} /></a>
       </div>
+      {replies.mode === "test" && <div className="hh-msg-testmode" role="status"><strong>TEST MODE</strong> Replies are checked but not sent: guests receive nothing.</div>}
       {smoobu.error ? <div className="empty-state"><MessageSquare size={21} /><h3>Smoobu messages could not be loaded</h3><p>{smoobu.error}</p></div>
         : !smoobu.threads.length ? <div className="empty-state"><MessageSquare size={21} /><h3>No guest messages yet</h3></div>
-          : (
-            <ul className="hh-msg-list">
-              {smoobu.threads.map((thread, index) => (
-                <li key={thread.bookingId ?? index}>
-                  <div>
-                    <strong>{thread.guestName ?? "Guest"}</strong>
-                    <small>{[thread.apartmentName, thread.lastMessageAt ? new Date(thread.lastMessageAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null].filter(Boolean).join(" · ")}</small>
-                    {thread.preview && <p>{thread.preview}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          : <ul className="hh-msg-list">{smoobu.threads.map((thread, index) => <SmoobuRow key={thread.bookingId ?? index} thread={thread} replies={replies} />)}</ul>}
     </section>
   );
 }
+
+const SMOOBU_STATUS: Record<string, string> = { pending: "Sending…", test: "Test – not sent", failed: "Not sent", unknown: "Check Smoobu: it may have gone" };
+
+function SmoobuRow({ thread, replies }: { thread: GuestThread; replies: SmoobuReplyService }) {
+  const [replying, setReplying] = useState(false);
+  return (
+    <li>
+      <div>
+        <strong>{thread.guestName ?? "Guest"}</strong>
+        <small>{[thread.apartmentName, thread.lastMessageAt ? new Date(thread.lastMessageAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null].filter(Boolean).join(" · ")}</small>
+        {thread.preview && <p>{thread.preview}</p>}
+        {replies.mode !== "off" && thread.bookingId && !replying && (
+          <div className="hh-msg-actions"><button type="button" className="hh-msg-more" onClick={() => setReplying(true)} title={replies.reason ?? undefined}>Reply</button></div>
+        )}
+        {replying && thread.bookingId && <SmoobuReplyBox bookingId={thread.bookingId} guestName={thread.guestName} onDone={() => setReplying(false)} />}
+      </div>
+    </li>
+  );
+}
+
+// Loads the conversation live from Smoobu when opened. A reply is sent with the
+// newest message id we showed, so it's held back if anything new arrived.
+function SmoobuReplyBox({ bookingId, guestName, onDone }: { bookingId: string; guestName: string | null; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const conversation = useGetSmoobuConversation(bookingId, { query: { queryKey: getGetSmoobuConversationQueryKey(bookingId), retry: false, staleTime: 0 } });
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<SmoobuReplyResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const mutation = useSendSmoobuReply({
+    mutation: {
+      onSuccess: (answer) => { setResult(answer); setError(null); if (answer.ok) setText(""); },
+      onError: (failure) => { setError(errorText(failure)); setResult(null); },
+      onSettled: () => {
+        void queryClient.invalidateQueries({ queryKey: getGetSmoobuConversationQueryKey(bookingId) });
+        void queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey() });
+      },
+    },
+  });
+  const data = conversation.data;
+  const trimmed = text.trim();
+  const send = () => {
+    if (!data || !trimmed || trimmed.length > MAX_SMOOBU || mutation.isPending) return;
+    setResult(null); setError(null);
+    mutation.mutate({ bookingId, data: { text: trimmed, lastSeenMessageId: data.lastSeenMessageId } });
+  };
+  // Replies from here that aren't in Smoobu's conversation (test, failed, unknown, still sending).
+  const notInSmoobu = (data?.replies ?? []).filter((reply) => reply.status !== "sent").slice(-3);
+  return (
+    <div className="hh-msg-replybox">
+      {conversation.isLoading && <p className="hh-msg-replynote">Loading the conversation from Smoobu…</p>}
+      {conversation.isError && <p className="hh-msg-replynote bad">{errorText(conversation.error)}</p>}
+      {data && (
+        <>
+          <ol className="hh-msg-thread">
+            {data.messages.map((message) => (
+              <li key={message.id} className={message.direction}>
+                <small>{message.direction === "in" ? "Guest wrote" : "We replied"}{message.at ? ` · ${ukWallTime(message.at)}` : ""}</small>
+                <span>{message.text ?? "Message"}</span>
+              </li>
+            ))}
+            {notInSmoobu.map((reply) => (
+              <li key={reply.id} className={`out${reply.status === "failed" ? " failed" : ""}`}>
+                <small>{reply.staffName} from the PMS · {when(reply.at)}</small>
+                <span>{reply.text}</span>
+                <span className={`hh-msg-tag ${reply.status === "failed" ? "bad" : reply.status === "pending" ? "" : "warn"}`}>{SMOOBU_STATUS[reply.status]}</span>
+              </li>
+            ))}
+          </ol>
+          {!data.messages.length && !notInSmoobu.length && <p className="hh-msg-replynote">No messages in this conversation yet.</p>}
+          {!data.reply.enabled ? <p className="hh-msg-replynote">{data.reply.reason}</p> : (
+            <>
+              <label className="sr-only" htmlFor={`smoobu-reply-${bookingId}`}>Reply to {guestName ?? "this guest"}</label>
+              <textarea id={`smoobu-reply-${bookingId}`} value={text} maxLength={MAX_SMOOBU} rows={3} placeholder="Write a reply…" disabled={mutation.isPending}
+                onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send(); }} />
+            </>
+          )}
+        </>
+      )}
+      <div className="hh-msg-replyfoot">
+        <small>{data?.reply.enabled ? `Sent by Smoobu to the guest's booking channel · ${text.length.toLocaleString("en-GB")} / ${MAX_SMOOBU.toLocaleString("en-GB")}` : ""}</small>
+        <span>
+          <button type="button" className="button" onClick={onDone} disabled={mutation.isPending}>Close</button>
+          {data?.reply.enabled && <button type="button" className="button primary" onClick={send} disabled={!trimmed || trimmed.length > MAX_SMOOBU || mutation.isPending}><Send size={13} /> {mutation.isPending ? "Sending…" : "Send"}</button>}
+        </span>
+      </div>
+      {result && <p className={`hh-msg-replynote ${result.status === "sent" ? "good" : result.status === "test" ? "" : "bad"}`} role="status">{result.message}</p>}
+      {error && <p className="hh-msg-replynote bad" role="alert">{error}</p>}
+    </div>
+  );
+}
+const MAX_SMOOBU = 4000;
+// Smoobu gives UK local times with no zone ("2026-12-10T09:30:00"): show them as given, whatever the browser's zone.
+const ukWallTime = (at: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(at) ? new Date(`${at.slice(0, 19)}Z`).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : at;
 
 // Overview strip: WhatsApp and Smoobu at a glance, with a link that always works.
 export function MessagesStrip() {

@@ -4,7 +4,9 @@ import { logger } from "./logger";
 
 // Smoobu API client (Hinkley Homes Stays). Read-only on purpose: Smoobu is the
 // channel manager and PriceLabs writes prices and stay rules through it, so the
-// app never changes bookings, rates or availability there.
+// app never changes bookings, rates or availability there. The one exception,
+// guest replies typed on the Messages page, lives in lib/smoobu-reply.ts with
+// its own key and is off by default; nothing here writes.
 //
 // With the signed key (SMOOBU_API_KEY and SMOOBU_API_SECRET) the app calls Smoobu
 // itself, as below. Every read through the n8n gateway costs an n8n execution, so

@@ -154,3 +154,8 @@ select cron.schedule('pms-whatsapp-retention', '20 3 * * *',
 select cron.schedule('pms-whatsapp-replies-retention', '25 3 * * *',
   $$delete from public.whatsapp_replies where created_at < now() - interval '12 months';
     delete from public.whatsapp_message_statuses where status_at < now() - interval '12 months'$$);
+
+-- Smoobu guest replies sent from the Messages page (Dec 2026): kept 12 months,
+-- like WhatsApp. Run after the database push has added smoobu_replies.
+select cron.schedule('pms-smoobu-replies-retention', '30 3 * * *',
+  $$delete from public.smoobu_replies where created_at < now() - interval '12 months'$$);

@@ -369,9 +369,121 @@ export interface WhatsappInbox {
   conversations: WhatsappConversation[];
 }
 
+/**
+ * off (Reply hidden), test (checked, nothing sent) or live
+ */
+export type SmoobuReplyServiceMode = typeof SmoobuReplyServiceMode[keyof typeof SmoobuReplyServiceMode];
+
+
+export const SmoobuReplyServiceMode = {
+  off: 'off',
+  test: 'test',
+  live: 'live',
+} as const;
+
+/**
+ * Smoobu guest replies from the PMS, as seen by the signed-in user
+ */
+export interface SmoobuReplyService {
+  /** off (Reply hidden), test (checked, nothing sent) or live */
+  mode: SmoobuReplyServiceMode;
+  enabled: boolean;
+  /**
+     * Why the signed-in user can't reply here; null when they can
+     * @nullable
+     */
+  reason: string | null;
+}
+
 export interface Messages {
   whatsapp: WhatsappInbox;
   smoobu: GuestMessages;
+  smoobuReplies: SmoobuReplyService;
+}
+
+/**
+ * in (from the guest) or out (from us, in Smoobu or from the PMS)
+ */
+export type SmoobuMessageDirection = typeof SmoobuMessageDirection[keyof typeof SmoobuMessageDirection];
+
+
+export const SmoobuMessageDirection = {
+  in: 'in',
+  out: 'out',
+} as const;
+
+export interface SmoobuMessage {
+  id: string;
+  /** in (from the guest) or out (from us, in Smoobu or from the PMS) */
+  direction: SmoobuMessageDirection;
+  /** @nullable */
+  text: string | null;
+  /** @nullable */
+  at: string | null;
+}
+
+export type SmoobuPmsReplyStatus = typeof SmoobuPmsReplyStatus[keyof typeof SmoobuPmsReplyStatus];
+
+
+export const SmoobuPmsReplyStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  test: 'test',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+export interface SmoobuPmsReply {
+  id: string;
+  text: string;
+  staffName: string;
+  status: SmoobuPmsReplyStatus;
+  /** @nullable */
+  reason: string | null;
+  at: string;
+}
+
+export interface SmoobuConversation {
+  bookingId: string;
+  /**
+     * The newest message id; send it back with a reply so a reply never crosses a new message
+     * @nullable
+     */
+  lastSeenMessageId: string | null;
+  /** The last 12 messages, oldest first */
+  messages: SmoobuMessage[];
+  /** Replies sent from the PMS for this booking (newest 10), oldest first */
+  replies: SmoobuPmsReply[];
+  reply: SmoobuReplyService;
+}
+
+export interface SmoobuReplyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 4000
+     */
+  text: string;
+  /** @nullable */
+  lastSeenMessageId: string | null;
+}
+
+export type SmoobuReplyResultStatus = typeof SmoobuReplyResultStatus[keyof typeof SmoobuReplyResultStatus];
+
+
+export const SmoobuReplyResultStatus = {
+  sent: 'sent',
+  test: 'test',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+export interface SmoobuReplyResult {
+  ok: boolean;
+  status: SmoobuReplyResultStatus;
+  /** @nullable */
+  reason: string | null;
+  message: string;
+  replyId: string;
 }
 
 export interface StayNight {

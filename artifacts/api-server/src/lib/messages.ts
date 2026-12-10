@@ -5,6 +5,7 @@ import { ukToday } from "./performance";
 import { guestMessages } from "./stays";
 import { ED_NUMBER, lineNumberSql, lineOf } from "./whatsapp-lines";
 import { replyContext } from "./whatsapp-reply";
+import { smoobuReplyService } from "./smoobu-reply";
 import { withDelivery } from "./whatsapp-reply-core";
 
 // Messages page (/messages): WhatsApp conversations on the main number and Ed's
@@ -191,5 +192,6 @@ export async function whatsappInbox(staffEmail?: string) {
 
 export async function messages(staffEmail?: string) {
   const [whatsapp, smoobu] = await Promise.all([whatsappInbox(staffEmail), guestMessages()]);
-  return { whatsapp, smoobu };
+  const service = smoobuReplyService(staffEmail);
+  return { whatsapp, smoobu, smoobuReplies: { mode: service.mode, enabled: service.enabled, reason: service.reason } };
 }

@@ -145,6 +145,9 @@ import type {
   SettingsConnections,
   SignupEmailCheckRequest,
   SignupEmailCheckResult,
+  SmoobuConversation,
+  SmoobuReplyRequest,
+  SmoobuReplyResult,
   StayApartment,
   StayApartmentAutoLinkResult,
   StayApartmentLink,
@@ -6658,6 +6661,172 @@ export const useClearNoticeHistory = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getClearNoticeHistoryMutationOptions(options));
+    }
+
+export const getGetSmoobuConversationUrl = (bookingId: string,) => {
+
+
+
+
+  return `/api/stays/messages/${bookingId}`
+}
+
+/**
+ * @summary One Smoobu booking's guest conversation, read live from Smoobu, with replies sent from the PMS and whether the Reply box can be used (only when Smoobu replies are in test or live mode)
+ */
+export const getSmoobuConversation = async (bookingId: string, options?: Parameters<typeof customFetch>[1]): Promise<SmoobuConversation> => {
+
+  return customFetch<SmoobuConversation>(getGetSmoobuConversationUrl(bookingId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSmoobuConversationQueryKey = (bookingId: string,) => {
+    return [
+    `/api/stays/messages/${bookingId}`
+    ] as const;
+    }
+
+
+export const getGetSmoobuConversationQueryOptions = <TData = Awaited<ReturnType<typeof getSmoobuConversation>>, TError = ErrorType<void>>(bookingId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSmoobuConversation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSmoobuConversationQueryKey(bookingId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSmoobuConversation>>> = ({ signal }) => getSmoobuConversation(bookingId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: bookingId !== null && bookingId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSmoobuConversation>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSmoobuConversationQueryResult = NonNullable<Awaited<ReturnType<typeof getSmoobuConversation>>>
+export type GetSmoobuConversationQueryError = ErrorType<void>
+
+
+/**
+ * @summary One Smoobu booking's guest conversation, read live from Smoobu, with replies sent from the PMS and whether the Reply box can be used (only when Smoobu replies are in test or live mode)
+ */
+
+export function useGetSmoobuConversation<TData = Awaited<ReturnType<typeof getSmoobuConversation>>, TError = ErrorType<void>>(
+ bookingId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSmoobuConversation>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSmoobuConversationQueryOptions(bookingId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendSmoobuReplyUrl = (bookingId: string,) => {
+
+
+
+
+  return `/api/stays/messages/${bookingId}/reply`
+}
+
+/**
+ * @summary Reply to a Smoobu guest (sent by Smoobu through the booking's channel). Refused with 409 if the conversation changed since lastSeenMessageId, so new messages are read first. Not retried.
+ */
+export const sendSmoobuReply = async (bookingId: string,
+    smoobuReplyRequest: SmoobuReplyRequest, options?: Parameters<typeof customFetch>[1]): Promise<SmoobuReplyResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SmoobuReplyResult>(getSendSmoobuReplyUrl(bookingId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(smoobuReplyRequest)
+  }
+);}
+
+
+
+
+
+export const getSendSmoobuReplyMutationKey = () => ['sendSmoobuReply'] as const;
+
+export const getSendSmoobuReplyMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendSmoobuReply>>, TError,SendSmoobuReplyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendSmoobuReply>>, TError,SendSmoobuReplyMutationVariables, TContext> => {
+
+const mutationKey = getSendSmoobuReplyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendSmoobuReply>>, SendSmoobuReplyMutationVariables> = (props) => {
+          const {bookingId,data} = props ?? {};
+
+          return  sendSmoobuReply(bookingId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendSmoobuReplyMutationResult = NonNullable<Awaited<ReturnType<typeof sendSmoobuReply>>>
+    export type SendSmoobuReplyMutationBody = BodyType<SmoobuReplyRequest>
+    export type SendSmoobuReplyMutationError = ErrorType<void>
+    export type SendSmoobuReplyMutationVariables = {bookingId: string;data: BodyType<SmoobuReplyRequest>}
+
+    /**
+ * @summary Reply to a Smoobu guest (sent by Smoobu through the booking's channel). Refused with 409 if the conversation changed since lastSeenMessageId, so new messages are read first. Not retried.
+ */
+export const useSendSmoobuReply = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendSmoobuReply>>, TError,SendSmoobuReplyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendSmoobuReply>>,
+        TError,
+        SendSmoobuReplyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendSmoobuReplyMutationOptions(options));
     }
 
 export const getGetMessagesUrl = () => {

@@ -491,6 +491,8 @@ export type GuestMessages = { threadsToday: number; unreadMessages: number; thre
 
 const THREADS_TTL_MS = 2 * 60_000;
 let threadsCache: { at: number; value: GuestMessages } | null = null;
+// After a reply is sent from the Messages page, so the thread list reads Smoobu again.
+export const forgetGuestThreads = () => { threadsCache = null; };
 
 const plain = (value: string | null) => (value ? value.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 160) || null : null);
 

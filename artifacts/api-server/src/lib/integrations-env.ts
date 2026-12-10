@@ -300,3 +300,12 @@ export function readWhatsappSendEnv(): { url: string; healthUrl: string; key: st
   url = url.replace(/\/+$/, "");
   return { url, healthUrl: `${url}/healthz`, key: read("HINKLEY_PMS_SEND_KEY"), senders: read("WHATSAPP_REPLY_SENDERS") };
 }
+
+// Smoobu guest replies from the Messages page (lib/smoobu-reply.ts). Off unless
+// SMOOBU_REPLIES_MODE is test (checked, nothing sent) or live. Live sending uses
+// its own signed key, SMOOBU_SEND_KEY / SMOOBU_SEND_SECRET, made in Smoobu just
+// for this, so it can be deleted there without stopping the read side.
+// SMOOBU_REPLY_SENDERS lists who may send, as "work email=Name" pairs.
+export function readSmoobuReplyEnv(): { mode: string | undefined; key: string | undefined; secret: string | undefined; senders: string | undefined } {
+  return { mode: read("SMOOBU_REPLIES_MODE"), key: read("SMOOBU_SEND_KEY"), secret: read("SMOOBU_SEND_SECRET"), senders: read("SMOOBU_REPLY_SENDERS") };
+}

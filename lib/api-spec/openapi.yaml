@@ -1709,6 +1709,68 @@ paths:
                 $ref: "#/components/schemas/NoticeHistory"
         "503":
           description: Database is not configured
+  /stays/messages/{bookingId}:
+    get:
+      operationId: getSmoobuConversation
+      tags: [messages]
+      summary: >-
+        One Smoobu booking's guest conversation, read live from Smoobu, with replies sent from the PMS
+        and whether the Reply box can be used (only when Smoobu replies are in test or live mode)
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^\\d{1,20}$"
+      responses:
+        "200":
+          description: The conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmoobuConversation"
+        "400":
+          description: Invalid booking id
+        "404":
+          description: Smoobu doesn't have this booking
+        "503":
+          description: Replies are switched off, or Smoobu couldn't be read
+  /stays/messages/{bookingId}/reply:
+    post:
+      operationId: sendSmoobuReply
+      tags: [messages]
+      summary: >-
+        Reply to a Smoobu guest (sent by Smoobu through the booking's channel). Refused with 409 if the
+        conversation changed since lastSeenMessageId, so new messages are read first. Not retried.
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^\\d{1,20}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmoobuReplyRequest"
+      responses:
+        "200":
+          description: The outcome (sent, test, failed or unknown)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmoobuReplyResult"
+        "400":
+          description: Invalid booking or text
+        "403":
+          description: Replies aren't available for this user or are not set up
+        "409":
+          description: New messages since the box was opened, or a reply is still being sent
+        "503":
+          description: Smoobu couldn't be read
   /messages:
     get:
       operationId: getMessages
@@ -2917,7 +2979,101 @@ components:
           $ref: "#/components/schemas/WhatsappInbox"
         smoobu:
           $ref: "#/components/schemas/GuestMessages"
-      required: [whatsapp, smoobu]
+        smoobuReplies:
+          $ref: "#/components/schemas/SmoobuReplyService"
+      required: [whatsapp, smoobu, smoobuReplies]
+    SmoobuReplyService:
+      type: object
+      description: Smoobu guest replies from the PMS, as seen by the signed-in user
+      properties:
+        mode:
+          description: off (Reply hidden), test (checked, nothing sent) or live
+          type: string
+          enum: [off, test, live]
+        enabled:
+          type: boolean
+        reason:
+          description: Why the signed-in user can't reply here; null when they can
+          type: ["string", "null"]
+      required: [mode, enabled, reason]
+    SmoobuMessage:
+      type: object
+      properties:
+        id:
+          type: string
+        direction:
+          description: in (from the guest) or out (from us, in Smoobu or from the PMS)
+          type: string
+          enum: [in, out]
+        text:
+          type: ["string", "null"]
+        at:
+          type: ["string", "null"]
+      required: [id, direction, text, at]
+    SmoobuPmsReply:
+      type: object
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+        staffName:
+          type: string
+        status:
+          type: string
+          enum: [pending, sent, test, failed, unknown]
+        reason:
+          type: ["string", "null"]
+        at:
+          type: string
+          format: date-time
+      required: [id, text, staffName, status, reason, at]
+    SmoobuConversation:
+      type: object
+      properties:
+        bookingId:
+          type: string
+        lastSeenMessageId:
+          description: The newest message id; send it back with a reply so a reply never crosses a new message
+          type: ["string", "null"]
+        messages:
+          description: The last 12 messages, oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/SmoobuMessage"
+        replies:
+          description: Replies sent from the PMS for this booking (newest 10), oldest first
+          type: array
+          items:
+            $ref: "#/components/schemas/SmoobuPmsReply"
+        reply:
+          $ref: "#/components/schemas/SmoobuReplyService"
+      required: [bookingId, lastSeenMessageId, messages, replies, reply]
+    SmoobuReplyRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        lastSeenMessageId:
+          type: ["string", "null"]
+      required: [text, lastSeenMessageId]
+    SmoobuReplyResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        status:
+          type: string
+          enum: [sent, test, failed, unknown]
+        reason:
+          type: ["string", "null"]
+        message:
+          type: string
+        replyId:
+          type: string
+      required: [ok, status, reason, message, replyId]
     StayNight:
       type: object
       properties:

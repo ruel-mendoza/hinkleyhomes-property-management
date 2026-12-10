@@ -2994,6 +2994,69 @@ export const ClearNoticeHistoryResponse = zod.object({
 
 
 /**
+ * @summary One Smoobu booking's guest conversation, read live from Smoobu, with replies sent from the PMS and whether the Reply box can be used (only when Smoobu replies are in test or live mode)
+ */
+export const getSmoobuConversationPathBookingIdRegExp = new RegExp('^\\d{1,20}$');
+
+
+export const GetSmoobuConversationParams = zod.object({
+  "bookingId": zod.coerce.string().regex(getSmoobuConversationPathBookingIdRegExp)
+})
+
+export const GetSmoobuConversationResponse = zod.object({
+  "bookingId": zod.string(),
+  "lastSeenMessageId": zod.string().nullable().describe('The newest message id; send it back with a reply so a reply never crosses a new message'),
+  "messages": zod.array(zod.object({
+  "id": zod.string(),
+  "direction": zod.enum(['in', 'out']).describe('in (from the guest) or out (from us, in Smoobu or from the PMS)'),
+  "text": zod.string().nullable(),
+  "at": zod.string().nullable()
+})).describe('The last 12 messages, oldest first'),
+  "replies": zod.array(zod.object({
+  "id": zod.string(),
+  "text": zod.string(),
+  "staffName": zod.string(),
+  "status": zod.enum(['pending', 'sent', 'test', 'failed', 'unknown']),
+  "reason": zod.string().nullable(),
+  "at": zod.coerce.date()
+})).describe('Replies sent from the PMS for this booking (newest 10), oldest first'),
+  "reply": zod.object({
+  "mode": zod.enum(['off', 'test', 'live']).describe('off (Reply hidden), test (checked, nothing sent) or live'),
+  "enabled": zod.boolean(),
+  "reason": zod.string().nullable().describe('Why the signed-in user can\'t reply here; null when they can')
+}).describe('Smoobu guest replies from the PMS, as seen by the signed-in user')
+})
+
+
+/**
+ * @summary Reply to a Smoobu guest (sent by Smoobu through the booking's channel). Refused with 409 if the conversation changed since lastSeenMessageId, so new messages are read first. Not retried.
+ */
+export const sendSmoobuReplyPathBookingIdRegExp = new RegExp('^\\d{1,20}$');
+
+
+export const SendSmoobuReplyParams = zod.object({
+  "bookingId": zod.coerce.string().regex(sendSmoobuReplyPathBookingIdRegExp)
+})
+
+export const sendSmoobuReplyBodyTextMax = 4000;
+
+
+
+export const SendSmoobuReplyBody = zod.object({
+  "text": zod.string().min(1).max(sendSmoobuReplyBodyTextMax),
+  "lastSeenMessageId": zod.string().nullable()
+})
+
+export const SendSmoobuReplyResponse = zod.object({
+  "ok": zod.boolean(),
+  "status": zod.enum(['sent', 'test', 'failed', 'unknown']),
+  "reason": zod.string().nullable(),
+  "message": zod.string(),
+  "replyId": zod.string()
+})
+
+
+/**
  * @summary WhatsApp conversations from the last 30 days and the newest Smoobu guest threads
  */
 export const GetMessagesResponse = zod.object({
@@ -3050,7 +3113,12 @@ export const GetMessagesResponse = zod.object({
   "preview": zod.string().nullable()
 })),
   "error": zod.string().nullable()
-})
+}),
+  "smoobuReplies": zod.object({
+  "mode": zod.enum(['off', 'test', 'live']).describe('off (Reply hidden), test (checked, nothing sent) or live'),
+  "enabled": zod.boolean(),
+  "reason": zod.string().nullable().describe('Why the signed-in user can\'t reply here; null when they can')
+}).describe('Smoobu guest replies from the PMS, as seen by the signed-in user')
 })
 
 
