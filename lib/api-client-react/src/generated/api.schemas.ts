@@ -183,6 +183,35 @@ export const WhatsappMessagePreviewDirection = {
   out: 'out',
 } as const;
 
+/**
+ * For a reply sent from the PMS, its outcome; null for messages from WhatsApp itself
+ * @nullable
+ */
+export type WhatsappMessagePreviewReplyStatus = typeof WhatsappMessagePreviewReplyStatus[keyof typeof WhatsappMessagePreviewReplyStatus] | null;
+
+
+export const WhatsappMessagePreviewReplyStatus = {
+  pending: 'pending',
+  sent: 'sent',
+  test: 'test',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+/**
+ * Delivery ticks from WhatsApp for our messages
+ * @nullable
+ */
+export type WhatsappMessagePreviewDelivery = typeof WhatsappMessagePreviewDelivery[keyof typeof WhatsappMessagePreviewDelivery] | null;
+
+
+export const WhatsappMessagePreviewDelivery = {
+  sent: 'sent',
+  delivered: 'delivered',
+  read: 'read',
+  failed: 'failed',
+} as const;
+
 export interface WhatsappMessagePreview {
   direction: WhatsappMessagePreviewDirection;
   at: string;
@@ -192,6 +221,48 @@ export interface WhatsappMessagePreview {
      */
   preview: string | null;
   messageType: string;
+  /**
+     * For a reply sent from the PMS, its outcome; null for messages from WhatsApp itself
+     * @nullable
+     */
+  replyStatus: WhatsappMessagePreviewReplyStatus;
+  /**
+     * The ops server's reason when a PMS reply wasn't sent
+     * @nullable
+     */
+  replyReason: string | null;
+  /**
+     * Who sent a PMS reply
+     * @nullable
+     */
+  staffName: string | null;
+  /**
+     * Delivery ticks from WhatsApp for our messages
+     * @nullable
+     */
+  delivery: WhatsappMessagePreviewDelivery;
+  /**
+     * WhatsApp's error title when delivery failed
+     * @nullable
+     */
+  deliveryError: string | null;
+}
+
+/**
+ * Whether the Reply box can be used for this chat, and why not
+ */
+export interface WhatsappReplyAvailability {
+  enabled: boolean;
+  /**
+     * Why replies are unavailable (e.g. over 24 hours, number not enabled); null when enabled
+     * @nullable
+     */
+  reason: string | null;
+  /**
+     * When the 24-hour window from the contact's last message closes; null when it's closed
+     * @nullable
+     */
+  windowClosesAt: string | null;
 }
 
 /**
@@ -224,6 +295,61 @@ export interface WhatsappConversation {
   replyState: WhatsappConversationReplyState;
   /** The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered */
   recent: WhatsappMessagePreview[];
+  reply: WhatsappReplyAvailability;
+}
+
+/**
+ * off (hidden), test (checks only, nothing sent) or live
+ */
+export type WhatsappReplyServiceMode = typeof WhatsappReplyServiceMode[keyof typeof WhatsappReplyServiceMode];
+
+
+export const WhatsappReplyServiceMode = {
+  off: 'off',
+  test: 'test',
+  live: 'live',
+} as const;
+
+/**
+ * The reply service as seen by the signed-in user
+ */
+export interface WhatsappReplyService {
+  /** off (hidden), test (checks only, nothing sent) or live */
+  mode: WhatsappReplyServiceMode;
+  /** @nullable */
+  senderName: string | null;
+  /** True if the signed-in user is set up to send replies */
+  canSend: boolean;
+}
+
+export interface WhatsappReplyRequest {
+  /** @pattern ^[0-9a-f]{16}$ */
+  conversationId: string;
+  /**
+     * @minLength 1
+     * @maxLength 4096
+     */
+  text: string;
+}
+
+export type WhatsappReplyResultStatus = typeof WhatsappReplyResultStatus[keyof typeof WhatsappReplyResultStatus];
+
+
+export const WhatsappReplyResultStatus = {
+  sent: 'sent',
+  test: 'test',
+  failed: 'failed',
+  unknown: 'unknown',
+} as const;
+
+export interface WhatsappReplyResult {
+  ok: boolean;
+  status: WhatsappReplyResultStatus;
+  /** @nullable */
+  reason: string | null;
+  /** What to tell the user, in plain English */
+  message: string;
+  replyId: string;
 }
 
 export interface WhatsappInbox {
@@ -233,6 +359,7 @@ export interface WhatsappInbox {
   repliesTracked: boolean;
   /** @nullable */
   lastReceivedAt: string | null;
+  replyService: WhatsappReplyService;
   /** Conversations that need an answer from the office (replyState waiting) */
   waiting: number;
   /** Conversations with a message today (UK) */

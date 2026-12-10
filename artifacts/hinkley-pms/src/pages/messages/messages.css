@@ -41,3 +41,26 @@
 .hh-msg-filters button span{color:#95a2b5}
 .hh-msg-filters button.active{background:#173d35;border-color:#267966;color:#bfeadb}
 .hh-msg-filters button.active span{color:#bfeadb}
+
+/* Replying from the page */
+.hh-msg-testmode{margin:0 16px 10px;padding:8px 12px;border-radius:8px;background:#403421;border:1px solid #5a4626;color:#f0d29b;font-size:13px}
+.hh-msg-testmode strong{margin-right:6px;letter-spacing:.04em}
+.hh-msg-actions{display:flex;flex-wrap:wrap;gap:14px}
+.hh-msg-thread li.failed{background:#3a2226}
+.hh-msg-tag{display:block;margin-top:3px;font-size:12px;color:#95a2b5}
+.hh-msg-tag.read{color:#79cdb0}
+.hh-msg-tag.test{color:#f0d29b}
+.hh-msg-tag.warn{color:#f0d29b}
+.hh-msg-tag.bad{color:#f19a8f}
+.hh-msg-replybox{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.hh-msg-replybox textarea{width:100%;box-sizing:border-box;min-height:72px;padding:9px;border-radius:6px;border:1px solid #334157;background:#141f30;color:#dce4ed;font:inherit;font-size:13px;line-height:1.45;resize:vertical;outline:0}
+.hh-msg-replybox textarea:focus{border-color:#51947f}
+.hh-msg-replyfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hh-msg-replyfoot small{margin:0}
+.hh-msg-replyfoot span{display:flex;gap:6px}
+.hh-msg-replyfoot .button{display:inline-flex;align-items:center;gap:5px}
+.hh-msg-list p.hh-msg-replynote{margin:0;-webkit-line-clamp:unset;display:block;font-size:13px;color:#c0cad8}
+.hh-msg-list p.hh-msg-replynote.good{color:#79cdb0}
+.hh-msg-list p.hh-msg-replynote.bad{color:#f19a8f}
+.hh-msg-pending{align-self:flex-end;max-width:85%;padding:6px 10px;border-radius:8px;background:#1d3a35;font-size:13px;color:#c0cad8;opacity:.75;overflow-wrap:anywhere}
+.hh-msg-pending small{display:block;margin:0 0 2px}

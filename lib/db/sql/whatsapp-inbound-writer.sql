@@ -20,5 +20,10 @@ grant usage on schema public to whatsapp_inbound_writer;
 grant insert on table public.whatsapp_messages to whatsapp_inbound_writer;
 alter policy whatsapp_messages_inbound_insert on public.whatsapp_messages with check (true);
 
+-- Delivery reports (sent / delivered / read / failed ticks), added Dec 2026 for
+-- replies sent from the PMS. Add-only as well.
+grant insert on table public.whatsapp_message_statuses to whatsapp_inbound_writer;
+alter policy whatsapp_message_statuses_inbound_insert on public.whatsapp_message_statuses with check (true);
+
 -- The function uses plain "on conflict do nothing": naming the column needs read
 -- access, which this login deliberately doesn't have.

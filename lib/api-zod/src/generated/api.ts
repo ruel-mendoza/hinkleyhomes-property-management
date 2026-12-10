@@ -3001,6 +3001,11 @@ export const GetMessagesResponse = zod.object({
   "receiving": zod.boolean().describe('True once any WhatsApp message has been saved'),
   "repliesTracked": zod.boolean().describe('True once any reply sent from the phone app has been forwarded, so waiting counts are meaningful'),
   "lastReceivedAt": zod.coerce.date().nullable(),
+  "replyService": zod.object({
+  "mode": zod.enum(['off', 'test', 'live']).describe('off (hidden), test (checks only, nothing sent) or live'),
+  "senderName": zod.string().nullable(),
+  "canSend": zod.boolean().describe('True if the signed-in user is set up to send replies')
+}).describe('The reply service as seen by the signed-in user'),
   "waiting": zod.number().int().describe('Conversations that need an answer from the office (replyState waiting)'),
   "today": zod.number().int().describe('Conversations with a message today (UK)'),
   "conversationCount": zod.number().int().describe('Conversations in the 30-day window; only the newest 40 are listed'),
@@ -3020,8 +3025,18 @@ export const GetMessagesResponse = zod.object({
   "direction": zod.enum(['in', 'out']),
   "at": zod.coerce.date(),
   "preview": zod.string().nullable().describe('The text, caption or file name, up to 400 characters; null for stickers and the like'),
-  "messageType": zod.string()
-})).describe('The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered')
+  "messageType": zod.string(),
+  "replyStatus": zod.union([zod.literal('pending'),zod.literal('sent'),zod.literal('test'),zod.literal('failed'),zod.literal('unknown'),zod.literal(null)]).nullable().describe('For a reply sent from the PMS, its outcome; null for messages from WhatsApp itself'),
+  "replyReason": zod.string().nullable().describe('The ops server\'s reason when a PMS reply wasn\'t sent'),
+  "staffName": zod.string().nullable().describe('Who sent a PMS reply'),
+  "delivery": zod.union([zod.literal('sent'),zod.literal('delivered'),zod.literal('read'),zod.literal('failed'),zod.literal(null)]).nullable().describe('Delivery ticks from WhatsApp for our messages'),
+  "deliveryError": zod.string().nullable().describe('WhatsApp\'s error title when delivery failed')
+})).describe('The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered'),
+  "reply": zod.object({
+  "enabled": zod.boolean(),
+  "reason": zod.string().nullable().describe('Why replies are unavailable (e.g. over 24 hours, number not enabled); null when enabled'),
+  "windowClosesAt": zod.coerce.date().nullable().describe('When the 24-hour window from the contact\'s last message closes; null when it\'s closed')
+}).describe('Whether the Reply box can be used for this chat, and why not')
 }).describe('One contact\'s WhatsApp conversation. The full phone number is never sent to the browser.'))
 }),
   "smoobu": zod.object({
@@ -3036,6 +3051,28 @@ export const GetMessagesResponse = zod.object({
 })),
   "error": zod.string().nullable()
 })
+})
+
+
+/**
+ * @summary Reply to a WhatsApp conversation through Hinkley's ops server. Only the conversation and text come from the browser; our number, the guest's number and the sender come from the database and the signed-in session. The reply is saved and its outcome returned.
+ */
+export const sendWhatsappReplyBodyConversationIdRegExp = new RegExp('^[0-9a-f]{16}$');
+export const sendWhatsappReplyBodyTextMax = 4096;
+
+
+
+export const SendWhatsappReplyBody = zod.object({
+  "conversationId": zod.string().regex(sendWhatsappReplyBodyConversationIdRegExp),
+  "text": zod.string().min(1).max(sendWhatsappReplyBodyTextMax)
+})
+
+export const SendWhatsappReplyResponse = zod.object({
+  "ok": zod.boolean(),
+  "status": zod.enum(['sent', 'test', 'failed', 'unknown']),
+  "reason": zod.string().nullable(),
+  "message": zod.string().describe('What to tell the user, in plain English'),
+  "replyId": zod.string()
 })
 
 

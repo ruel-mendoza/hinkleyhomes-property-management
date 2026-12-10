@@ -163,6 +163,8 @@ import type {
   TellerooSendStatus,
   TrackingOptions,
   WhatsappLeads,
+  WhatsappReplyRequest,
+  WhatsappReplyResult,
   XeroConnectStart,
   XeroConnection,
   XeroSnapshotRefreshResult,
@@ -6734,6 +6736,94 @@ export function useGetMessages<TData = Awaited<ReturnType<typeof getMessages>>, 
 
 
 
+
+export const getSendWhatsappReplyUrl = () => {
+
+
+
+
+  return `/api/whatsapp/reply`
+}
+
+/**
+ * @summary Reply to a WhatsApp conversation through Hinkley's ops server. Only the conversation and text come from the browser; our number, the guest's number and the sender come from the database and the signed-in session. The reply is saved and its outcome returned.
+ */
+export const sendWhatsappReply = async (whatsappReplyRequest: WhatsappReplyRequest, options?: Parameters<typeof customFetch>[1]): Promise<WhatsappReplyResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WhatsappReplyResult>(getSendWhatsappReplyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(whatsappReplyRequest)
+  }
+);}
+
+
+
+
+
+export const getSendWhatsappReplyMutationKey = () => ['sendWhatsappReply'] as const;
+
+export const getSendWhatsappReplyMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendWhatsappReply>>, TError,SendWhatsappReplyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendWhatsappReply>>, TError,SendWhatsappReplyMutationVariables, TContext> => {
+
+const mutationKey = getSendWhatsappReplyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendWhatsappReply>>, SendWhatsappReplyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  sendWhatsappReply(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendWhatsappReplyMutationResult = NonNullable<Awaited<ReturnType<typeof sendWhatsappReply>>>
+    export type SendWhatsappReplyMutationBody = BodyType<WhatsappReplyRequest>
+    export type SendWhatsappReplyMutationError = ErrorType<void>
+    export type SendWhatsappReplyMutationVariables = {data: BodyType<WhatsappReplyRequest>}
+
+    /**
+ * @summary Reply to a WhatsApp conversation through Hinkley's ops server. Only the conversation and text come from the browser; our number, the guest's number and the sender come from the database and the signed-in session. The reply is saved and its outcome returned.
+ */
+export const useSendWhatsappReply = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendWhatsappReply>>, TError,SendWhatsappReplyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendWhatsappReply>>,
+        TError,
+        SendWhatsappReplyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendWhatsappReplyMutationOptions(options));
+    }
 
 export const getGetChecklistUrl = (params?: GetChecklistParams,) => {
   const normalizedParams = new URLSearchParams();

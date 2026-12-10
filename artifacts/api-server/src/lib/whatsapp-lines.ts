@@ -9,6 +9,10 @@ import { sql } from "drizzle-orm";
 export const MAIN_NUMBER = "447418605601";
 export const ED_NUMBER = "447732727119";
 
+// Numbers staff may reply on from the Messages page. Main number only for now;
+// Ed's number stays off (he answers it himself). The ops server keeps its own list too.
+export const REPLY_ENABLED_NUMBERS: string[] = [MAIN_NUMBER];
+
 export type WhatsappLine = "main" | "ed" | "other";
 
 export const lineOf = (number: string | null | undefined): WhatsappLine => {

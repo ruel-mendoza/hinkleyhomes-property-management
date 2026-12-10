@@ -41,6 +41,66 @@ export const whatsappMessagesTable = pgTable(
 
 export type WhatsappMessage = typeof whatsappMessagesTable.$inferSelect;
 
+// Delivery reports for WhatsApp messages (value.statuses[] in the forward): one
+// row per message id and status (sent, delivered, read, failed). Saved by the
+// whatsapp-inbound Edge Function, which may only add rows, so ticks are kept as
+// a history instead of being updated in place. Matched to replies by wa_message_id.
+export const whatsappMessageStatusesTable = pgTable(
+  "whatsapp_message_statuses",
+  {
+    id: id(),
+    waMessageId: text("wa_message_id").notNull(),
+    status: text("status").notNull(),
+    // WhatsApp's error title for a failed message, if it gave one.
+    errorTitle: text("error_title"),
+    contactNumber: text("contact_number"),
+    businessNumber: text("business_number"),
+    statusAt: timestamp("status_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    raw: jsonb("raw").notNull(),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_message_statuses_message_status_uq").on(t.waMessageId, t.status),
+    pgPolicy("whatsapp_message_statuses_inbound_insert", { for: "insert", to: whatsappInboundWriterRole, withCheck: sql`true` }),
+  ],
+).enableRLS();
+
+// Replies typed on the Messages page. The ops server sends them (the PMS holds
+// no WhatsApp key) and doesn't forward them back, so each one is kept here:
+// pending until the ops server answers, then sent, test (passed every check,
+// nothing sent), failed or unknown (no answer: it may or may not have gone).
+// `ref` is made before the call and reused on a retry, so a reply is never sent twice.
+export const whatsappRepliesTable = pgTable(
+  "whatsapp_replies",
+  {
+    id: id(),
+    ref: text("ref").notNull(),
+    contactNumber: text("contact_number").notNull(),
+    // Our number the guest messaged, digits only; the reply goes from it.
+    businessNumber: text("business_number").notNull(),
+    body: text("body").notNull(),
+    staffName: text("staff_name").notNull(),
+    staffEmail: text("staff_email").notNull(),
+    staffUserId: text("staff_user_id"),
+    status: text("status").notNull().default("pending"),
+    // The ops server's reason when it didn't send (outside_window, too_many, …).
+    reason: text("reason"),
+    // WhatsApp's id (wamid…) once sent; delivery ticks are matched on it.
+    messageId: text("message_id"),
+    attempts: integer("attempts").notNull().default(0),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("whatsapp_replies_ref_uq").on(t.ref),
+    uniqueIndex("whatsapp_replies_message_id_uq").on(t.messageId),
+    index("whatsapp_replies_chat_idx").on(t.contactNumber, t.businessNumber, t.createdAt.desc()),
+    check("whatsapp_replies_status_check", sql`${t.status} in ('pending', 'sent', 'test', 'failed', 'unknown')`),
+  ],
+).enableRLS();
+
+export type WhatsappReply = typeof whatsappRepliesTable.$inferSelect;
+
 // Possible leads from WhatsApp (/leads): one row per contact number, with
 // OpenAI's view of whether their messages are new business. Only the message
 // text goes to OpenAI (no name or number). Re-rated when they send something

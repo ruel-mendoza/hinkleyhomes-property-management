@@ -148,3 +148,9 @@ select cron.schedule('pms-whatsapp-leads', '40 * * * *',
 -- Runs inside the database, so it needs no PMS call or sync key.
 select cron.schedule('pms-whatsapp-retention', '20 3 * * *',
   $$delete from public.whatsapp_messages where sent_at < now() - interval '12 months'$$);
+
+-- The same 12 months for replies sent from the Messages page and for delivery
+-- reports (Dec 2026). Run after the database push has added both tables.
+select cron.schedule('pms-whatsapp-replies-retention', '25 3 * * *',
+  $$delete from public.whatsapp_replies where created_at < now() - interval '12 months';
+    delete from public.whatsapp_message_statuses where status_at < now() - interval '12 months'$$);

@@ -18,8 +18,14 @@
 //
 // Accepts any of: the full webhook ({ object, entry: [{ changes: [{ value }] }] }),
 // a bare value ({ messages, contacts, metadata }), or a list of either.
-// Delivery reports (statuses) are ignored. Returns 500 if the save fails, so the
-// sender can retry; repeats are ignored by WhatsApp message id.
+// Delivery reports (value.statuses[]: sent / delivered / read / failed) are saved
+// to public.whatsapp_message_statuses, one row per message id and status, so the
+// Messages page can show ticks on replies sent from the PMS. Returns 500 if a
+// save fails, so the sender can retry; repeats are ignored by WhatsApp message id
+// (and by message id + status for delivery reports).
+//
+// Before deploying this version, run the database push and the grant lines in
+// lib/db/sql/whatsapp-inbound-writer.sql, or every delivery report gets a 500.
 
 import postgres from "npm:postgres@3.4.5";
 
@@ -136,7 +142,42 @@ function rowsOf(value: Json): Row[] {
   return rows;
 }
 
-const reply = (status: number, body: Json) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+type StatusRow = {
+  wa_message_id: string;
+  status: string;
+  error_title: string | null;
+  contact_number: string | null;
+  business_number: string | null;
+  status_at: Date;
+  raw: Json;
+};
+
+const STATUSES = new Set(["sent", "delivered", "read", "failed"]);
+
+// Delivery reports: { id: wamid, status, timestamp, recipient_id, errors: [{ title }] }.
+function statusRowsOf(value: Json): StatusRow[] {
+  const businessNumber = digitsOnly(at(value, "metadata", "display_phone_number"));
+  const rows: StatusRow[] = [];
+  for (const report of list(value.statuses)) {
+    if (!isObject(report)) continue;
+    const waMessageId = str(report.id);
+    const status = str(report.status)?.toLowerCase();
+    if (!waMessageId || !status || !STATUSES.has(status)) continue;
+    const firstError = list(report.errors).find(isObject);
+    rows.push({
+      wa_message_id: waMessageId,
+      status,
+      error_title: firstError ? str(firstError.title) ?? str(at(firstError, "error_data", "details")) ?? str(firstError.message) : null,
+      contact_number: digitsOnly(report.recipient_id),
+      business_number: businessNumber,
+      status_at: sentAt(report),
+      raw: report,
+    });
+  }
+  return rows;
+}
+
+const reply =(status: number, body: Json) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") return reply(405, { error: "Use POST." });
@@ -154,15 +195,23 @@ Deno.serve(async (request) => {
     return reply(400, { error: "Not JSON." });
   }
 
-  const rows = valuesOf(payload).flatMap(rowsOf);
-  if (!rows.length) return reply(200, { saved: 0, ignored: 0 });
+  const values = valuesOf(payload);
+  const rows = values.flatMap(rowsOf);
+  const statusRows = values.flatMap(statusRowsOf);
+  if (!rows.length && !statusRows.length) return reply(200, { saved: 0, ignored: 0, statuses: 0 });
 
   try {
-    const saved = await sql`
+    // Messages first, so a problem with delivery reports never loses a message.
+    // Both are safe to repeat, so a retry after a 500 adds nothing twice.
+    const saved = rows.length ? await sql`
       insert into public.whatsapp_messages ${sql(rows.map((row) => ({ ...row, raw: sql.json(row.raw) })), "wa_message_id", "direction", "contact_number", "contact_name", "business_number", "message_type", "body", "sent_at", "raw")}
       on conflict do nothing
-    `;
-    return reply(200, { saved: saved.count, ignored: rows.length - saved.count });
+    ` : { count: 0 };
+    const statuses = statusRows.length ? await sql`
+      insert into public.whatsapp_message_statuses ${sql(statusRows.map((row) => ({ ...row, raw: sql.json(row.raw) })), "wa_message_id", "status", "error_title", "contact_number", "business_number", "status_at", "raw")}
+      on conflict do nothing
+    ` : { count: 0 };
+    return reply(200, { saved: saved.count, ignored: rows.length - saved.count, statuses: statuses.count });
   } catch (error) {
     console.error("whatsapp-inbound: save failed", error instanceof Error ? error.message : error);
     return reply(500, { error: "Save failed; please retry." });

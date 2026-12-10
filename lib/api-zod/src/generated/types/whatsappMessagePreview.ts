@@ -5,7 +5,9 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { WhatsappMessagePreviewDelivery } from './whatsappMessagePreviewDelivery';
 import type { WhatsappMessagePreviewDirection } from './whatsappMessagePreviewDirection';
+import type { WhatsappMessagePreviewReplyStatus } from './whatsappMessagePreviewReplyStatus';
 
 export interface WhatsappMessagePreview {
   direction: WhatsappMessagePreviewDirection;
@@ -16,4 +18,29 @@ export interface WhatsappMessagePreview {
      */
   preview: string | null;
   messageType: string;
+  /**
+     * For a reply sent from the PMS, its outcome; null for messages from WhatsApp itself
+     * @nullable
+     */
+  replyStatus: WhatsappMessagePreviewReplyStatus;
+  /**
+     * The ops server's reason when a PMS reply wasn't sent
+     * @nullable
+     */
+  replyReason: string | null;
+  /**
+     * Who sent a PMS reply
+     * @nullable
+     */
+  staffName: string | null;
+  /**
+     * Delivery ticks from WhatsApp for our messages
+     * @nullable
+     */
+  delivery: WhatsappMessagePreviewDelivery;
+  /**
+     * WhatsApp's error title when delivery failed
+     * @nullable
+     */
+  deliveryError: string | null;
 }

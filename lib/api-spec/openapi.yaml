@@ -1723,6 +1723,37 @@ paths:
                 $ref: "#/components/schemas/Messages"
         "503":
           description: The database is not configured
+  /whatsapp/reply:
+    post:
+      operationId: sendWhatsappReply
+      tags: [messages]
+      summary: >-
+        Reply to a WhatsApp conversation through Hinkley's ops server. Only the conversation and text
+        come from the browser; our number, the guest's number and the sender come from the database and
+        the signed-in session. The reply is saved and its outcome returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhatsappReplyRequest"
+      responses:
+        "200":
+          description: The ops server answered (sent, test, failed or unknown); see status and message
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatsappReplyResult"
+        "400":
+          description: Invalid conversation or text
+        "403":
+          description: Replies aren't available for this chat or this user (the reason is in error)
+        "404":
+          description: Conversation not found
+        "409":
+          description: A reply to this chat is still being sent
+        "503":
+          description: Replies aren't set up or are switched off
   /checklist:
     get:
       operationId: getChecklist
@@ -2757,7 +2788,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WhatsappMessagePreview"
-      required: [id, line, name, numberEnding, lastMessageAt, lastDirection, preview, messageType, unanswered, waitingSince, replyState, recent]
+        reply:
+          $ref: "#/components/schemas/WhatsappReplyAvailability"
+      required: [id, line, name, numberEnding, lastMessageAt, lastDirection, preview, messageType, unanswered, waitingSince, replyState, recent, reply]
+    WhatsappReplyAvailability:
+      type: object
+      description: Whether the Reply box can be used for this chat, and why not
+      properties:
+        enabled:
+          type: boolean
+        reason:
+          description: Why replies are unavailable (e.g. over 24 hours, number not enabled); null when enabled
+          type: ["string", "null"]
+        windowClosesAt:
+          description: When the 24-hour window from the contact's last message closes; null when it's closed
+          type: ["string", "null"]
+          format: date-time
+      required: [enabled, reason, windowClosesAt]
     WhatsappMessagePreview:
       type: object
       properties:
@@ -2772,7 +2819,65 @@ components:
           type: ["string", "null"]
         messageType:
           type: string
-      required: [direction, at, preview, messageType]
+        replyStatus:
+          description: For a reply sent from the PMS, its outcome; null for messages from WhatsApp itself
+          type: ["string", "null"]
+          enum: [pending, sent, test, failed, unknown, null]
+        replyReason:
+          description: The ops server's reason when a PMS reply wasn't sent
+          type: ["string", "null"]
+        staffName:
+          description: Who sent a PMS reply
+          type: ["string", "null"]
+        delivery:
+          description: Delivery ticks from WhatsApp for our messages
+          type: ["string", "null"]
+          enum: [sent, delivered, read, failed, null]
+        deliveryError:
+          description: WhatsApp's error title when delivery failed
+          type: ["string", "null"]
+      required: [direction, at, preview, messageType, replyStatus, replyReason, staffName, delivery, deliveryError]
+    WhatsappReplyService:
+      type: object
+      description: The reply service as seen by the signed-in user
+      properties:
+        mode:
+          description: off (hidden), test (checks only, nothing sent) or live
+          type: string
+          enum: [off, test, live]
+        senderName:
+          type: ["string", "null"]
+        canSend:
+          description: True if the signed-in user is set up to send replies
+          type: boolean
+      required: [mode, senderName, canSend]
+    WhatsappReplyRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          pattern: "^[0-9a-f]{16}$"
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required: [conversationId, text]
+    WhatsappReplyResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        status:
+          type: string
+          enum: [sent, test, failed, unknown]
+        reason:
+          type: ["string", "null"]
+        message:
+          description: What to tell the user, in plain English
+          type: string
+        replyId:
+          type: string
+      required: [ok, status, reason, message, replyId]
     WhatsappLine:
       description: Which of our WhatsApp numbers the conversation is on (main number, Ed's business number, or another)
       type: string
@@ -2789,6 +2894,8 @@ components:
         lastReceivedAt:
           type: ["string", "null"]
           format: date-time
+        replyService:
+          $ref: "#/components/schemas/WhatsappReplyService"
         waiting:
           description: Conversations that need an answer from the office (replyState waiting)
           type: integer
@@ -2802,7 +2909,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WhatsappConversation"
-      required: [receiving, repliesTracked, lastReceivedAt, waiting, today, conversationCount, conversations]
+      required: [receiving, repliesTracked, lastReceivedAt, replyService, waiting, today, conversationCount, conversations]
     Messages:
       type: object
       properties:

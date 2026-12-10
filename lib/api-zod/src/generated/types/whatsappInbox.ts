@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { WhatsappConversation } from './whatsappConversation';
+import type { WhatsappReplyService } from './whatsappReplyService';
 
 export interface WhatsappInbox {
   /** True once any WhatsApp message has been saved */
@@ -14,6 +15,7 @@ export interface WhatsappInbox {
   repliesTracked: boolean;
   /** @nullable */
   lastReceivedAt: Date | null;
+  replyService: WhatsappReplyService;
   /** Conversations that need an answer from the office (replyState waiting) */
   waiting: number;
   /** Conversations with a message today (UK) */

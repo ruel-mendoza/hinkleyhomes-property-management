@@ -9,6 +9,7 @@ import type { WhatsappConversationLastDirection } from './whatsappConversationLa
 import type { WhatsappConversationReplyState } from './whatsappConversationReplyState';
 import type { WhatsappLine } from './whatsappLine';
 import type { WhatsappMessagePreview } from './whatsappMessagePreview';
+import type { WhatsappReplyAvailability } from './whatsappReplyAvailability';
 
 /**
  * One contact's WhatsApp conversation. The full phone number is never sent to the browser.
@@ -40,4 +41,5 @@ export interface WhatsappConversation {
   replyState: WhatsappConversationReplyState;
   /** The last few messages in the conversation (up to 8), oldest first, so staff can see what a reply answered */
   recent: WhatsappMessagePreview[];
+  reply: WhatsappReplyAvailability;
 }

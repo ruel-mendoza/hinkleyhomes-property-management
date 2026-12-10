@@ -283,3 +283,20 @@ export function readXeroEnv(): XeroEnvResult {
     },
   };
 }
+
+// WhatsApp replies from the Messages page (lib/whatsapp-reply.ts). Hinkley's ops
+// server sends them; the PMS holds only HINKLEY_PMS_SEND_KEY for that server,
+// never a WhatsApp or 360dialog key. HINKLEY_PMS_SEND_URL overrides the address.
+// WHATSAPP_REPLY_SENDERS lists who may send, as "work email=Name" pairs; the
+// name is what the ops server checks.
+const DEFAULT_WHATSAPP_SEND_URL = "https://2-29-148-172.sslip.io/pms/whatsapp/send";
+export function readWhatsappSendEnv(): { url: string; healthUrl: string; key: string | undefined; senders: string | undefined } {
+  let url = read("HINKLEY_PMS_SEND_URL") ?? DEFAULT_WHATSAPP_SEND_URL;
+  try {
+    if (new URL(url).protocol !== "https:") url = DEFAULT_WHATSAPP_SEND_URL;
+  } catch {
+    url = DEFAULT_WHATSAPP_SEND_URL;
+  }
+  url = url.replace(/\/+$/, "");
+  return { url, healthUrl: `${url}/healthz`, key: read("HINKLEY_PMS_SEND_KEY"), senders: read("WHATSAPP_REPLY_SENDERS") };
+}

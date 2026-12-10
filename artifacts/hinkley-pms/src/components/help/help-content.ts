@@ -64,9 +64,14 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Chats waiting for a reply are at the top of WhatsApp, longest wait first. Use Waiting, Main number or Ed's number to narrow the list.",
       "Each WhatsApp chat shows what they last wrote, with our reply underneath. Click Show conversation to see the last few messages.",
       "The tag next to each WhatsApp name shows which of our numbers the chat is on: Main (07418 605601) or Ed's (07732 727119, in blue).",
-      "Reply in WhatsApp or Smoobu itself, from the same number the chat came in on. The app shows messages but doesn't send them.",
+      "To answer a chat on the main number, click Reply, type your message and click Send. It goes from the main number, and you can only reply here within 24 hours of the guest's last message.",
+      "Your reply shows in the conversation straight away: Sending…, then ✓ Sent, ✓✓ Delivered and ✓✓ Read. If it says Check WhatsApp on the phone, look there before trying again, as it may already have gone.",
     ],
-    tips: ["A chat that ends with a reaction, an emoji or a thanks is marked No reply needed, and chats on Ed's number are marked Ed answers. Neither counts as waiting."],
+    tips: [
+      "Over 24 hours since their last message, or a chat on Ed's number? Reply on the phone. Smoobu guests are still answered in Smoobu.",
+      "TEST MODE at the top means replies are checked but not sent, so the guest gets nothing.",
+      "A chat that ends with a reaction, an emoji or a thanks is marked No reply needed, and chats on Ed's number are marked Ed answers. Neither counts as waiting.",
+    ],
   },
   "/leads": {
     title: "Leads",

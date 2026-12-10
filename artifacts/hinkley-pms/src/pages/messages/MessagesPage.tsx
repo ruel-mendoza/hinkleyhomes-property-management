@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Clock, ExternalLink, MessageCircle, MessageSquare, PlugZap } from "lucide-react";
-import { getGetMessagesQueryKey, useGetMessages, type Messages, type WhatsappConversation } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Clock, ExternalLink, MessageCircle, MessageSquare, PlugZap, Send } from "lucide-react";
+import { getGetMessagesQueryKey, useGetMessages, useSendWhatsappReply, type Messages, type WhatsappConversation, type WhatsappMessagePreview, type WhatsappReplyResult, type WhatsappReplyService } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { WHATSAPP_LINE_LABELS } from "@/lib/whatsapp-lines";
 import "./messages.css";
 
 // Messages: WhatsApp conversations on the main number and Ed's number, kept
 // apart by number (forwarded by Ed's server to our Supabase receiver) and the
-// newest Smoobu guest threads, in one
-// place. Read-only: staff reply in the WhatsApp Business app and in Smoobu.
+// newest Smoobu guest threads, in one place. WhatsApp chats on the main number
+// can be answered here within 24 hours of the guest's last message: the API
+// asks Hinkley's ops server to send (the browser never holds a key or chooses
+// the numbers). Smoobu replies are sent in Smoobu.
 
 const WHATSAPP_URL = "https://web.whatsapp.com";
 const SMOOBU_URL = "https://login.smoobu.com";
@@ -35,7 +38,7 @@ export default function MessagesPage() {
         <div>
           <div className="eyebrow">WhatsApp · Smoobu</div>
           <h1 className="page-title">Messages</h1>
-          <p className="page-sub">Guest and tenant messages in one place. Replies are sent in WhatsApp and Smoobu.</p>
+          <p className="page-sub">Guest and tenant messages in one place. {data?.whatsapp.replyService.mode !== "off" && data?.whatsapp.replyService.canSend ? "Reply to recent WhatsApp chats here; Smoobu replies are sent in Smoobu." : "Replies are sent in WhatsApp and Smoobu."}</p>
         </div>
       </div>
 
@@ -91,6 +94,7 @@ function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
         </div>
         <a className="button" href={WHATSAPP_URL} target="_blank" rel="noreferrer">Reply in WhatsApp <ExternalLink size={13} /></a>
       </div>
+      {inbox.replyService.mode === "test" && <div className="hh-msg-testmode" role="status"><strong>TEST MODE</strong> Replies are checked but not sent: guests receive nothing.</div>}
       {inbox.conversations.length > 0 && (
         <div className="hh-msg-filters" role="group" aria-label="Show">
           {options.map((key) => (
@@ -103,7 +107,7 @@ function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
       {!inbox.receiving ? <div className="empty-state"><MessageCircle size={21} /><h3>WhatsApp isn't forwarding yet</h3><p>Messages to the main WhatsApp number will appear here once forwarding is switched on.</p></div>
         : !inbox.conversations.length ? <div className="empty-state"><MessageCircle size={21} /><h3>No WhatsApp messages in the last 30 days</h3></div>
           : !listed.length ? <div className="empty-state"><MessageCircle size={21} /><h3>{show === "waiting" ? "Nothing waiting for a reply" : "No chats here"}</h3></div>
-            : <ul className="hh-msg-list">{listed.map((conversation) => <WhatsappRow key={conversation.id} conversation={conversation} repliesTracked={inbox.repliesTracked} />)}</ul>}
+            : <ul className="hh-msg-list">{listed.map((conversation) => <WhatsappRow key={conversation.id} conversation={conversation} repliesTracked={inbox.repliesTracked} service={inbox.replyService} />)}</ul>}
     </section>
   );
 }
@@ -114,10 +118,81 @@ const textOf = (message: { preview: string | null; messageType: string }) =>
       : message.messageType === "reaction" ? `Reacted ${message.preview ?? ""}`.trim()
         : message.preview ?? TYPE_LABELS[message.messageType] ?? "Message";
 
+// Short labels for a stored reply that wasn't sent (the full message is shown when it happens).
+const REASON_LABELS: Record<string, string> = {
+  outside_window: "over 24 hours, reply on the phone", number_not_enabled: "replies not enabled for this number", staff_not_allowed: "not allowed to send",
+  undeliverable: "number not on WhatsApp", too_many: "too many replies, try again shortly", provider_error: "WhatsApp refused it",
+  switched_off: "replies switched off", not_configured: "replies not set up", bad_key: "service problem", bad_request: "couldn't be sent",
+};
+
+// How a reply sent from this page went, with WhatsApp's delivery ticks once sent.
+function ReplyTag({ message }: { message: WhatsappMessagePreview }) {
+  if (message.delivery === "failed") return <span className="hh-msg-tag bad">Failed{message.deliveryError ? `: ${message.deliveryError}` : ""}</span>;
+  if (message.replyStatus === "pending") return <span className="hh-msg-tag">Sending…</span>;
+  if (message.replyStatus === "test") return <span className="hh-msg-tag test">Test – not sent</span>;
+  if (message.replyStatus === "unknown") return <span className="hh-msg-tag warn">Check WhatsApp on the phone</span>;
+  if (message.replyStatus === "failed") return <span className="hh-msg-tag bad">Not sent{message.replyReason && REASON_LABELS[message.replyReason] ? `: ${REASON_LABELS[message.replyReason]}` : ""}</span>;
+  if (message.delivery === "read") return <span className="hh-msg-tag read" title="Read">✓✓ Read</span>;
+  if (message.delivery === "delivered") return <span className="hh-msg-tag" title="Delivered">✓✓ Delivered</span>;
+  if (message.delivery === "sent" || message.replyStatus === "sent") return <span className="hh-msg-tag" title="Sent">✓ Sent</span>;
+  return null;
+}
+
+const windowLeft = (closesAt: string) => {
+  const minutes = Math.max(1, Math.floor((Date.parse(closesAt) - Date.now()) / 60_000));
+  return minutes < 60 ? `Window closes in ${minutes} min` : `Window closes in ${Math.floor(minutes / 60)} h`;
+};
+const MAX_REPLY = 4096;
+
+// Reply box: plain text up to 4,096 characters. Our API fills in the numbers and
+// the sender; Send is disabled while a reply is on its way.
+function ReplyBox({ conversation, onDone }: { conversation: WhatsappConversation; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<WhatsappReplyResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
+  const mutation = useSendWhatsappReply({
+    mutation: {
+      onSuccess: (answer) => { setResult(answer); setError(null); if (answer.ok) setText(""); },
+      onError: (failure) => { setError(errorText(failure)); setResult(null); },
+      onSettled: () => { setSending(null); void queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey() }); },
+    },
+  });
+  const reply = conversation.reply;
+  if (!reply.enabled) return <div className="hh-msg-replybox"><p className="hh-msg-replynote">{reply.reason ?? "Replies aren't available for this chat."}</p></div>;
+  const trimmed = text.trim();
+  const send = () => {
+    if (!trimmed || trimmed.length > MAX_REPLY || mutation.isPending) return;
+    setResult(null); setError(null); setSending(trimmed);
+    mutation.mutate({ data: { conversationId: conversation.id, text: trimmed } });
+  };
+  return (
+    <div className="hh-msg-replybox">
+      {sending && <div className="hh-msg-pending"><small>Sending…</small><span>{sending}</span></div>}
+      <label className="sr-only" htmlFor={`reply-${conversation.id}`}>Reply to {conversation.name ?? "this contact"}</label>
+      <textarea id={`reply-${conversation.id}`} value={text} maxLength={MAX_REPLY} rows={3} placeholder="Write a reply…" disabled={mutation.isPending}
+        onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) send(); }} />
+      <div className="hh-msg-replyfoot">
+        <small>{reply.windowClosesAt ? windowLeft(reply.windowClosesAt) : ""}{reply.windowClosesAt ? " · " : ""}{text.length.toLocaleString("en-GB")} / {MAX_REPLY.toLocaleString("en-GB")}</small>
+        <span>
+          <button type="button" className="button" onClick={onDone} disabled={mutation.isPending}>Close</button>
+          <button type="button" className="button primary" onClick={send} disabled={!trimmed || trimmed.length > MAX_REPLY || mutation.isPending}><Send size={13} /> {mutation.isPending ? "Sending…" : "Send"}</button>
+        </span>
+      </div>
+      {result && <p className={`hh-msg-replynote ${result.status === "sent" ? "good" : result.status === "test" ? "" : "bad"}`} role="status">{result.status === "test" ? "Test – not sent. " : ""}{result.status === "test" ? "The guest received nothing." : result.message}</p>}
+      {error && <p className="hh-msg-replynote bad" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 // Their latest message first, then our reply if it came after, so a reply is
 // always read with what it answered. "Show conversation" opens the last few messages.
-function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappConversation; repliesTracked: boolean }) {
+function WhatsappRow({ conversation, repliesTracked, service }: { conversation: WhatsappConversation; repliesTracked: boolean; service: WhatsappReplyService }) {
   const [open, setOpen] = useState(false);
+  const [replying, setReplying] = useState(false);
+  // The box is hidden while the service is off, and on Ed's number (he answers it himself).
+  const canShowReply = service.mode !== "off" && conversation.line !== "ed";
   const waiting = repliesTracked && conversation.replyState === "waiting" && conversation.waitingSince;
   const lastIn = [...conversation.recent].reverse().find((message) => message.direction === "in");
   const lastOut = conversation.lastDirection === "out" ? conversation.recent[conversation.recent.length - 1] : undefined;
@@ -130,19 +205,28 @@ function WhatsappRow({ conversation, repliesTracked }: { conversation: WhatsappC
         {lastIn && <p><span className="hh-msg-them">They wrote{lastOut ? ` (${when(lastIn.at)})` : ""}: </span>{textOf(lastIn)}</p>}
         {lastOut ? <p className="hh-msg-reply"><span className="hh-msg-you">{lastIn ? "We replied" : "We wrote"}: </span>{textOf(lastOut)}</p>
           : !lastIn && <p>{conversation.lastDirection === "out" && <span className="hh-msg-you">We wrote: </span>}{textOf(fallback)}</p>}
-        {conversation.recent.length > 2 && (
-          <button type="button" className="hh-msg-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide conversation" : `Show conversation (last ${conversation.recent.length})`}</button>
-        )}
-        {open && (
+        <div className="hh-msg-actions">
+          {conversation.recent.length > 2 && (
+            <button type="button" className="hh-msg-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide conversation" : `Show conversation (last ${conversation.recent.length})`}</button>
+          )}
+          {canShowReply && !replying && (
+            <button type="button" className="hh-msg-more" onClick={() => { setReplying(true); setOpen(true); }} title={conversation.reply.enabled ? undefined : conversation.reply.reason ?? undefined}>
+              Reply{conversation.reply.enabled && conversation.reply.windowClosesAt ? ` · ${windowLeft(conversation.reply.windowClosesAt).replace("Window closes", "closes")}` : ""}
+            </button>
+          )}
+        </div>
+        {(open || replying) && (
           <ol className="hh-msg-thread">
             {conversation.recent.map((message, index) => (
-              <li key={`${message.at}-${index}`} className={message.direction}>
-                <small>{message.direction === "in" ? "They wrote" : "We replied"} · {when(message.at)}</small>
+              <li key={`${message.at}-${index}`} className={`${message.direction}${message.replyStatus === "failed" || message.delivery === "failed" ? " failed" : ""}`}>
+                <small>{message.direction === "in" ? "They wrote" : message.staffName ? `${message.staffName} replied` : "We replied"} · {when(message.at)}</small>
                 <span>{textOf(message)}</span>
+                {message.direction === "out" && <ReplyTag message={message} />}
               </li>
             ))}
           </ol>
         )}
+        {replying && <ReplyBox conversation={conversation} onDone={() => setReplying(false)} />}
       </div>
       <div className="hh-msg-end">
         {waiting ? <span className="status pending" title={`Waiting since ${when(conversation.waitingSince!)}`}>Waiting {waitedFor(conversation.waitingSince!)}</span>
