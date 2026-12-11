@@ -29,7 +29,7 @@ import { BankVerificationError, VERIFIABLE_CODES, verifyBankDetails, phoneCheckO
 import { readXeroGatewayEnv } from "../lib/integrations-env";
 import { DAILY_CHECKS_TRIGGER, firstCheckDay, lastCheckRuns, loadTracking, overdueChange, overdueInputs, runDailyChecks } from "../lib/finance-checks";
 import { rankOverdue } from "../lib/overdue-ranking";
-import { COMPANIES } from "./money";
+import { COMPANIES, currentCompanyNames } from "./money";
 import { receivablesSnapshot } from "./receivables";
 
 // Finance checks page: the overdue ranking, the alerts the daily checks raised
@@ -133,9 +133,9 @@ function alertView(row: ExceptionItem) {
     code: text("code") ?? row.kind,
     severity: severity === "high" || severity === "warn" || severity === "info" ? severity : "warn",
     status: row.status,
-    summary: row.summary,
+    summary: currentCompanyNames(row.summary),
     tenantId: text("tenantId"),
-    company: text("company") ?? companyName(text("tenantId")),
+    company: companyName(text("tenantId")) ?? currentCompanyNames(text("company")),
     supplier: text("supplier"),
     number: text("number"),
     billId: text("billId"),

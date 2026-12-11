@@ -44,6 +44,7 @@ import {
   UpdatePropertyAliasResponse,
 } from "@workspace/api-zod";
 import { readXeroGatewayEnv } from "../lib/integrations-env";
+import { currentCompanyNames } from "./money";
 import { billsInXero, setInvoiceTotal } from "../lib/bills-in-xero";
 import { DraftBillsError, draftBillPlans, runDraftBills, updateDraftSettings } from "../lib/bill-drafts";
 import { aliasKey, companyKey, companyName, getCodingSettings, latestReviews, saveAnswers, saveCodingSettings, trackingOptions } from "../lib/bill-coding";
@@ -85,7 +86,7 @@ function reviewView(row: BillCodingReview) {
   return {
     id: row.id,
     tenantId: row.xeroTenantId,
-    company: row.company,
+    company: companyName(row.xeroTenantId) ?? currentCompanyNames(row.company),
     billId: row.xeroBillId,
     status: row.status,
     supplierName: row.supplierName,
@@ -96,7 +97,7 @@ function reviewView(row: BillCodingReview) {
     filename: row.filename,
     sourceType: row.sourceType,
     shadowMode: row.shadowMode,
-    reasons: row.reasons.map((r) => ({ code: text(r.code), severity: text(r.severity), message: text(r.message) })),
+    reasons: row.reasons.map((r) => ({ code: text(r.code), severity: text(r.severity), message: currentCompanyNames(text(r.message)) })),
     needs: row.needs.map((n) => ({
       answerKey: text(n.answerKey),
       description: text(n.description),
@@ -105,12 +106,12 @@ function reviewView(row: BillCodingReview) {
       reason: text(n.reason),
       referenceText: text(n.referenceText),
       aliasKey: text(n.aliasKey),
-      suggestions: (Array.isArray(n.suggestions) ? n.suggestions : []).map((s: Json) => ({ tenantId: text(s.tenantId), tenantName: text(s.tenantName), option: text(s.option) })),
+      suggestions: (Array.isArray(n.suggestions) ? n.suggestions : []).map((s: Json) => ({ tenantId: text(s.tenantId), tenantName: companyName(text(s.tenantId)) ?? currentCompanyNames(text(s.tenantName)), option: text(s.option) })),
     })),
-    allocation: row.allocation.map((a) => ({ tenantName: text(a.tenantName), lineCount: Number(a.lineCount ?? 0), amount: Number(a.amount ?? 0), pays: text(a.pays) })),
+    allocation: row.allocation.map((a) => ({ tenantName: currentCompanyNames(text(a.tenantName)), lineCount: Number(a.lineCount ?? 0), amount: Number(a.amount ?? 0), pays: text(a.pays) })),
     plans: row.plans.map((p) => {
       const result = (p.result ?? null) as Json | null;
-      return { tenantName: text(p.tenantName), total: Number(p.total ?? 0), sourceUpdate: p.sourceUpdate === true, ok: result ? result.ok === true : null, error: result && typeof result.error === "string" ? result.error : null };
+      return { tenantName: currentCompanyNames(text(p.tenantName)), total: Number(p.total ?? 0), sourceUpdate: p.sourceUpdate === true, ok: result ? result.ok === true : null, error: result && typeof result.error === "string" ? result.error : null };
     }),
     xeroUrl: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${row.xeroBillId}`,
     error: row.error ?? row.extractionError,

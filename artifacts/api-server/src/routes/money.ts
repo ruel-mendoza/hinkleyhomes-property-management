@@ -40,6 +40,10 @@ const RENT_REVIEW_DAYS = 28;
 // are agencies holding landlords' money in a client account; Hinkley Homes Ltd
 // and Stays lease and run their properties, so the income is their own.
 // EDJ Investments (shown as Hinkley Homes Holdings before 7 Dec 2026) wasn't covered, so it stays unconfirmed.
+// Rows saved before the rename still say Hinkley Homes Holdings; shown with today's name (Ed, 7 Dec 2026).
+export const currentCompanyNames = <T extends string | null>(text: T): T =>
+  (text === null ? text : text.replace(/Hinkley Homes Holdings(?: Ltd| Limited)?/g, "EDJ Investments")) as T;
+
 export const COMPANIES = [
   { tenantId: "47f65b32-d0d7-4417-bb5c-89ff2d93651e", name: "Hinkley Homes Lettings", holdsPropertyMoney: true, moneyHeld: "client", note: null },
   { tenantId: "3ae8a283-c7e0-4287-9bcd-4c2561295890", name: "EDJ Investments", holdsPropertyMoney: true, moneyHeld: null, note: null },
