@@ -158,8 +158,10 @@ export function AlertsTab({ get, setParams, flash }: { get: (key: string) => str
                       {alert.status === "open" ? (
                         <>
                           {alert.canVerifyBank && <button type="button" className="button" onClick={() => setVerifying(alert)} title={alert.bankCheck ? `Approve bank details: phone check done by ${alert.bankCheck.by}` : "Phone check: you phoned the supplier and they confirmed the bank details"} aria-label="Verify bank details" data-testid="button-verify-bank"><ShieldCheck size={14} /> {alert.bankCheck ? "Approve bank" : "Phone check"}</button>}
-                          <button type="button" className="button" onClick={() => setActing({ alert, status: "resolved" })} title="Checked and dealt with"><CheckCircle2 size={14} /> Resolve</button>
-                          <button type="button" className="button" onClick={() => setActing({ alert, status: "ignored" })} title="Not a problem"><XCircle size={14} /> Ignore</button>
+                          {!alert.canVerifyBank && <>
+                            <button type="button" className="button" onClick={() => setActing({ alert, status: "resolved" })} title="Checked and dealt with"><CheckCircle2 size={14} /> Resolve</button>
+                            <button type="button" className="button" onClick={() => setActing({ alert, status: "ignored" })} title="Not a problem"><XCircle size={14} /> Ignore</button>
+                          </>}
                         </>
                       ) : (
                         <button type="button" className="button" onClick={() => setActing({ alert, status: "open" })}><RotateCcw size={14} /> Reopen</button>

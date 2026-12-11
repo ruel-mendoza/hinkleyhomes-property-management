@@ -84,7 +84,7 @@ export const GetPayRunCandidatesResponse = zod.object({
   "dueDate": zod.string().nullable(),
   "daysOverdue": zod.number().int(),
   "amount": zod.number(),
-  "state": zod.enum(['ready', 'verify', 'missing', 'repeat', 'blocked']).describe('ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason)'),
+  "state": zod.enum(['ready', 'verify', 'missing', 'repeat', 'blocked']).describe('ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in an earlier file or pay run), blocked (another reason)'),
   "reason": zod.string().nullable(),
   "warning": zod.string().nullable().describe('Something to check before approving in Telleroo; the bill can still go in the file'),
   "account": zod.string().nullable().describe('Masked bank account, e.g. 12-**-** / ****1234'),

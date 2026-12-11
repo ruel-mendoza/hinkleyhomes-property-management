@@ -1014,7 +1014,7 @@ export const PayRunCandidatesApprovalMode = {
 } as const;
 
 /**
- * ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason)
+ * ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in an earlier file or pay run), blocked (another reason)
  */
 export type PayRunCandidateState = typeof PayRunCandidateState[keyof typeof PayRunCandidateState];
 
@@ -1086,7 +1086,7 @@ export interface PayRunCandidate {
   dueDate: string | null;
   daysOverdue: number;
   amount: number;
-  /** ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in a file in the last 30 days), blocked (another reason) */
+  /** ready (can go in the file), verify (bank details need verifying), missing (no bank details on file), repeat (already in an earlier file or pay run), blocked (another reason) */
   state: PayRunCandidateState;
   /** @nullable */
   reason: string | null;

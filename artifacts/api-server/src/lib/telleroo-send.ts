@@ -140,14 +140,14 @@ export async function sendTellerooPayRun(
     if (mode !== "live") throw new TellerooSendError("Send to Telleroo is in test mode, so it can't be tried again live.");
   }
   const picks = retry ? retry.bills.map(({ tenantId, billId }) => ({ tenantId, billId })) : input.bills;
-  // A retry's own bills are already reserved by it, so they count as checked repeats.
-  const repeats = retry ? picks : input.repeatBills ?? [];
-  const checked = await checkBillsToPay({ bills: picks, repeatBills: repeats });
-
   const id = retry?.id ?? randomUUID();
   const name = (retry?.name ?? input.name?.trim()) || defaultName();
   const payeesType = (retry?.payeesType as PayeesType | undefined) ?? input.payeesType;
   const label = sendLabel({ id, name });
+  // A retry's bills are reserved under its own label, so only those rows are passed over.
+  // If anyone has since put a bill in a file, another pay run or tagged it Telleroo, it's left out.
+  const checked = await checkBillsToPay(retry ? { bills: picks, ownLabel: label } : { bills: picks, repeatBills: input.repeatBills ?? [] });
+
   const done = async (message: string, row: TellerooPayRunSend | null, tagged = 0) => ({
     message, send: row ? sendView(row) : null, included: checked.included.map(toFileBill), skipped: checked.skipped, tagged,
   });
@@ -185,9 +185,11 @@ export async function sendTellerooPayRun(
     return done(`Test mode: nothing was sent. Live, this would send ${bills.length} ${bills.length === 1 ? "payment" : "payments"} (${pounds.format(total)}) to Telleroo to wait for approval.`, row!);
   }
 
+  // A retry only goes ahead if it's still failed, so two people pressing Try again can't both send.
   const [saved] = retry
-    ? await db.update(t).set({ ...values, status: "sending", error: null, updatedAt: new Date() }).where(eq(t.id, id)).returning()
+    ? await db.update(t).set({ ...values, status: "sending", error: null, updatedAt: new Date() }).where(and(eq(t.id, id), eq(t.status, "failed"))).returning()
     : await db.insert(t).values({ id, ...values, status: "sending" }).returning();
+  if (!saved) throw new TellerooSendError("Someone is already trying this pay run again. Reload in a minute to see how it went.", 409);
   let reply: N8nReply;
   try {
     reply = await callN8n({
@@ -203,7 +205,7 @@ export async function sendTellerooPayRun(
     });
   } catch (error) {
     const message = error instanceof TellerooSendError ? error.message : `${error instanceof Error ? error.message : "The send failed."} It may or may not have reached Telleroo: check there, then use Try again (it can't make the pay run twice).`;
-    const [failed] = await db.update(t).set({ status: "failed", error: message, updatedAt: new Date() }).where(eq(t.id, saved!.id)).returning();
+    const [failed] = await db.update(t).set({ status: "failed", error: message, updatedAt: new Date() }).where(eq(t.id, saved.id)).returning();
     await audit("telleroo_send.failed", failed!);
     return done(message, failed!);
   }
@@ -218,7 +220,7 @@ export async function sendTellerooPayRun(
     status, rejected, tellerooPayRunId: reply.payrunId ?? null, tellerooStatus: reply.payrunStatus ?? null, tellerooUrl: reply.tellerooUrl ?? null,
     error: status === "failed" ? reply.error || "Telleroo didn't create the pay run." : status === "created" ? reply.error || "Created in Telleroo but not submitted for approval: submit it there." : null,
     updatedAt: new Date(),
-  }).where(eq(t.id, saved!.id)).returning();
+  }).where(eq(t.id, saved.id)).returning();
   await audit(status === "failed" ? "telleroo_send.failed" : "telleroo_send.sent", row!);
   // Rejected payments aren't in the pay run: release their bills so they can go in the next one, and don't tag them.
   const rejectedIds = new Set(rejected.map((item) => byKey.get(item.idempotentKey)?.billId.toLowerCase()).filter((billId): billId is string => !!billId));

@@ -26,7 +26,9 @@ import { paidBillsAsXero, recentBillPayments } from "./xero-payments";
 // others carry a warning to check before approving in Telleroo. Details that
 // differ from the ones printed on the invoice are still never paid.
 
-const REPEAT_DAYS = 30;
+// Any earlier file or pay run for a bill makes it a repeat, however old (11 Dec 2026):
+// Telleroo payments don't mark bills paid in Xero until someone matches them from
+// the bank feed, so a time limit let a paid bill come back as Ready.
 // Telleroo (25 Nov 2026): up to 18 characters of letters, numbers, spaces and
 // hyphens; other characters become a hyphen, and a longer reference rejects the row.
 // The same replacement is done here so the reference recorded matches what is sent.
@@ -117,9 +119,8 @@ async function payContext(billIds: string[]) {
   const [payees, paid] = await Promise.all([payeeChecks(), paidAccounts()]);
   const lastPaid = new Map(payees.filter((payee) => payee.supplierId).map((payee) => [payee.supplierId!, payee]));
   const f = tellerooFileBillsTable;
-  const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000);
   const ids = [...new Set(billIds.map((id) => id.toLowerCase()))];
-  const earlier = ids.length ? await db.select().from(f).where(and(inArray(f.xeroBillId, ids), gte(f.createdAt, since))).orderBy(desc(f.createdAt)) : [];
+  const earlier = ids.length ? await db.select().from(f).where(inArray(f.xeroBillId, ids)).orderBy(desc(f.createdAt)) : [];
   // The open "new/changed bank details" alert for each supplier, so it can be verified from the pay run screen.
   const q = exceptionQueueTable;
   const alerts = unverified.length
@@ -302,7 +303,9 @@ export type BillToPay = FileBill & { amount: number; reference: string; account:
 
 // Re-checks the chosen bills in Xero and against the database, exactly as for the file.
 // Used by the Telleroo file and by Send to Telleroo (lib/telleroo-send.ts).
-export async function checkBillsToPay(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[] }) {
+// ownLabel: a retried pay run's own label, so the bills it already reserved don't count
+// as repeats; anything else (another file, pay run or Telleroo tag) still stops them.
+export async function checkBillsToPay(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[]; ownLabel?: string }) {
   const chosen = [...new Map(input.bills.map((bill) => [`${bill.tenantId}|${bill.billId.toLowerCase()}`, bill])).values()];
   // Repeats are allowed only for the bills the person ticked as checked, never for the whole batch.
   const repeatOk = new Set((input.repeatBills ?? []).map((bill) => billKey(bill.tenantId, bill.billId)));
@@ -321,6 +324,7 @@ export async function checkBillsToPay(input: { bills: { tenantId: string; billId
   // was read, and the invoice email's tags in accounts@.
   const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
   const [ctx, readings, tracker, approved] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp()]);
+  if (input.ownLabel) ctx.earlier = ctx.earlier.filter((row) => row.fileName !== input.ownLabel);
 
   const included: BillToPay[] = [];
   const skipped: FileBill[] = [];
@@ -360,20 +364,22 @@ export async function reserveBills(checked: CheckedBills, label: string, staffEm
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${FILE_LOCK})`);
       const f = tellerooFileBillsTable;
-      const since = new Date(Date.now() - REPEAT_DAYS * 86_400_000);
       const seen = new Set(ctx.earlier.map((row) => row.id)); // file rows the person was shown before ticking
-      const taken = await tx.select({ id: f.id, tenantId: f.xeroTenantId, billId: f.xeroBillId, downloadedBy: f.downloadedBy }).from(f)
-        .where(and(inArray(f.xeroBillId, included.map((bill) => bill.billId.toLowerCase())), gte(f.createdAt, since)));
+      const taken = await tx.select({ id: f.id, tenantId: f.xeroTenantId, billId: f.xeroBillId, downloadedBy: f.downloadedBy, fileName: f.fileName }).from(f)
+        .where(inArray(f.xeroBillId, included.map((bill) => bill.billId.toLowerCase())));
+      const own = new Set<string>(); // already reserved under this label (a retried pay run)
       for (const row of taken) {
         const key = billKey(row.tenantId, row.billId);
+        if (row.fileName === label) { own.add(key); continue; }
         if (repeatOk.has(key) && seen.has(row.id)) continue; // a repeat the person ticked, from a file they were shown
         const index = included.findIndex((bill) => billKey(bill.tenantId, bill.billId) === key);
         if (index < 0) continue;
         const [bill] = included.splice(index, 1);
         skipped.push({ ...bill, reason: `Put in another Telleroo file a moment ago${row.downloadedBy ? ` by ${row.downloadedBy}` : ""}.`, repeat: true, warning: null });
       }
-      if (included.length) {
-        await tx.insert(f).values(included.map((bill) => ({
+      const fresh = included.filter((bill) => !own.has(billKey(bill.tenantId, bill.billId)));
+      if (fresh.length) {
+        await tx.insert(f).values(fresh.map((bill) => ({
           xeroTenantId: bill.tenantId, xeroBillId: bill.billId.toLowerCase(), billNumber: bill.number, supplierName: bill.supplier,
           amount: bill.amount.toFixed(2), reference: bill.reference, fileName: label, downloadedBy: staffEmail,
         })));

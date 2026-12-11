@@ -305,10 +305,10 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         about: "Changes the daily check found in supplier bills: prices, bank details and spending.",
         steps: [
           "High alerts come first, 50 at a time. For new bank details, phone the supplier on a number you already hold, click Phone check and save it.",
-          "A second person then clicks Approve bank, reads your check and approves it. Only then can the supplier be paid.",
+          "A second person then clicks Approve bank, reads your check and approves it. Until then, pay runs warn about these details.",
           "For price or spending alerts, check the bill, then resolve or ignore it with a short note.",
         ],
-        tips: ["Two different people are always needed: you can't approve your own phone check."],
+        tips: ["Two different people are always needed: you can't approve your own phone check. Bank detail alerts can't be resolved or ignored."],
       },
     },
   },

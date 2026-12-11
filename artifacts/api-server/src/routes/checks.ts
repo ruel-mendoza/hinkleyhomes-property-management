@@ -6,6 +6,7 @@ import {
   getDb,
   integrationSyncRunsTable,
   isDatabaseConfigured,
+  supplierBankDetailsTable,
   xeroInvoiceRemindersTable,
   type ExceptionItem,
   type XeroOverdueTracking,
@@ -195,6 +196,16 @@ router.put("/checks/alerts/:id", async (req, res): Promise<void> => {
   if (!before || !ALERT_KINDS.includes(before.kind as (typeof ALERT_KINDS)[number])) {
     res.status(404).json({ error: "Alert not found." });
     return;
+  }
+  // New or changed bank details are only closed by two people (phone check, then approve),
+  // since a closed alert is never raised again and the account would stay unchecked.
+  const code = String((before.details as Record<string, unknown> | null)?.code ?? "");
+  if (body.data.status !== "open" && before.status === "open" && before.sourceTable === "supplier_bank_details" && VERIFIABLE_CODES.includes(code)) {
+    const [bank] = await getDb().select({ verifiedAt: supplierBankDetailsTable.verifiedAt }).from(supplierBankDetailsTable).where(eq(supplierBankDetailsTable.id, before.sourceId)).limit(1);
+    if (bank && !bank.verifiedAt) {
+      res.status(409).json({ error: "Bank details can't be resolved or ignored. Use Phone check, then a second person approves them." });
+      return;
+    }
   }
   const staff = res.locals.staff as { email?: string } | undefined;
   const reopened = body.data.status === "open";
