@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { currentCompanyNames } from "../routes/money";
 import { billCodingReviewsTable, billDraftWritesTable, getDb, integrationSyncRunsTable, invoiceIntakeChecksTable, invoiceXeroMatchesTable } from "@workspace/db";
 import { savedReceivablesSnapshot } from "../routes/receivables";
 import { findXeroBill, invoiceKey, xeroBillsNumbered, type XeroBill } from "./intake-reviews";
@@ -69,7 +70,7 @@ export async function billsInXero() {
     const status = bill?.status && (STATUSES as string[]).includes(bill.status) ? (bill.status as Status) : bill ? "DRAFT" : null;
     return {
       id: row.id, live: !!live, xeroBillId: bill?.xeroBillId ?? null, receivedAt: row.processedAt.toISOString(), supplier: row.supplierName, number: row.invoiceNumber, total, verdict: row.verdict,
-      inXero: !!bill, company: bill?.company ?? null, xeroStatus: status,
+      inXero: !!bill, company: currentCompanyNames(bill?.company ?? null), xeroStatus: status,
       xeroUrl: bill ? `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.xeroBillId}` : null,
       writtenByApp: !!bill && written.has(bill.xeroBillId.toLowerCase()),
       emailLink: trackers.byMessage.get(row.internetMessageId)?.link ?? null,
@@ -150,7 +151,7 @@ export async function xeroStatusForRows(rows: { id: string; supplierName: string
     const raw = live?.status ?? old?.xeroStatus ?? null;
     const status: Status = raw && (STATUSES as string[]).includes(raw) ? (raw as Status) : "DRAFT";
     const payment = status === "PAID" ? paymentOf.get(billId.toLowerCase()) : undefined;
-    return { status, company: live?.company ?? old?.company ?? null, url: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${billId}`, paidOn: payment?.paidOn ?? null, paidFrom: payment?.paidFrom ?? null };
+    return { status, company: currentCompanyNames(live?.company ?? old?.company ?? null), url: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${billId}`, paidOn: payment?.paidOn ?? null, paidFrom: payment?.paidFrom ?? null };
   };
 }
 
