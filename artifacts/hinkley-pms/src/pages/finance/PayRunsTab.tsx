@@ -39,7 +39,7 @@ const PAYEE: Record<string, [string, string, string]> = {
   old: ["Not the verified account", "failed", "Telleroo paid older or unverified bank details on file. Update the payee in Telleroo."],
   unverified: ["Not verified yet", "pending", "Verify the supplier's bank details on Alerts."],
   missing: ["No details on file", "na", "No bank details on file for this supplier to compare."],
-  unknown: ["Supplier not found", "na", "No supplier matches this payee name."],
+  unknown: ["No bank details in the app", "na", "Neither the name nor the account matches a supplier. Bank details are added when a bill showing them is read."],
 };
 
 // The Telleroo balance (read by n8n while a pay run is open, otherwise daily)
@@ -71,7 +71,7 @@ function PayeeCheckPanel({ data }: { data: PayRuns }) {
           <div className="panel-title">Payee bank details</div>
           <div className="panel-caption">The account Telleroo last paid each payee, compared with the verified details on file. {data.payeesChecked ? `${data.payeesMatching} of ${data.payeesChecked} match.` : "Payees show here after their first pay run."}</div>
         </div>
-        <Link href="/checks" className="button">Alerts</Link>
+        <Link href="/bills?tab=alerts" className="button">Alerts</Link>
       </div>
       {data.payeeIssues.length > 0 ? (
         <div className="table-wrap">
