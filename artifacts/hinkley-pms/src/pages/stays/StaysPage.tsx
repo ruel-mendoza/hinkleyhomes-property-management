@@ -267,7 +267,7 @@ function BookingsPanel({ data, filter, onClear }: { data: StaysOverview; filter:
         {filter && <button type="button" className="button" onClick={onClear}>Show all</button>}
       </div>
       <div className="table-wrap">
-        <table>
+        <table className="hh-stay-bookings">
           <thead><tr><th>Guest</th><th>Apartment</th><th>Stay</th><th>Channel</th><th>Price</th>{data.guestChecks && <th>Guest checks <small className="hh-stay-sub">ChargeAutomation</small></th>}</tr></thead>
           <tbody>
             {bookings.map((booking) => (
