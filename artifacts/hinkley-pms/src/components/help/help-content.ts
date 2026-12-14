@@ -17,9 +17,9 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Overview",
     about: "Your starting point each day: the key numbers for every part of the app and what needs attention.",
     steps: [
-      "Start with Needs attention. It lists what is overdue or stuck today.",
+      "Start with Needs attention, just under the four figures at the top. It lists what is overdue or stuck today.",
       "Each strip shows one area's key figures. Click a figure or the strip's button to open that page.",
-      "The four figures at the top open Rent, the rent bank feed and Accounts.",
+      "The four figures at the top open Rent, the arrears list in Tenant money and Accounts.",
       "Use the property box at the top to see one property instead of all of them. Type a name or town to find it. The app remembers your choice.",
       "Recent invoice payments shows what came in and went out against invoices in Xero in the last 14 days. Pick a company to see its list, and click a name to open the invoice in Xero.",
     ],
@@ -215,6 +215,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     steps: [
       "Inbox and For review: bills emailed to accounts@ and any that need a person to look at them.",
       "Bill coding: say which property a bill is for when the app can't tell.",
+      "To approve: check draft bills from Xero and approve them here.",
       "To pay and Pay runs: choose which approved bills to pay through Telleroo.",
       "Alerts: price, bank-detail and spending changes to check.",
       "The Xero figures update every 30 minutes in the working day; the top of the page says when. Click Refresh from Xero if you've just changed something in Xero.",

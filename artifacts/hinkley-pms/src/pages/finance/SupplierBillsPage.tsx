@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { getListBillReviewsQueryKey, getListFinanceAlertsQueryKey, getListIntakeChecksQueryKey, useGetBillApprovals, useGetPayRuns, useGetReceivables, useListBillReviews, useListFinanceAlerts, useListIntakeChecks, useListIntakeReviews } from "@workspace/api-client-react";
 import { ToApproveTab, billApprovalsQueryOptions } from "./ToApproveTab";
@@ -47,7 +47,10 @@ export default function SupplierBillsPage() {
   const alerts = useListFinanceAlerts({ status: "open" }, { query: { queryKey: getListFinanceAlertsQueryKey({ status: "open" }), staleTime: 60_000 } }).data;
   const coding = useListBillReviews({ view: "action" }, { query: { queryKey: getListBillReviewsQueryKey({ view: "action" }), staleTime: 60_000 } }).data?.counts.action;
   const [toast, setToast] = useState("");
-  const flash = (message: string) => { setToast(message); setTimeout(() => setToast(""), 4000); };
+  // Each message gets its full 4 seconds: a new one restarts the timer.
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = (message: string) => { clearTimeout(toastTimer.current); setToast(message); toastTimer.current = setTimeout(() => setToast(""), 4000); };
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
   // Each tab starts with its own filters.
   const openTab = (key: Tab) => navigate(key === "inbox" ? "/bills" : `/bills?tab=${key}`, { replace: true });
   const tabButton = (key: Tab, label: string, count?: React.ReactNode) => (
@@ -117,7 +120,7 @@ export function SupplierBillsStrip() {
         {stat("/bills?dext=todo", "To send to Dext", dextTodo, dextTodo ? "warn" : "")}
         {stat("/bills?tab=coding", "Bill coding to answer", coding?.counts.action, coding?.counts.action ? "warn" : "")}
         {stat("/bills?tab=approve", "To approve", approve?.bills.length)}
-        {stat("/bills?tab=pay&order=act", "Bills overdue", billsOverdue === undefined ? undefined : whole.format(billsOverdue), billsOverdue ? "warn" : "good")}
+        {stat("/bills?tab=pay", "Bills overdue", billsOverdue === undefined ? undefined : whole.format(billsOverdue), billsOverdue ? "warn" : "good")}
         {stat("/bills?tab=alerts", bank.length ? "Bank details to check" : "Alerts", bank.length ? `${bank.length}${secondPerson ? ` (${secondPerson} need a 2nd person)` : ""}` : alerts?.openCount, bank.length ? "bad" : "")}
         {stat("/bills?tab=payruns", payRuns?.balance && payRuns.balance.topUp > 0 ? "Telleroo top up" : "Telleroo balance", payRuns?.balance ? whole.format(payRuns.balance.topUp > 0 ? payRuns.balance.topUp : payRuns.balance.available) : payRuns ? "—" : undefined, payRuns?.balance && payRuns.balance.topUp > 0 ? "bad" : "")}
       </div>

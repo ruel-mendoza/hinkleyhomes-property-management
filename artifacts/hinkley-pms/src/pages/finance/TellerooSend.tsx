@@ -26,7 +26,7 @@ const STATUS: Record<TellerooSend["status"], [string, string]> = {
   failed: ["Failed", "failed"],
 };
 
-export function useTellerooSend(flash: (message: string) => void, onDone: () => void) {
+export function useTellerooSend(flash: (message: string) => void, onDone: (keepTicks?: boolean) => void) {
   const queryClient = useQueryClient();
   const status = useGetTellerooSend({ query: { queryKey: getGetTellerooSendQueryKey(), staleTime: 60_000 } });
   const mutation = useSendTellerooPayRun();
@@ -55,20 +55,24 @@ export function useTellerooSend(flash: (message: string) => void, onDone: () => 
   const sendGroups = async (groups: { picks: Pick[]; repeatBills: Pick[]; payeesType: PayeesType }[]) => {
     setSendingAll(true);
     const done: SendResult[] = [];
+    const failed: string[] = [];
     try {
       for (const group of groups) {
         try {
           done.push(await mutation.mutateAsync({ data: { bills: group.picks, repeatBills: group.repeatBills, payeesType: group.payeesType, retryOf: null } }));
         } catch (error) {
-          flash(`The ${group.payeesType === "PRIVATE" ? "people" : "businesses"} pay run couldn't be sent: ${errorText(error)}`);
+          failed.push(`The ${group.payeesType === "PRIVATE" ? "people" : "businesses"} pay run couldn't be sent: ${errorText(error)}`);
         }
       }
     } finally {
       setSendingAll(false);
       setResults(done);
       refresh();
-      if (done.some((data) => data.send && data.send.status !== "test" && data.send.status !== "failed")) onDone();
-      if (done.length) flash(done.map((data) => data.message).join(" "));
+      // If one pay run failed, its bills stay ticked so it can be sent again; the sent ones drop out on refresh.
+      if (done.some((data) => data.send && data.send.status !== "test" && data.send.status !== "failed")) onDone(failed.length > 0);
+      // One message, so a failure is never hidden behind a success.
+      const messages = [...failed, ...done.map((data) => data.message)];
+      if (messages.length) flash(messages.join(" "));
     }
   };
   return { status: status.data ?? null, send, sendGroups, pending: mutation.isPending || sendingAll, results, clear: (index: number) => setResults((list) => list.filter((_, i) => i !== index)) };

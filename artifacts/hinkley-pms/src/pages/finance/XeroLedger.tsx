@@ -104,7 +104,8 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const pickKey = (row: PayableBill) => `${row.tenantId}|${row.billId}`;
   const telleroo = useTellerooFile(flash, () => setPicked(new Set()));
-  const picks = () => [...picked].map((key) => { const [tenantId, billId] = key.split("|"); return { tenantId, billId }; });
+  // Only ticked bills the filters still show go in the file, so it never holds bills nobody can see.
+  const picks = () => (visible as PayableBill[]).filter((row) => row.status === "AUTHORISED" && picked.has(pickKey(row))).map((row) => ({ tenantId: row.tenantId, billId: row.billId }));
 
   // The daily checks' ranking for each overdue item, matched by company and Xero id.
   const ranked = useMemo(() => new Map((overdue?.items ?? []).filter((item) => item.ledger === (isInvoices ? "receivable" : "payable")).map((item) => [`${item.tenantId}-${item.invoiceId}`, item])), [overdue, isInvoices]);
@@ -246,7 +247,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
               {ORDERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
             <button type="button" className="button" onClick={exportCsv} disabled={!visible.length} data-testid="button-invoices-export"><Download size={14} /> Export (CSV)</button>
-            {!isInvoices && <button type="button" className="button primary" onClick={() => telleroo.make(picks())} disabled={!picked.size || telleroo.pending} title="Download a pay run file to upload in Telleroo" data-testid="button-telleroo-file"><Download size={14} /> {telleroo.pending ? "Checking bills…" : `Telleroo file${picked.size ? ` (${picked.size})` : ""}`}</button>}
+            {!isInvoices && <button type="button" className="button primary" onClick={() => telleroo.make(picks())} disabled={!picks().length || telleroo.pending} title="Download a pay run file to upload in Telleroo" data-testid="button-telleroo-file"><Download size={14} /> {telleroo.pending ? "Checking bills…" : `Telleroo file${picks().length ? ` (${picks().length})` : ""}`}</button>}
           </div>
 
           {!isInvoices && telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
@@ -297,7 +298,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
               ) : (
                 <table className="hh-fin-table hh-inv-table">
                   <colgroup><col className="c-pick" /><col className="c-invoice" /><col className="c-for" /><col className="c-due" /><col className="c-amount" /><col className="c-status" /></colgroup>
-                  <thead><tr><th>{(() => { const payable = (visible as PayableBill[]).filter((row) => row.status === "AUTHORISED"); const all = payable.length > 0 && payable.every((row) => picked.has(pickKey(row))); return <input type="checkbox" checked={all} disabled={!payable.length} onChange={() => setPicked(all ? new Set() : new Set(payable.map(pickKey)))} aria-label="Tick all approved bills shown" title="Tick all approved bills shown" />; })()}</th><th>Bill</th><th>For</th><th>Due</th><th className="num">Amount due</th><th>Status</th></tr></thead>
+                  <thead><tr><th>{(() => { const payable = (visible as PayableBill[]).filter((row) => row.status === "AUTHORISED"); const all = payable.length > 0 && payable.every((row) => picked.has(pickKey(row))); return <input type="checkbox" checked={all} disabled={!payable.length} onChange={() => setPicked((current) => { const next = new Set(current); for (const row of payable) { if (all) next.delete(pickKey(row)); else next.add(pickKey(row)); } return next; })} aria-label="Tick all approved bills shown" title="Tick all approved bills shown" />; })()}</th><th>Bill</th><th>For</th><th>Due</th><th className="num">Amount due</th><th>Status</th></tr></thead>
                   <tbody>
                     {(visible as PayableBill[]).map((row) => (
                       <tr key={row.billId}>

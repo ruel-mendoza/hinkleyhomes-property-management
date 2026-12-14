@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Mail, Settings } from "lucide-react";
-import { getGetBillApprovalsQueryKey, useApproveBills, useGetBillApprovals, useUpdateBillApprovalSettings, type BillApprovalRecord, type BillApprovals, type BillToApprove } from "@workspace/api-client-react";
+import { getGetBillApprovalsQueryKey, getGetPayRunCandidatesQueryKey, getGetReceivablesQueryKey, useApproveBills, useGetBillApprovals, useUpdateBillApprovalSettings, type BillApprovalRecord, type BillApprovals, type BillToApprove } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
@@ -48,7 +48,10 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [showSettings, setShowSettings] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const approve = useApproveBills({ mutation: { onSuccess: (result) => { saved(result.approvals); setPicked(new Set()); setConfirming(false); flash(result.message); }, onError: () => setConfirming(false) } });
+  const approve = useApproveBills({ mutation: { onSuccess: (result) => { saved(result.approvals); setPicked(new Set());
+    // Approved bills become payable: refresh To pay and New pay run straight away.
+    void queryClient.invalidateQueries({ queryKey: getGetReceivablesQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() }); setConfirming(false); flash(result.message); }, onError: () => setConfirming(false) } });
   const bills = useMemo(() => data?.bills ?? [], [data]);
   const approvable = bills.filter((bill) => !bill.blocks.length);
   // A ticked bill that is blocked after a refresh is dropped, so it can't fail the whole batch.

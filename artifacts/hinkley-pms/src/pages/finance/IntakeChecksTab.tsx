@@ -408,11 +408,14 @@ function SendToDextModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; 
 function PayRunModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; inboxes: DextInboxes | null; onClose: () => void; onDone: (message: string) => void }) {
   const removing = !!row.payRun;
   const usable = inboxes?.inboxes.filter((inbox) => inbox.address) ?? [];
-  const canDext = !removing && !row.dextSent && usable.length > 0;
+  const canDextAtOpen = !removing && !row.dextSent && usable.length > 0;
   const suggested = usable.find((inbox) => inbox.tenantId === row.dextTenantId);
-  const [alsoDext, setAlsoDext] = useState(canDext);
+  const [alsoDext, setAlsoDext] = useState(canDextAtOpen);
   const [tenantId, setTenantId] = useState(suggested?.tenantId ?? "");
   const [error, setError] = useState<string | null>(null);
+  // Set once Dext has taken the invoice, so trying again after a failed add doesn't send it twice.
+  const [dextDone, setDextDone] = useState<string | null>(null);
+  const canDext = canDextAtOpen && !dextDone;
   const add = useAddIntakeCheckToPayRun();
   const remove = useRemoveIntakeCheckFromPayRun();
   const dextSend = useSendIntakeCheckToDext();
@@ -420,12 +423,13 @@ function PayRunModal({ row, inboxes, onClose, onDone }: { row: IntakeCheck; inbo
   const invoice = [row.supplierName, row.invoiceNumber, row.total !== null ? pence.format(row.total) : null].filter(Boolean).join(" · ") || row.subject || "This email";
   const submit = async () => {
     setError(null);
+    let company = dextDone;
     try {
       if (removing) { await remove.mutateAsync({ id: row.id }); onDone("Taken out of the pay run. The Red tag stays on the email."); return; }
-      const sent = canDext && alsoDext && tenantId ? await dextSend.mutateAsync({ id: row.id, data: { tenantId, again: false } }) : null;
+      if (!company && canDext && alsoDext && tenantId) { company = (await dextSend.mutateAsync({ id: row.id, data: { tenantId, again: false } })).company; setDextDone(company); }
       const result = await add.mutateAsync({ id: row.id });
-      onDone(["Added to the pay run", result.tagged ? "tagged Red in accounts@" : null, sent ? `sent to ${sent.company}'s Dext` : null].filter(Boolean).join(", ") + ".");
-    } catch (failure) { setError(errorText(failure)); }
+      onDone(["Added to the pay run", result.tagged ? "tagged Red in accounts@" : null, company ? `sent to ${company}'s Dext` : null].filter(Boolean).join(", ") + ".");
+    } catch (failure) { setError(company ? `Sent to Dext, but not added to the pay run: ${errorText(failure)} Try again to add it.` : errorText(failure)); }
   };
   return (
     <ModalShell

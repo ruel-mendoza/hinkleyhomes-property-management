@@ -75,12 +75,12 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
   const [payeeOverride, setPayeeOverride] = useState<Map<string, PayeeType>>(new Map());
   const payeeOf = (bill: PayRunCandidate): PayeeType => payeeOverride.get(key(bill)) ?? bill.payeeType;
   const flipPayee = (bill: PayRunCandidate) => setPayeeOverride((current) => new Map(current).set(key(bill), payeeOf(bill) === "PRIVATE" ? "BUSINESS" : "PRIVATE"));
-  const refresh = () => {
-    setPicked(new Set());
+  const refresh = (keepTicks = false) => {
+    if (!keepTicks) setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: getGetPayRunCandidatesQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetBillApprovalsQueryKey() });
   };
-  const telleroo = useTellerooFile(flash, refresh);
+  const telleroo = useTellerooFile(flash, () => refresh());
   const sender = useTellerooSend(flash, refresh);
   const approve = useApproveBills();
   const [repeatChecked, setRepeatChecked] = useState(false);
