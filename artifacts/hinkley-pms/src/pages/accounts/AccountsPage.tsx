@@ -22,6 +22,7 @@ import { formatDate } from "@/services/properties";
 import { CompanyTag, receivablesQueryOptions } from "@/pages/finance/XeroLedger";
 import { XeroFreshness } from "@/pages/finance/XeroFreshness";
 import { payRunsQueryOptions } from "@/pages/finance/PayRunsTab";
+import { isTelleroo, TELLEROO_TOLERANCE, tellerooGap } from "@/pages/finance/telleroo-float";
 import "./accounts.css";
 
 // Accounts: a month-end view of the five Xero companies for the bookkeepers.
@@ -49,16 +50,10 @@ type CompanyChecks = { company: MoneyCompany; reconciled: Check; platforms: Chec
 const STATUS_CLASS: Record<CheckState, string> = { ok: "completed", warn: "pending", bad: "overdue", unknown: "" };
 const MONEY_HELD = { client: "Client money", own: "Own income" } as const;
 
-// Telleroo is a float Hinkley Homes Ltd tops up and pays suppliers from, so unlike
-// Stripe it never falls to £0. Its account in Xero should match Telleroo's real
-// balance (saved from Telleroo by n8n), and every payment out should be matched.
-const isTelleroo = (account: MoneyBankAccount) => /telleroo/i.test(account.name);
-// Differences under £1 are rounding.
-const TELLEROO_TOLERANCE = 1;
 function floatCheck(account: MoneyBankAccount, real: TellerooBalance | null | undefined): Check {
   const toMatch = account.unreconciledCount ? `${plural(account.unreconciledCount, "entry").replace(/entrys$/, "entries")} to match` : null;
-  if (account.balance === null || !real) return { state: toMatch ? "warn" : "unknown", label: toMatch ?? "Couldn't compare", detail: "Telleroo's own balance isn't available" };
-  const gap = Math.round((account.balance - real.available) * 100) / 100;
+  const gap = tellerooGap(account, real);
+  if (gap === null || account.balance === null || !real) return { state: toMatch ? "warn" : "unknown", label: toMatch ?? "Couldn't compare", detail: "Telleroo's own balance isn't available" };
   if (Math.abs(gap) < TELLEROO_TOLERANCE && !toMatch) return { state: "ok", label: "Matches Telleroo" };
   return {
     state: Math.abs(gap) >= PLATFORM_ALERT ? "bad" : "warn",

@@ -294,6 +294,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Only bills in Xero can be paid. An invoice added from the Inbox waits under Needs a check (Not in Xero) until Dext or someone enters the bill in Xero; then it moves up and is ticked. Open \"Which bills are listed here?\" in New pay run for the full rules.",
           "Only the named approvers can approve bills in Xero from here. If an invoice under Needs a check shows Add amount, type the total from the invoice.",
           "Nothing is paid until someone approves the pay run in Telleroo.",
+          "The Telleroo balance panel also shows In Xero: Telleroo's account in Xero. Red means the two differ, usually Telleroo payments not yet matched in Xero. Click it to open Accounts.",
           "Send to Telleroo starts in test mode: it shows what it would send and sends nothing. An approver switches it to live next to the button.",
           "If Telleroo rejects a payment (for example a payee name it doesn't accept), that bill is left out of the pay run and can go in the next one.",
           "A bill already in an earlier file can only be paid again after you tick that you've checked it hasn't been paid.",

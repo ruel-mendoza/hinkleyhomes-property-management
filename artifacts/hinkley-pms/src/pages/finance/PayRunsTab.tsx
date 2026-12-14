@@ -1,6 +1,7 @@
 import { Link, useLocation, useSearch } from "wouter";
 import { AlertTriangle, ArrowUpRight, Plus } from "lucide-react";
-import { getGetPayRunsQueryKey, useGetPayRuns, type PayRuns } from "@workspace/api-client-react";
+import { getGetMoneyOverviewQueryKey, getGetPayRunsQueryKey, useGetMoneyOverview, useGetPayRuns, type PayRuns } from "@workspace/api-client-react";
+import { isTelleroo, TELLEROO_TOLERANCE, tellerooGap } from "./telleroo-float";
 import { errorText } from "@/components/action-modals";
 import { formatDate } from "@/services/properties";
 import { NewPayRun } from "./NewPayRun";
@@ -43,20 +44,29 @@ const PAYEE: Record<string, [string, string, string]> = {
 };
 
 // The Telleroo balance (read by n8n while a pay run is open, otherwise daily)
-// against what the open pay runs need.
+// against what the open pay runs need, and against Telleroo's account in Xero
+// (the Overview's cached banking read, so no extra Xero reads).
 function BalancePanel({ data }: { data: PayRuns }) {
   const balance = data.balance;
+  const money = useGetMoneyOverview({ query: { queryKey: getGetMoneyOverviewQueryKey(), staleTime: 5 * 60_000 } }).data;
+  const inXero = money?.xero.companies.flatMap((company) => company.bankAccounts).find(isTelleroo);
+  const gap = inXero ? tellerooGap(inXero, balance) : null;
+  const differs = gap !== null && Math.abs(gap) >= TELLEROO_TOLERANCE;
   return (
     <section className="panel hh-perf-strip" aria-label="Telleroo balance">
       <div>
         <div className="panel-title">Telleroo balance</div>
-        <div className="panel-caption">{balance ? `Checked ${when(balance.checkedAt)}. Top up from Hinkley Homes Ltd.` : "Shows after Telleroo's balance is first read."}</div>
+        <div className="panel-caption">
+          {balance ? `Checked ${when(balance.checkedAt)}. Top up from Hinkley Homes Ltd.` : "Shows after Telleroo's balance is first read."}
+          {differs && ` Xero shows ${pounds.format(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than Telleroo: ${gap > 0 ? "payments" : "top-ups"} not yet recorded in Xero.`}
+        </div>
       </div>
       {balance && (
         <div className="hh-perf-strip-stats">
           <div><span>In Telleroo</span><strong>{pounds.format(balance.available)}</strong></div>
           <div><span>Waiting for approval in Telleroo</span><strong>{pounds.format(balance.needed)}</strong></div>
           <div><span>{balance.topUp > 0 ? "Top up needed" : "After paying"}</span><strong className={balance.topUp > 0 ? "bad" : "good"}>{pounds.format(balance.topUp > 0 ? balance.topUp : balance.available - balance.needed)}</strong></div>
+          {inXero?.balance != null && <Link href="/accounts" className="hh-strip-stat" title="Telleroo's account in Xero. Open Accounts to see what's left to match."><span>In Xero</span><strong className={differs ? "bad" : "good"}>{pounds.format(inXero.balance)}</strong></Link>}
         </div>
       )}
     </section>
