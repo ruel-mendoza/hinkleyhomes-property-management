@@ -2,6 +2,11 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { auditLogTable, cohoActionsTable, getDb, isDatabaseConfigured, type CohoAction } from "@workspace/db";
 import {
+  AddCohoRightToRentCheckBody,
+  AddCohoRightToRentCheckParams,
+  AddCohoRightToRentCheckResponse,
+  GetCohoActionRightToRentParams,
+  GetCohoActionRightToRentResponse,
   AssignCohoActionBody,
   AssignCohoActionParams,
   CreateCohoActionBody,
@@ -22,6 +27,7 @@ import { cohoApiKey } from "../lib/integrations-env";
 import { CohoApiError, cohoGet, cohoRequest } from "../lib/coho-api";
 import { lastSuccessfulActionsSync, refreshCohoAction, syncCohoActions } from "../lib/coho-actions-sync";
 import { jobsForActions, type LinkedJob } from "../lib/maintenance-reminders";
+import { RIGHT_TO_RENT_ACTION_TYPES, RightToRentError, addRightToRentCheck, canAddRightToRent, rightToRentForm } from "../lib/right-to-rent";
 
 const router: IRouter = Router();
 const CATEGORIES = ["property", "tenancy", "maintenance", "onboarding", "viewing", "other"] as const;
@@ -73,6 +79,7 @@ function toItem(row: CohoAction) {
     assignedToGuid: row.assignedToGuid,
     canManuallyComplete: row.canManuallyComplete,
     isCustom: row.type === CUSTOM_ACTION_TYPE,
+    tenancyGuid: row.tenancyGuid,
   };
 }
 
@@ -455,6 +462,86 @@ router.post("/coho/actions/:reference/unsnooze", async (req, res): Promise<void>
     (current) => cohoRequest("PATCH", actionPath(current.reference, "/un-snooze")),
     (current) => (current.snoozed ? null : "This action isn't snoozed."),
   );
+});
+
+// --- Right to rent (15 Dec 2026) --------------------------------------------
+// A Right to Rent action's tenancy: who is on it and their latest check, then
+// upload the documents to COHO and record the check (lib/right-to-rent.ts).
+
+async function rightToRentAction(req: Request, res: Response, reference: string) {
+  const action = await findAction(reference);
+  if (!action) {
+    res.status(404).json({ error: "Action not found. Run Sync now and try again." });
+    return null;
+  }
+  if (!RIGHT_TO_RENT_ACTION_TYPES.includes(action.type) || !action.tenancyGuid) {
+    res.status(400).json({ error: "Right to rent checks can only be added from a Right to Rent action on a tenancy." });
+    return null;
+  }
+  return action as CohoAction & { tenancyGuid: string };
+}
+
+router.get("/coho/actions/:reference/right-to-rent", async (req, res): Promise<void> => {
+  if (!ready(res)) return;
+  const params = GetCohoActionRightToRentParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid action reference." });
+    return;
+  }
+  const action = await rightToRentAction(req, res, params.data.reference);
+  if (!action) return;
+  const staff = res.locals.staff as { email?: string } | undefined;
+  try {
+    res.json(GetCohoActionRightToRentResponse.parse(await rightToRentForm(action.tenancyGuid, staff?.email)));
+  } catch (error) {
+    sendCohoError(req, res, error, "Could not read right to rent details from COHO");
+  }
+});
+
+router.post("/coho/actions/:reference/right-to-rent", async (req, res): Promise<void> => {
+  if (!ready(res)) return;
+  const staff = res.locals.staff as { email?: string } | undefined;
+  if (!canAddRightToRent(staff?.email)) {
+    res.status(403).json({ error: "Only the staff named in RIGHT_TO_RENT_STAFF can add right to rent checks." });
+    return;
+  }
+  const params = AddCohoRightToRentCheckParams.safeParse(req.params);
+  const body = AddCohoRightToRentCheckBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Fill in the tenant, document type, result, date checked and at least one file (PDF, JPEG or PNG)." });
+    return;
+  }
+  const action = await rightToRentAction(req, res, params.data.reference);
+  if (!action) return;
+  const input = body.data;
+  let result: Awaited<ReturnType<typeof addRightToRentCheck>>;
+  try {
+    result = await addRightToRentCheck(action.tenancyGuid, input);
+  } catch (error) {
+    if (error instanceof RightToRentError) {
+      req.log.warn({ err: error, reference: action.reference }, "Right to rent check not added");
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    sendCohoError(req, res, error, "COHO rejected the right to rent check");
+    return;
+  }
+  // No share code, file names or contents in the log: only what was recorded and by whom.
+  await audit(req, res, "coho_right_to_rent.add", action.reference, { tenant: result.tenant.name, status: result.previousStatus }, {
+    tenancyGuid: action.tenancyGuid, tenancyTenantGuid: result.tenant.tenancyTenantGuid, tenant: result.tenant.name, rightToRentGuid: result.rightToRentGuid,
+    status: input.status, documentType: result.documentType.name, dateCompleted: input.dateCompleted.toISOString(), followUpCheckDate: input.followUpCheckDate?.toISOString() ?? null, files: result.fileCount,
+  });
+  let saved: CohoAction | null = null;
+  try {
+    saved = await refreshCohoAction(action.reference);
+  } catch (error) {
+    req.log.warn({ err: error, reference: action.reference }, "Right to rent added but the action could not be re-read");
+  }
+  res.json(AddCohoRightToRentCheckResponse.parse({
+    rightToRentGuid: result.rightToRentGuid,
+    message: `Right to rent check for ${result.tenant.name} saved in COHO with ${result.fileCount} ${result.fileCount === 1 ? "file" : "files"}.${saved?.status === "completed" ? " COHO has closed this action." : " COHO closes the action once it has processed the check; Sync now to see it."}`,
+    action: saved ? toItem(saved) : null,
+  }));
 });
 
 export default router;

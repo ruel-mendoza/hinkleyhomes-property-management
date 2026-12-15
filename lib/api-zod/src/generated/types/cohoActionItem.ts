@@ -55,6 +55,11 @@ export interface CohoActionItem {
   /** Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited */
   isCustom: boolean;
   /**
+     * The COHO tenancy the action is about, when it is about one
+     * @nullable
+     */
+  tenancyGuid?: string | null;
+  /**
      * The COHO maintenance job this action is about (same property, matching title or job number); only filled on the list
      * @nullable
      */

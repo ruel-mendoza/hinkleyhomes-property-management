@@ -209,6 +209,12 @@ export function readBillApprovers(): string[] {
   return (read("BILL_APPROVERS") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
 }
 
+// Who may add right to rent checks to COHO from an action (Actions page): a
+// comma-separated list of staff emails in RIGHT_TO_RENT_STAFF. Empty means nobody can.
+export function readRightToRentStaff(): string[] {
+  return (read("RIGHT_TO_RENT_STAFF") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
+}
+
 export type XeroConfig = {
   clientId: string;
   clientSecret: string;

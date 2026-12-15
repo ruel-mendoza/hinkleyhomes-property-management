@@ -929,6 +929,7 @@ export const ListCohoActionsResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
@@ -1017,6 +1018,7 @@ export const CreateCohoActionResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
@@ -1090,6 +1092,7 @@ export const UpdateCohoActionResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
@@ -1141,6 +1144,7 @@ export const UpdateCohoActionStatusResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
@@ -1192,6 +1196,7 @@ export const AssignCohoActionResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
@@ -1243,6 +1248,7 @@ export const SnoozeCohoActionResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
@@ -1290,10 +1296,124 @@ export const UnsnoozeCohoActionResponse = zod.object({
   "assignedToGuid": zod.string().nullable(),
   "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
   "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
   "maintenanceJob": zod.object({
   "guid": zod.string(),
   "jobNumber": zod.string().nullable()
 }).nullish().describe('The COHO maintenance job this action is about (same property, matching title or job number); only filled on the list')
+})
+
+
+/**
+ * @summary The tenants on a right to rent action's tenancy, their latest check, and the document types COHO accepts
+ */
+export const getCohoActionRightToRentPathReferenceMax = 200;
+
+
+
+export const GetCohoActionRightToRentParams = zod.object({
+  "reference": zod.coerce.string().min(1).max(getCohoActionRightToRentPathReferenceMax)
+})
+
+export const GetCohoActionRightToRentResponse = zod.object({
+  "canSave": zod.boolean().describe('True when the signed-in person is named in RIGHT_TO_RENT_STAFF'),
+  "staffNamed": zod.boolean().describe('False when RIGHT_TO_RENT_STAFF is empty, so nobody can save yet'),
+  "tenants": zod.array(zod.object({
+  "tenancyTenantGuid": zod.string(),
+  "name": zod.string(),
+  "status": zod.union([zod.literal('awaiting'),zod.literal('accepted_unlimited'),zod.literal('accepted_limited'),zod.literal('failed'),zod.literal(null)]).nullable().describe('The latest check\'s result, or null when there is none'),
+  "dateCompleted": zod.coerce.date().nullable(),
+  "followUpCheckDate": zod.coerce.date().nullable(),
+  "checkNotRequired": zod.boolean(),
+  "documentCount": zod.number().int()
+}).describe('A tenant on the tenancy (name only, no contact details) and their latest check in COHO')),
+  "documentTypes": zod.array(zod.object({
+  "reference": zod.string(),
+  "name": zod.string(),
+  "unlimitedRightToRent": zod.boolean(),
+  "shareCode": zod.boolean().describe('True for the Home Office online check, which takes a share code')
+}))
+})
+
+
+/**
+ * Only staff named in RIGHT_TO_RENT_STAFF. Files go straight to COHO and are not stored by the app. COHO has no way to delete a check through its API.
+ * @summary Upload the documents to COHO and record a right to rent check for one tenant on the action's tenancy
+ */
+export const addCohoRightToRentCheckPathReferenceMax = 200;
+
+
+
+export const AddCohoRightToRentCheckParams = zod.object({
+  "reference": zod.coerce.string().min(1).max(addCohoRightToRentCheckPathReferenceMax)
+})
+
+export const addCohoRightToRentCheckBodyDocumentTypeReferenceMax = 100;
+
+export const addCohoRightToRentCheckBodyShareCodeMax = 50;
+
+export const addCohoRightToRentCheckBodyNotesMax = 1000;
+
+export const addCohoRightToRentCheckBodyFilesItemFilenameMax = 200;
+
+export const addCohoRightToRentCheckBodyFilesMax = 4;
+
+
+
+export const AddCohoRightToRentCheckBody = zod.object({
+  "tenancyTenantGuid": zod.string(),
+  "documentTypeReference": zod.string().max(addCohoRightToRentCheckBodyDocumentTypeReferenceMax),
+  "shareCode": zod.string().max(addCohoRightToRentCheckBodyShareCodeMax).nullish(),
+  "documentValidUntil": zod.coerce.date().nullish().describe('UK midnight of the expiry day, as an ISO date-time'),
+  "status": zod.enum(['awaiting', 'accepted_unlimited', 'accepted_limited', 'failed']),
+  "dateCompleted": zod.coerce.date().describe('UK midnight of the day the check was done, as an ISO date-time'),
+  "followUpCheckDate": zod.coerce.date().nullish().describe('Needed when the stay is limited'),
+  "notes": zod.string().max(addCohoRightToRentCheckBodyNotesMax).nullish(),
+  "files": zod.array(zod.object({
+  "filename": zod.string().max(addCohoRightToRentCheckBodyFilesItemFilenameMax),
+  "contentType": zod.enum(['application/pdf', 'image/jpeg', 'image/png']),
+  "contentBase64": zod.string()
+})).min(1).max(addCohoRightToRentCheckBodyFilesMax)
+})
+
+export const AddCohoRightToRentCheckResponse = zod.object({
+  "rightToRentGuid": zod.string(),
+  "message": zod.string(),
+  "action": zod.union([zod.object({
+  "reference": zod.string(),
+  "title": zod.string().nullable(),
+  "message": zod.string().nullable(),
+  "notes": zod.string().nullable(),
+  "status": zod.enum(['not_set', 'new', 'in_progress', 'on_hold', 'completed']),
+  "type": zod.string(),
+  "typeName": zod.string().nullable(),
+  "category": zod.enum(['property', 'tenancy', 'maintenance', 'onboarding', 'viewing', 'other']),
+  "dueDate": zod.coerce.date().nullable(),
+  "overdue": zod.boolean(),
+  "snoozed": zod.boolean(),
+  "snoozedUntil": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "propertyReference": zod.string().nullable(),
+  "propertyName": zod.string().nullable(),
+  "roomReference": zod.string().nullable(),
+  "roomName": zod.string().nullable(),
+  "assignedToName": zod.string().nullable(),
+  "tags": zod.array(zod.string()),
+  "progressionStepsCompleted": zod.number().int(),
+  "progressionStepsCount": zod.number().int(),
+  "firstSeenAt": zod.coerce.date().describe('When the sync first saved this action'),
+  "lastChangedAt": zod.coerce.date(),
+  "removedFromCoho": zod.boolean(),
+  "archived": zod.boolean(),
+  "assignedToGuid": zod.string().nullable(),
+  "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
+  "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
+  "maintenanceJob": zod.object({
+  "guid": zod.string(),
+  "jobNumber": zod.string().nullable()
+}).nullish().describe('The COHO maintenance job this action is about (same property, matching title or job number); only filled on the list')
+}),zod.null()]).optional().describe('The action as re-read from COHO (COHO may have closed it), or null if it could not be re-read')
 })
 
 

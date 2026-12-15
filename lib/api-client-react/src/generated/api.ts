@@ -142,6 +142,9 @@ import type {
   ReminderSettingsUpdate,
   RentMatchActionsResult,
   RevenueTrend,
+  RightToRentCheckCreate,
+  RightToRentCheckResult,
+  RightToRentForm,
   SettingsConnections,
   SignupEmailCheckRequest,
   SignupEmailCheckResult,
@@ -2819,6 +2822,173 @@ export const useUnsnoozeCohoAction = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUnsnoozeCohoActionMutationOptions(options));
+    }
+
+export const getGetCohoActionRightToRentUrl = (reference: string,) => {
+
+
+
+
+  return `/api/coho/actions/${reference}/right-to-rent`
+}
+
+/**
+ * @summary The tenants on a right to rent action's tenancy, their latest check, and the document types COHO accepts
+ */
+export const getCohoActionRightToRent = async (reference: string, options?: Parameters<typeof customFetch>[1]): Promise<RightToRentForm> => {
+
+  return customFetch<RightToRentForm>(getGetCohoActionRightToRentUrl(reference),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCohoActionRightToRentQueryKey = (reference: string,) => {
+    return [
+    `/api/coho/actions/${reference}/right-to-rent`
+    ] as const;
+    }
+
+
+export const getGetCohoActionRightToRentQueryOptions = <TData = Awaited<ReturnType<typeof getCohoActionRightToRent>>, TError = ErrorType<void>>(reference: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohoActionRightToRent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCohoActionRightToRentQueryKey(reference);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCohoActionRightToRent>>> = ({ signal }) => getCohoActionRightToRent(reference, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: reference !== null && reference !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCohoActionRightToRent>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCohoActionRightToRentQueryResult = NonNullable<Awaited<ReturnType<typeof getCohoActionRightToRent>>>
+export type GetCohoActionRightToRentQueryError = ErrorType<void>
+
+
+/**
+ * @summary The tenants on a right to rent action's tenancy, their latest check, and the document types COHO accepts
+ */
+
+export function useGetCohoActionRightToRent<TData = Awaited<ReturnType<typeof getCohoActionRightToRent>>, TError = ErrorType<void>>(
+ reference: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohoActionRightToRent>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCohoActionRightToRentQueryOptions(reference,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddCohoRightToRentCheckUrl = (reference: string,) => {
+
+
+
+
+  return `/api/coho/actions/${reference}/right-to-rent`
+}
+
+/**
+ * Only staff named in RIGHT_TO_RENT_STAFF. Files go straight to COHO and are not stored by the app. COHO has no way to delete a check through its API.
+ * @summary Upload the documents to COHO and record a right to rent check for one tenant on the action's tenancy
+ */
+export const addCohoRightToRentCheck = async (reference: string,
+    rightToRentCheckCreate: RightToRentCheckCreate, options?: Parameters<typeof customFetch>[1]): Promise<RightToRentCheckResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<RightToRentCheckResult>(getAddCohoRightToRentCheckUrl(reference),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(rightToRentCheckCreate)
+  }
+);}
+
+
+
+
+
+export const getAddCohoRightToRentCheckMutationKey = () => ['addCohoRightToRentCheck'] as const;
+
+export const getAddCohoRightToRentCheckMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addCohoRightToRentCheck>>, TError,AddCohoRightToRentCheckMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addCohoRightToRentCheck>>, TError,AddCohoRightToRentCheckMutationVariables, TContext> => {
+
+const mutationKey = getAddCohoRightToRentCheckMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addCohoRightToRentCheck>>, AddCohoRightToRentCheckMutationVariables> = (props) => {
+          const {reference,data} = props ?? {};
+
+          return  addCohoRightToRentCheck(reference,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddCohoRightToRentCheckMutationResult = NonNullable<Awaited<ReturnType<typeof addCohoRightToRentCheck>>>
+    export type AddCohoRightToRentCheckMutationBody = BodyType<RightToRentCheckCreate>
+    export type AddCohoRightToRentCheckMutationError = ErrorType<void>
+    export type AddCohoRightToRentCheckMutationVariables = {reference: string;data: BodyType<RightToRentCheckCreate>}
+
+    /**
+ * @summary Upload the documents to COHO and record a right to rent check for one tenant on the action's tenancy
+ */
+export const useAddCohoRightToRentCheck = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addCohoRightToRentCheck>>, TError,AddCohoRightToRentCheckMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addCohoRightToRentCheck>>,
+        TError,
+        AddCohoRightToRentCheckMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddCohoRightToRentCheckMutationOptions(options));
     }
 
 export const getSyncCohoActionsUrl = (params?: SyncCohoActionsParams,) => {

@@ -66,3 +66,13 @@
 .hh-act-quick-btn.active{border-color:#79cdb0;box-shadow:0 0 0 2px #79cdb040}
 .hh-act-quick-btn:focus-visible{outline:2px solid #79cdb0;outline-offset:2px}
 @media (max-width:760px){.hh-act-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Right to rent check on a Right to Rent action (15 Dec 2026) */
+.hh-rtr-tenants{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
+.hh-rtr-tenants li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#dce4ed}
+.hh-rtr-tenants small{font-size:12px;color:#8f9db0}
+.hh-rtr-form{margin-top:4px}
+.hh-rtr-form input[type=file]{padding:7px;font-size:12px}
+.hh-rtr-review{background:#1f2b40;border:1px solid #344159;border-radius:8px;padding:10px 12px;gap:4px}
+.hh-rtr-review strong{font-size:13px;color:#e2e9f1}
+.hh-rtr-review p{margin:0;font-size:13px;line-height:1.5;color:#c6d1de;overflow-wrap:anywhere}

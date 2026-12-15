@@ -35,6 +35,8 @@ app.use(
 
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(cors({ credentials: true, origin: true }));
+// Right to rent documents are sent as base64 (up to 10 MB of files); everything else keeps the 100 kB default.
+app.use(/^\/api\/coho\/actions\/[^/]+\/right-to-rent$/, express.json({ limit: "15mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(

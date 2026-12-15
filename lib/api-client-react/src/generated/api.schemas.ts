@@ -3731,10 +3731,132 @@ export interface CohoActionItem {
   /** Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited */
   isCustom: boolean;
   /**
+     * The COHO tenancy the action is about, when it is about one
+     * @nullable
+     */
+  tenancyGuid?: string | null;
+  /**
      * The COHO maintenance job this action is about (same property, matching title or job number); only filled on the list
      * @nullable
      */
   maintenanceJob?: CohoActionItemMaintenanceJob;
+}
+
+/**
+ * The latest check's result, or null when there is none
+ * @nullable
+ */
+export type RightToRentTenantStatus = typeof RightToRentTenantStatus[keyof typeof RightToRentTenantStatus] | null;
+
+
+export const RightToRentTenantStatus = {
+  awaiting: 'awaiting',
+  accepted_unlimited: 'accepted_unlimited',
+  accepted_limited: 'accepted_limited',
+  failed: 'failed',
+} as const;
+
+/**
+ * A tenant on the tenancy (name only, no contact details) and their latest check in COHO
+ */
+export interface RightToRentTenant {
+  tenancyTenantGuid: string;
+  name: string;
+  /**
+     * The latest check's result, or null when there is none
+     * @nullable
+     */
+  status: RightToRentTenantStatus;
+  /** @nullable */
+  dateCompleted: string | null;
+  /** @nullable */
+  followUpCheckDate: string | null;
+  checkNotRequired: boolean;
+  documentCount: number;
+}
+
+export interface RightToRentDocumentType {
+  reference: string;
+  name: string;
+  unlimitedRightToRent: boolean;
+  /** True for the Home Office online check, which takes a share code */
+  shareCode: boolean;
+}
+
+export interface RightToRentForm {
+  /** True when the signed-in person is named in RIGHT_TO_RENT_STAFF */
+  canSave: boolean;
+  /** False when RIGHT_TO_RENT_STAFF is empty, so nobody can save yet */
+  staffNamed: boolean;
+  tenants: RightToRentTenant[];
+  documentTypes: RightToRentDocumentType[];
+}
+
+export type RightToRentCheckCreateStatus = typeof RightToRentCheckCreateStatus[keyof typeof RightToRentCheckCreateStatus];
+
+
+export const RightToRentCheckCreateStatus = {
+  awaiting: 'awaiting',
+  accepted_unlimited: 'accepted_unlimited',
+  accepted_limited: 'accepted_limited',
+  failed: 'failed',
+} as const;
+
+export type RightToRentFileContentType = typeof RightToRentFileContentType[keyof typeof RightToRentFileContentType];
+
+
+export const RightToRentFileContentType = {
+  'application/pdf': 'application/pdf',
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+} as const;
+
+export interface RightToRentFile {
+  /** @maxLength 200 */
+  filename: string;
+  contentType: RightToRentFileContentType;
+  contentBase64: string;
+}
+
+export interface RightToRentCheckCreate {
+  tenancyTenantGuid: string;
+  /** @maxLength 100 */
+  documentTypeReference: string;
+  /**
+     * @maxLength 50
+     * @nullable
+     */
+  shareCode?: string | null;
+  /**
+     * UK midnight of the expiry day, as an ISO date-time
+     * @nullable
+     */
+  documentValidUntil?: string | null;
+  status: RightToRentCheckCreateStatus;
+  /** UK midnight of the day the check was done, as an ISO date-time */
+  dateCompleted: string;
+  /**
+     * Needed when the stay is limited
+     * @nullable
+     */
+  followUpCheckDate?: string | null;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  notes?: string | null;
+  /**
+     * @minItems 1
+     * @maxItems 4
+     */
+  files: RightToRentFile[];
+}
+
+export interface RightToRentCheckResult {
+  rightToRentGuid: string;
+  message: string;
+  /** The action as re-read from COHO (COHO may have closed it), or null if it could not be re-read */
+  action?: CohoActionItem | null;
 }
 
 export interface CohoActionCreate {
