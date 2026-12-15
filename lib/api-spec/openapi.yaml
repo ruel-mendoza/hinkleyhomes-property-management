@@ -749,6 +749,60 @@ paths:
           description: COHO returned an error
         "503":
           description: COHO or the database is not configured
+  /coho/actions/{reference}/rent-review:
+    get:
+      operationId: getCohoActionRentReview
+      tags: [coho]
+      summary: The rent, review dates and past reviews of a rent review action's tenancy
+      parameters:
+        - $ref: "#/components/parameters/CohoActionReference"
+      responses:
+        "200":
+          description: What the rent review form needs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RentReviewDetails"
+        "400":
+          description: The action is not a rent review on a tenancy
+        "404":
+          description: Action not found
+        "502":
+          description: COHO returned an error
+        "503":
+          description: COHO or the database is not configured
+    post:
+      operationId: addCohoRentReview
+      tags: [coho]
+      summary: Record a rent review for the action's tenancy in COHO
+      description: Only staff named in RENT_REVIEW_STAFF. With rentChangeDate, COHO also changes the rent from that date. COHO doesn't send or upload a Section 13 notice.
+      parameters:
+        - $ref: "#/components/parameters/CohoActionReference"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RentReviewCreate"
+      responses:
+        "200":
+          description: The review was recorded in COHO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RentReviewResult"
+        "400":
+          description: Missing or invalid details
+        "403":
+          description: Not one of the staff allowed to record rent reviews
+        "404":
+          description: Action not found
+        "409":
+          description: A review for this tenancy was just sent
+        "502":
+          description: COHO returned an error
+        "503":
+          description: COHO or the database is not configured
   /coho/actions/sync:
     post:
       operationId: syncCohoActions
@@ -6704,6 +6758,89 @@ components:
               type: ["string", "null"]
           required: [guid, jobNumber]
       required: [reference, title, message, notes, status, type, typeName, category, dueDate, overdue, snoozed, snoozedUntil, completedAt, propertyReference, propertyName, roomReference, roomName, assignedToName, tags, progressionStepsCompleted, progressionStepsCount, firstSeenAt, lastChangedAt, removedFromCoho, archived, assignedToGuid, canManuallyComplete, isCustom]
+    RentReviewDetails:
+      type: object
+      properties:
+        canSave:
+          description: True when the signed-in person is named in RENT_REVIEW_STAFF
+          type: boolean
+        staffNamed:
+          description: False when RENT_REVIEW_STAFF is empty, so nobody can save yet
+          type: boolean
+        found:
+          description: False when COHO's rent review list doesn't include this tenancy
+          type: boolean
+        currentRent:
+          type: ["number", "null"]
+        lastReviewedRent:
+          type: ["number", "null"]
+        paymentFrequency:
+          type: ["string", "null"]
+        lastRentReview:
+          type: ["string", "null"]
+          format: date-time
+        nextRentReview:
+          type: ["string", "null"]
+          format: date-time
+        fixedTermEndDate:
+          type: ["string", "null"]
+          format: date-time
+        scheduledRentChangeDate:
+          type: ["string", "null"]
+          format: date-time
+        scheduledRentChangeAmount:
+          type: ["number", "null"]
+        reviews:
+          description: Past reviews, newest first
+          type: array
+          items:
+            $ref: "#/components/schemas/RentReviewHistoryEntry"
+      required: [canSave, staffNamed, found, currentRent, lastReviewedRent, paymentFrequency, lastRentReview, nextRentReview, fixedTermEndDate, scheduledRentChangeDate, scheduledRentChangeAmount, reviews]
+    RentReviewHistoryEntry:
+      type: object
+      properties:
+        reviewDate:
+          type: string
+          format: date-time
+        openingRent:
+          type: number
+        closingRent:
+          type: number
+        change:
+          type: ["number", "null"]
+        changePercentage:
+          type: ["number", "null"]
+      required: [reviewDate, openingRent, closingRent, change, changePercentage]
+    RentReviewCreate:
+      type: object
+      properties:
+        closingRent:
+          description: The rent after the review (the same as now if it isn't changing)
+          type: number
+        reviewDate:
+          description: The day of the review, YYYY-MM-DD (UK)
+          type: string
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+        nextReviewDate:
+          description: The next review, YYYY-MM-DD; COHO works it out when left empty
+          type: ["string", "null"]
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+        rentChangeDate:
+          description: When the new rent starts, YYYY-MM-DD; empty leaves the rent as it is
+          type: ["string", "null"]
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+      required: [closingRent, reviewDate]
+    RentReviewResult:
+      type: object
+      properties:
+        message:
+          type: string
+        action:
+          description: The action as re-read from COHO (COHO may have closed it), or null if it could not be re-read
+          oneOf:
+            - $ref: "#/components/schemas/CohoActionItem"
+            - type: "null"
+      required: [message]
     RightToRentForm:
       type: object
       properties:

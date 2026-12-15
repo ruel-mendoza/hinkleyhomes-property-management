@@ -76,3 +76,7 @@
 .hh-rtr-review{background:#1f2b40;border:1px solid #344159;border-radius:8px;padding:10px 12px;gap:4px}
 .hh-rtr-review strong{font-size:13px;color:#e2e9f1}
 .hh-rtr-review p{margin:0;font-size:13px;line-height:1.5;color:#c6d1de;overflow-wrap:anywhere}
+/* Rent review history on a rent review action (15 Dec 2026) */
+.hh-rr-history{list-style:none;margin:6px 0 12px;padding:0;display:flex;flex-direction:column;gap:4px}
+.hh-rr-history li{display:grid;grid-template-columns:110px 1fr auto;gap:10px;font-size:12px;color:#c6d1de}
+.hh-rr-history li span:first-child{color:#8f9db0}

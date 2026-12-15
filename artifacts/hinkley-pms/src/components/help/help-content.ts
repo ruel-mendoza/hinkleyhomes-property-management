@@ -158,6 +158,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     tips: [
       "Repair reminders are on the Maintenance page, next to their job.",
       "COHO's reminders to add or renew certificates and safety tests are on the Compliance page. Search here still finds them.",
+      "Rent review actions show the current rent and past reviews. Named staff can click Record rent review, enter the rent after the review (keep it the same if it isn't changing) and, if it changes, the date the new rent starts. COHO closes the action itself. It doesn't send the tenants' notice of a rent increase.",
       "Right to Rent actions have an Add right to rent check button (named staff only). Choose the tenant, document and result, attach the scan, then click Check before saving and Save to COHO. COHO closes the action itself. A check can't be deleted, so read the summary first.",
     ],
   },

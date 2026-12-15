@@ -1418,6 +1418,103 @@ export const AddCohoRightToRentCheckResponse = zod.object({
 
 
 /**
+ * @summary The rent, review dates and past reviews of a rent review action's tenancy
+ */
+export const getCohoActionRentReviewPathReferenceMax = 200;
+
+
+
+export const GetCohoActionRentReviewParams = zod.object({
+  "reference": zod.coerce.string().min(1).max(getCohoActionRentReviewPathReferenceMax)
+})
+
+export const GetCohoActionRentReviewResponse = zod.object({
+  "canSave": zod.boolean().describe('True when the signed-in person is named in RENT_REVIEW_STAFF'),
+  "staffNamed": zod.boolean().describe('False when RENT_REVIEW_STAFF is empty, so nobody can save yet'),
+  "found": zod.boolean().describe('False when COHO\'s rent review list doesn\'t include this tenancy'),
+  "currentRent": zod.number().nullable(),
+  "lastReviewedRent": zod.number().nullable(),
+  "paymentFrequency": zod.string().nullable(),
+  "lastRentReview": zod.coerce.date().nullable(),
+  "nextRentReview": zod.coerce.date().nullable(),
+  "fixedTermEndDate": zod.coerce.date().nullable(),
+  "scheduledRentChangeDate": zod.coerce.date().nullable(),
+  "scheduledRentChangeAmount": zod.number().nullable(),
+  "reviews": zod.array(zod.object({
+  "reviewDate": zod.coerce.date(),
+  "openingRent": zod.number(),
+  "closingRent": zod.number(),
+  "change": zod.number().nullable(),
+  "changePercentage": zod.number().nullable()
+})).describe('Past reviews, newest first')
+})
+
+
+/**
+ * Only staff named in RENT_REVIEW_STAFF. With rentChangeDate, COHO also changes the rent from that date. COHO doesn't send or upload a Section 13 notice.
+ * @summary Record a rent review for the action's tenancy in COHO
+ */
+export const addCohoRentReviewPathReferenceMax = 200;
+
+
+
+export const AddCohoRentReviewParams = zod.object({
+  "reference": zod.coerce.string().min(1).max(addCohoRentReviewPathReferenceMax)
+})
+
+export const addCohoRentReviewBodyReviewDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const addCohoRentReviewBodyNextReviewDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const addCohoRentReviewBodyRentChangeDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const AddCohoRentReviewBody = zod.object({
+  "closingRent": zod.number().describe('The rent after the review (the same as now if it isn\'t changing)'),
+  "reviewDate": zod.string().regex(addCohoRentReviewBodyReviewDateRegExp).describe('The day of the review, YYYY-MM-DD (UK)'),
+  "nextReviewDate": zod.string().regex(addCohoRentReviewBodyNextReviewDateRegExp).nullish().describe('The next review, YYYY-MM-DD; COHO works it out when left empty'),
+  "rentChangeDate": zod.string().regex(addCohoRentReviewBodyRentChangeDateRegExp).nullish().describe('When the new rent starts, YYYY-MM-DD; empty leaves the rent as it is')
+})
+
+export const AddCohoRentReviewResponse = zod.object({
+  "message": zod.string(),
+  "action": zod.union([zod.object({
+  "reference": zod.string(),
+  "title": zod.string().nullable(),
+  "message": zod.string().nullable(),
+  "notes": zod.string().nullable(),
+  "status": zod.enum(['not_set', 'new', 'in_progress', 'on_hold', 'completed']),
+  "type": zod.string(),
+  "typeName": zod.string().nullable(),
+  "category": zod.enum(['property', 'tenancy', 'maintenance', 'onboarding', 'viewing', 'other']),
+  "dueDate": zod.coerce.date().nullable(),
+  "overdue": zod.boolean(),
+  "snoozed": zod.boolean(),
+  "snoozedUntil": zod.coerce.date().nullable(),
+  "completedAt": zod.coerce.date().nullable(),
+  "propertyReference": zod.string().nullable(),
+  "propertyName": zod.string().nullable(),
+  "roomReference": zod.string().nullable(),
+  "roomName": zod.string().nullable(),
+  "assignedToName": zod.string().nullable(),
+  "tags": zod.array(zod.string()),
+  "progressionStepsCompleted": zod.number().int(),
+  "progressionStepsCount": zod.number().int(),
+  "firstSeenAt": zod.coerce.date().describe('When the sync first saved this action'),
+  "lastChangedAt": zod.coerce.date(),
+  "removedFromCoho": zod.boolean(),
+  "archived": zod.boolean(),
+  "assignedToGuid": zod.string().nullable(),
+  "canManuallyComplete": zod.boolean().describe('COHO only lets staff mark an action completed when this is true; others complete themselves'),
+  "isCustom": zod.boolean().describe('Custom actions (MISC_CUSTOM_ACTION) are the only ones whose title, message, notes and due date can be edited'),
+  "tenancyGuid": zod.string().nullish().describe('The COHO tenancy the action is about, when it is about one'),
+  "maintenanceJob": zod.object({
+  "guid": zod.string(),
+  "jobNumber": zod.string().nullable()
+}).nullish().describe('The COHO maintenance job this action is about (same property, matching title or job number); only filled on the list')
+}),zod.null()]).optional().describe('The action as re-read from COHO (COHO may have closed it), or null if it could not be re-read')
+})
+
+
+/**
  * @summary Pull every COHO action and save new or changed ones to Supabase
  */
 export const SyncCohoActionsQueryParams = zod.object({

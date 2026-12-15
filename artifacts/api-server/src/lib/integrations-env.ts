@@ -215,6 +215,12 @@ export function readRightToRentStaff(): string[] {
   return (read("RIGHT_TO_RENT_STAFF") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
 }
 
+// Who may record rent reviews in COHO from a rent review action (Actions page):
+// comma-separated staff emails in RENT_REVIEW_STAFF. Empty means nobody can.
+export function readRentReviewStaff(): string[] {
+  return (read("RENT_REVIEW_STAFF") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
+}
+
 export type XeroConfig = {
   clientId: string;
   clientSecret: string;

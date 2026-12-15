@@ -3742,6 +3742,71 @@ export interface CohoActionItem {
   maintenanceJob?: CohoActionItemMaintenanceJob;
 }
 
+export interface RentReviewHistoryEntry {
+  reviewDate: string;
+  openingRent: number;
+  closingRent: number;
+  /** @nullable */
+  change: number | null;
+  /** @nullable */
+  changePercentage: number | null;
+}
+
+export interface RentReviewDetails {
+  /** True when the signed-in person is named in RENT_REVIEW_STAFF */
+  canSave: boolean;
+  /** False when RENT_REVIEW_STAFF is empty, so nobody can save yet */
+  staffNamed: boolean;
+  /** False when COHO's rent review list doesn't include this tenancy */
+  found: boolean;
+  /** @nullable */
+  currentRent: number | null;
+  /** @nullable */
+  lastReviewedRent: number | null;
+  /** @nullable */
+  paymentFrequency: string | null;
+  /** @nullable */
+  lastRentReview: string | null;
+  /** @nullable */
+  nextRentReview: string | null;
+  /** @nullable */
+  fixedTermEndDate: string | null;
+  /** @nullable */
+  scheduledRentChangeDate: string | null;
+  /** @nullable */
+  scheduledRentChangeAmount: number | null;
+  /** Past reviews, newest first */
+  reviews: RentReviewHistoryEntry[];
+}
+
+export interface RentReviewCreate {
+  /** The rent after the review (the same as now if it isn't changing) */
+  closingRent: number;
+  /**
+     * The day of the review, YYYY-MM-DD (UK)
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  reviewDate: string;
+  /**
+     * The next review, YYYY-MM-DD; COHO works it out when left empty
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  nextReviewDate?: string | null;
+  /**
+     * When the new rent starts, YYYY-MM-DD; empty leaves the rent as it is
+     * @nullable
+     * @pattern ^\d{4}-\d{2}-\d{2}$
+     */
+  rentChangeDate?: string | null;
+}
+
+export interface RentReviewResult {
+  message: string;
+  /** The action as re-read from COHO (COHO may have closed it), or null if it could not be re-read */
+  action?: CohoActionItem | null;
+}
+
 /**
  * The latest check's result, or null when there is none
  * @nullable

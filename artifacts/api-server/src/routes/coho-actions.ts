@@ -2,6 +2,11 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { auditLogTable, cohoActionsTable, getDb, isDatabaseConfigured, type CohoAction } from "@workspace/db";
 import {
+  AddCohoRentReviewBody,
+  AddCohoRentReviewParams,
+  AddCohoRentReviewResponse,
+  GetCohoActionRentReviewParams,
+  GetCohoActionRentReviewResponse,
   AddCohoRightToRentCheckBody,
   AddCohoRightToRentCheckParams,
   AddCohoRightToRentCheckResponse,
@@ -27,6 +32,7 @@ import { cohoApiKey } from "../lib/integrations-env";
 import { CohoApiError, cohoGet, cohoRequest } from "../lib/coho-api";
 import { lastSuccessfulActionsSync, refreshCohoAction, syncCohoActions } from "../lib/coho-actions-sync";
 import { jobsForActions, type LinkedJob } from "../lib/maintenance-reminders";
+import { RentReviewError, canRecordRentReview, isRentReviewAction, recordRentReview, rentReviewDetails } from "../lib/rent-review";
 import { RIGHT_TO_RENT_ACTION_TYPES, RightToRentError, addRightToRentCheck, canAddRightToRent, rightToRentForm } from "../lib/right-to-rent";
 
 const router: IRouter = Router();
@@ -540,6 +546,87 @@ router.post("/coho/actions/:reference/right-to-rent", async (req, res): Promise<
   res.json(AddCohoRightToRentCheckResponse.parse({
     rightToRentGuid: result.rightToRentGuid,
     message: `Right to rent check for ${result.tenant.name} saved in COHO with ${result.fileCount} ${result.fileCount === 1 ? "file" : "files"}.${saved?.status === "completed" ? " COHO has closed this action." : " COHO closes the action once it has processed the check; Sync now to see it."}`,
+    action: saved ? toItem(saved) : null,
+  }));
+});
+
+// --- Rent review (15 Dec 2026) ----------------------------------------------
+// A rent review action's tenancy: its rent and past reviews, and recording the
+// review in COHO (lib/rent-review.ts). COHO closes the action itself.
+
+async function rentReviewAction(res: Response, reference: string) {
+  const action = await findAction(reference);
+  if (!action) {
+    res.status(404).json({ error: "Action not found. Run Sync now and try again." });
+    return null;
+  }
+  if (!isRentReviewAction(action.type) || !action.tenancyGuid || !action.cohoPropertyReference || !action.cohoRoomReference) {
+    res.status(400).json({ error: "Rent reviews can only be recorded from a rent review action on a tenancy." });
+    return null;
+  }
+  return { action, target: { propertyReference: action.cohoPropertyReference, roomReference: action.cohoRoomReference, tenancyGuid: action.tenancyGuid } };
+}
+
+const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+
+router.get("/coho/actions/:reference/rent-review", async (req, res): Promise<void> => {
+  if (!ready(res)) return;
+  const params = GetCohoActionRentReviewParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid action reference." });
+    return;
+  }
+  const found = await rentReviewAction(res, params.data.reference);
+  if (!found) return;
+  const staff = res.locals.staff as { email?: string } | undefined;
+  try {
+    res.json(GetCohoActionRentReviewResponse.parse(await rentReviewDetails(found.target, staff?.email)));
+  } catch (error) {
+    sendCohoError(req, res, error, "Could not read the rent review from COHO");
+  }
+});
+
+router.post("/coho/actions/:reference/rent-review", async (req, res): Promise<void> => {
+  if (!ready(res)) return;
+  const staff = res.locals.staff as { email?: string } | undefined;
+  if (!canRecordRentReview(staff?.email)) {
+    res.status(403).json({ error: "Only the staff named in RENT_REVIEW_STAFF can record rent reviews." });
+    return;
+  }
+  const params = AddCohoRentReviewParams.safeParse(req.params);
+  const body = AddCohoRentReviewBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Enter the rent after the review and the review date." });
+    return;
+  }
+  const found = await rentReviewAction(res, params.data.reference);
+  if (!found) return;
+  const { action, target } = found;
+  const input = body.data;
+  let result: Awaited<ReturnType<typeof recordRentReview>>;
+  try {
+    result = await recordRentReview(target, input);
+  } catch (error) {
+    if (error instanceof RentReviewError) {
+      req.log.warn({ err: error, reference: action.reference }, "Rent review not recorded");
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    sendCohoError(req, res, error, "COHO rejected the rent review");
+    return;
+  }
+  await audit(req, res, "coho_rent_review.add", action.reference,
+    { currentRent: result.before.currentRent, lastRentReview: result.before.lastRentReview, nextRentReview: result.before.nextRentReview },
+    { tenancyGuid: target.tenancyGuid, closingRent: result.rent, reviewDate: input.reviewDate, nextReviewDate: input.nextReviewDate ?? null, rentChangeDate: input.rentChangeDate ?? null, nextRentReview: result.after?.nextRentReview ?? null });
+  let saved: CohoAction | null = null;
+  try {
+    saved = await refreshCohoAction(action.reference);
+  } catch (error) {
+    req.log.warn({ err: error, reference: action.reference }, "Rent review recorded but the action could not be re-read");
+  }
+  const change = input.rentChangeDate ? ` The rent changes to ${pounds.format(result.rent)} from ${new Date(`${input.rentChangeDate}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.` : " The rent itself hasn't changed.";
+  res.json(AddCohoRentReviewResponse.parse({
+    message: `Rent review saved in COHO.${change}${saved?.status === "completed" ? " COHO has closed this action." : " COHO closes the action once it has processed the review; Sync now to see it."}`,
     action: saved ? toItem(saved) : null,
   }));
 });
