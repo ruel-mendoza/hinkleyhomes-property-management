@@ -104,7 +104,6 @@ export function SupplierBillsStrip() {
   const coding = useListBillReviews({ view: "action" }, { query: { queryKey: getListBillReviewsQueryKey({ view: "action" }), staleTime: 60_000 } }).data;
   const approve = useGetBillApprovals(billApprovalsQueryOptions).data;
   const receivables = useGetReceivables(receivablesQueryOptions).data;
-  const payRuns = useGetPayRuns(payRunsQueryOptions).data;
   const alerts = useListFinanceAlerts({ status: "open" }, { query: { queryKey: getListFinanceAlertsQueryKey({ status: "open" }), staleTime: 60_000 } }).data;
   const bank = alerts?.items.filter((alert) => alert.canVerifyBank) ?? [];
   const secondPerson = bank.filter((alert) => alert.bankCheck).length;
@@ -122,7 +121,6 @@ export function SupplierBillsStrip() {
         {stat("/bills?tab=approve", "To approve", approve?.bills.length)}
         {stat("/bills?tab=pay", "Bills overdue", billsOverdue === undefined ? undefined : whole.format(billsOverdue), billsOverdue ? "warn" : "good")}
         {stat("/bills?tab=alerts", bank.length ? "Bank details to check" : "Alerts", bank.length ? `${bank.length}${secondPerson ? ` (${secondPerson} need a 2nd person)` : ""}` : alerts?.openCount, bank.length ? "bad" : "")}
-        {stat("/bills?tab=payruns", payRuns?.balance && payRuns.balance.topUp > 0 ? "Telleroo top up" : "Telleroo balance", payRuns?.balance ? whole.format(payRuns.balance.topUp > 0 ? payRuns.balance.topUp : payRuns.balance.available) : payRuns ? "—" : undefined, payRuns?.balance && payRuns.balance.topUp > 0 ? "bad" : "")}
       </div>
       <div className="hh-perf-strip-links"><Link href="/bills?tab=payruns&new=1" className="button">New pay run</Link><Link href="/bills" className="button">Supplier bills</Link></div>
     </section>

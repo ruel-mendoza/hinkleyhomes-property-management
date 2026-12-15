@@ -46,8 +46,11 @@ const PAYEE: Record<string, [string, string, string]> = {
 // The Telleroo balance (read by n8n while a pay run is open, otherwise daily)
 // against what the open pay runs need, and against Telleroo's account in Xero
 // (the Overview's cached banking read, so no extra Xero reads).
-function BalancePanel({ data }: { data: PayRuns }) {
-  const balance = data.balance;
+// On the Overview (`href` set) each Telleroo figure links to Pay runs.
+function BalancePanel({ balance, href }: { balance: PayRuns["balance"] | undefined; href?: string }) {
+  const stat = (label: string, value: string, tone = "") => href
+    ? <Link href={href} className="hh-strip-stat"><span>{label}</span><strong className={tone}>{value}</strong></Link>
+    : <div><span>{label}</span><strong className={tone}>{value}</strong></div>;
   const money = useGetMoneyOverview({ query: { queryKey: getGetMoneyOverviewQueryKey(), staleTime: 5 * 60_000 } }).data;
   const inXero = money?.xero.companies.flatMap((company) => company.bankAccounts).find(isTelleroo);
   const gap = inXero ? tellerooGap(inXero, balance) : null;
@@ -55,7 +58,7 @@ function BalancePanel({ data }: { data: PayRuns }) {
   return (
     <section className="panel hh-perf-strip" aria-label="Telleroo balance">
       <div>
-        <div className="panel-title">Telleroo balance</div>
+        <div className="panel-title">{href ? <Link href={href}>Telleroo balance</Link> : "Telleroo balance"}</div>
         <div className="panel-caption">
           {balance ? `Checked ${when(balance.checkedAt)}. Top up from Hinkley Homes Ltd.` : "Shows after Telleroo's balance is first read."}
           {differs && ` Xero shows ${pounds.format(Math.abs(gap))} ${gap > 0 ? "more" : "less"} than Telleroo: ${gap > 0 ? "payments" : "top-ups"} not yet recorded in Xero.`}
@@ -63,14 +66,20 @@ function BalancePanel({ data }: { data: PayRuns }) {
       </div>
       {balance && (
         <div className="hh-perf-strip-stats">
-          <div><span>In Telleroo</span><strong>{pounds.format(balance.available)}</strong></div>
-          <div><span>Waiting for approval in Telleroo</span><strong>{pounds.format(balance.needed)}</strong></div>
-          <div><span>{balance.topUp > 0 ? "Top up needed" : "After paying"}</span><strong className={balance.topUp > 0 ? "bad" : "good"}>{pounds.format(balance.topUp > 0 ? balance.topUp : balance.available - balance.needed)}</strong></div>
+          {stat("In Telleroo", pounds.format(balance.available))}
+          {stat("Waiting for approval in Telleroo", pounds.format(balance.needed))}
+          {stat(balance.topUp > 0 ? "Top up needed" : "After paying", pounds.format(balance.topUp > 0 ? balance.topUp : balance.available - balance.needed), balance.topUp > 0 ? "bad" : "good")}
           {inXero?.balance != null && <Link href="/accounts" className="hh-strip-stat" title="Telleroo's account in Xero. Open Accounts to see what's left to match."><span>In Xero</span><strong className={differs ? "bad" : "good"}>{pounds.format(inXero.balance)}</strong></Link>}
         </div>
       )}
     </section>
   );
+}
+
+// The same panel on the Operations overview, linking to Pay runs.
+export function TellerooBalanceStrip() {
+  const balance = useGetPayRuns(payRunsQueryOptions).data?.balance;
+  return <BalancePanel balance={balance} href="/bills?tab=payruns" />;
 }
 
 function PayeeCheckPanel({ data }: { data: PayRuns }) {
@@ -133,7 +142,7 @@ export function PayRunsTab({ flash }: { flash: (message: string) => void }) {
       {query.isLoading && <section className="panel hh-fin-note">Loading pay runs…</section>}
       {query.isError && <p className="hh-props-alert" role="alert"><AlertTriangle size={14} /> Pay runs could not be loaded: {errorText(query.error)}</p>}
 
-      {data && <BalancePanel data={data} />}
+      {data && <BalancePanel balance={data.balance} />}
 
       {data && (
         <section className="panel table-panel">

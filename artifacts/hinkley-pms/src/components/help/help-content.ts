@@ -23,7 +23,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Use the property box at the top to see one property instead of all of them. Type a name or town to find it. The app remembers your choice.",
       "Recent invoice payments shows what came in and went out against invoices in Xero in the last 14 days. Pick a company to see its list, and click a name to open the invoice in Xero.",
     ],
-    tips: ["Figures refresh on their own every few minutes. You don't need to reload the page.", "Revenue trend shows Xero's figures. A red note under it means suppliers were paid through Telleroo for invoices not yet in Xero, so the real profit is lower."],
+    tips: ["Figures refresh on their own every few minutes. You don't need to reload the page.", "Telleroo balance shows what is in Telleroo, what is waiting for approval and any top up needed. Click a figure to open Pay runs.", "Revenue trend shows Xero's figures. A red note under it means suppliers were paid through Telleroo for invoices not yet in Xero, so the real profit is lower."],
   },
   "/properties": {
     title: "Properties",
