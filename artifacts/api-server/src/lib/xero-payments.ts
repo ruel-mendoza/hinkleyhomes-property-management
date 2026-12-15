@@ -72,29 +72,36 @@ export async function recentInvoicePayments() {
   let asOf: Date | null = null;
   let ready = false;
   const companies = await Promise.all(COMPANIES.map(async (company) => {
-    const [payments, accounts] = await Promise.all([snapshotData(company.tenantId, "payments_recent"), snapshotData(company.tenantId, "bank_accounts")]);
-    const base = { tenantId: company.tenantId, name: company.name, received: 0, receivedCount: 0, paid: 0, paidCount: 0, payments: [] as RecentInvoicePayment[] };
+    const [payments, accounts, last] = await Promise.all([snapshotData(company.tenantId, "payments_recent"), snapshotData(company.tenantId, "bank_accounts"), snapshotData(company.tenantId, "payment_last")]);
+    const base = { tenantId: company.tenantId, name: company.name, received: 0, receivedCount: 0, paid: 0, paidCount: 0, payments: [] as RecentInvoicePayment[], latest: null as RecentInvoicePayment | null };
     if (!payments || !Array.isArray(payments.data)) return base;
     ready = true;
     if (!asOf || payments.fetchedAt < asOf) asOf = payments.fetchedAt;
     const bankName = new Map<string, string>();
     if (accounts && Array.isArray(accounts.data)) for (const account of accounts.data as { AccountID?: string; Name?: string }[]) if (account.AccountID && account.Name) bankName.set(account.AccountID.toLowerCase(), account.Name);
-    const list: RecentInvoicePayment[] = [];
-    for (const payment of payments.data as XeroPayment[]) {
+    const toRow = (payment: XeroPayment): RecentInvoicePayment | null => {
       const invoice = payment.Invoice;
       const date = xeroDay(payment.Date);
-      if (payment.Status === "DELETED" || !invoice?.InvoiceID || !date || (invoice.Type !== "ACCREC" && invoice.Type !== "ACCPAY")) continue;
+      if (payment.Status === "DELETED" || !invoice?.InvoiceID || !date || (invoice.Type !== "ACCREC" && invoice.Type !== "ACCPAY")) return null;
       const amount = Math.round(Number(payment.Amount ?? 0) * 100) / 100;
       const direction = invoice.Type === "ACCREC" ? "in" as const : "out" as const;
-      if (direction === "in") { base.received += amount; base.receivedCount += 1; } else { base.paid += amount; base.paidCount += 1; }
-      list.push({
+      return {
         id: payment.PaymentID ?? `${invoice.InvoiceID}|${date}|${amount}`, date, direction, contact: invoice.Contact?.Name ?? null, number: invoice.InvoiceNumber || null, amount,
         bankAccount: payment.Account?.AccountID ? bankName.get(payment.Account.AccountID.toLowerCase()) ?? null : null, reconciled: payment.IsReconciled === true,
         url: direction === "in" ? `https://go.xero.com/AccountsReceivable/View.aspx?InvoiceID=${invoice.InvoiceID}` : `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${invoice.InvoiceID}`,
-      });
+      };
+    };
+    const list: RecentInvoicePayment[] = [];
+    for (const payment of payments.data as XeroPayment[]) {
+      const row = toRow(payment);
+      if (!row) continue;
+      if (row.direction === "in") { base.received += row.amount; base.receivedCount += 1; } else { base.paid += row.amount; base.paidCount += 1; }
+      list.push(row);
     }
     list.sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
-    return { ...base, received: Math.round(base.received * 100) / 100, paid: Math.round(base.paid * 100) / 100, payments: list.slice(0, LIST_LIMIT) };
+    // Saved separately (dataset payment_last, one record), so a quiet company still shows when it was last paid.
+    const latest = list[0] ?? (last && Array.isArray(last.data) ? (last.data as XeroPayment[]).map(toRow).find((row) => row) ?? null : null);
+    return { ...base, received: Math.round(base.received * 100) / 100, paid: Math.round(base.paid * 100) / 100, payments: list.slice(0, LIST_LIMIT), latest };
   }));
   return { ready, asOf: asOf ? (asOf as Date).toISOString() : null, days: RECENT_PAYMENT_DAYS, companies };
 }

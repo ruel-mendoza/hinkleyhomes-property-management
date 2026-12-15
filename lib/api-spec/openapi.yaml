@@ -3943,6 +3943,11 @@ components:
           description: Newest first, at most 25.
           items:
             $ref: "#/components/schemas/RecentInvoicePayment"
+        latest:
+          description: The company's latest invoice payment, however old (null when Xero has none or it hasn't been read yet). Shown when nothing was paid in the window.
+          oneOf:
+            - $ref: "#/components/schemas/RecentInvoicePayment"
+            - type: "null"
       required: [tenantId, name, received, receivedCount, paid, paidCount, payments]
     RecentInvoicePayment:
       type: object

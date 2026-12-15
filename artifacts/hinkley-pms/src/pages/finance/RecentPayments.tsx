@@ -9,6 +9,7 @@ import "./finance.css";
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const whole = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 const day = (value: string) => new Date(`${value.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const lastDay = (value: string) => new Date(`${value.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const SHOWN = 8;
 
 export const recentPaymentsQueryOptions = { query: { queryKey: getGetRecentInvoicePaymentsQueryKey(), staleTime: 5 * 60_000 } };
@@ -45,7 +46,12 @@ export function RecentPayments() {
                     </button>
                   ))}
                 </div>
-                {!rows.length ? <div className="empty-state">No invoice payments in {chosen?.name ?? "this company"} in the last {data.days} days.</div> : (
+                {!rows.length ? (
+                  <div className="empty-state">
+                    <p>No invoice payments in {chosen?.name ?? "this company"} in the last {data.days} days.</p>
+                    {chosen?.latest && <p>Last one: <a href={chosen.latest.url} target="_blank" rel="noreferrer noopener" title="Open the invoice in Xero">{[chosen.latest.number, chosen.latest.contact].filter(Boolean).join(", ") || "invoice"}</a>, {money.format(chosen.latest.amount)} {chosen.latest.direction === "in" ? "received" : "paid"} on {lastDay(chosen.latest.date)}.</p>}
+                  </div>
+                ) : (
                   <div className="table-wrap">
                     <table className="hh-rp-table">
                       <tbody>

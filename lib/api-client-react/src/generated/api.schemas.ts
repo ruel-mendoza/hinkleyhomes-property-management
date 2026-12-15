@@ -1537,6 +1537,8 @@ export interface RecentInvoicePaymentsCompany {
   paidCount: number;
   /** Newest first, at most 25. */
   payments: RecentInvoicePayment[];
+  /** The company's latest invoice payment, however old (null when Xero has none or it hasn't been read yet). Shown when nothing was paid in the window. */
+  latest?: RecentInvoicePayment | null;
 }
 
 export interface RecentInvoicePayments {

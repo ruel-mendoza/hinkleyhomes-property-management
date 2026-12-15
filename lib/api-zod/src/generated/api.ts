@@ -245,7 +245,18 @@ export const GetRecentInvoicePaymentsResponse = zod.object({
   "bankAccount": zod.string().nullable(),
   "reconciled": zod.boolean(),
   "url": zod.string()
-})).describe('Newest first, at most 25.')
+})).describe('Newest first, at most 25.'),
+  "latest": zod.union([zod.object({
+  "id": zod.string(),
+  "date": zod.coerce.date(),
+  "direction": zod.enum(['in', 'out']).describe('in = received against a sales invoice, out = paid against a supplier bill.'),
+  "contact": zod.string().nullable(),
+  "number": zod.string().nullable(),
+  "amount": zod.number(),
+  "bankAccount": zod.string().nullable(),
+  "reconciled": zod.boolean(),
+  "url": zod.string()
+}),zod.null()]).optional().describe('The company\'s latest invoice payment, however old (null when Xero has none or it hasn\'t been read yet). Shown when nothing was paid in the window.')
 }))
 })
 

@@ -18,6 +18,7 @@ import { forgetXeroSnapshot } from "./xero-snapshot";
 type Item = { tenantId: string; dataset: string; resource: XeroResource; listKey?: string; paged: boolean; report: boolean; query: Record<string, string> };
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
+const LAST_PAYMENT_WHERE = 'Status=="AUTHORISED"&&(PaymentType=="ACCRECPAYMENT"||PaymentType=="ACCPAYPAYMENT")';
 const TREND_MONTHS = 6; // routes/money.ts: the current month and the 5 before it
 
 function plan(): Item[] {
@@ -35,6 +36,8 @@ function plan(): Item[] {
       { tenantId, dataset: "bank_transactions", resource: "bankTransactions", listKey: "BankTransactions", paged: true, report: false, query: { where: unreconciled } },
       { tenantId, dataset: "payments", resource: "payments", listKey: "Payments", paged: true, report: false, query: { where: unreconciled } },
       { tenantId, dataset: "payments_recent", resource: "payments", listKey: "Payments", paged: true, report: false, query: { where: `Date>=DateTime(${since.getUTCFullYear()},${since.getUTCMonth() + 1},${since.getUTCDate()})` } },
+      // The latest invoice payment, however old: shown on Recent invoice payments when nothing was paid in the window.
+      { tenantId, dataset: "payment_last", resource: "payments", listKey: "Payments", paged: false, report: false, query: { where: LAST_PAYMENT_WHERE, order: "Date DESC", page: "1", pageSize: "1" } },
       { tenantId, dataset: "bank_accounts", resource: "accounts", listKey: "Accounts", paged: false, report: false, query: { where: 'Type=="BANK"' } },
       { tenantId, dataset: "bank_summary", resource: "bankSummary", paged: false, report: true, query: { fromDate: monthStart, toDate: today } },
       { tenantId, dataset: "profit_and_loss", resource: "profitAndLoss", paged: false, report: true, query: { fromDate: monthStart, toDate: monthEnd, periods: String(TREND_MONTHS - 1), timeframe: "MONTH" } },
