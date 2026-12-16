@@ -2,6 +2,10 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { auditLogTable, cohoActionsTable, getDb, isDatabaseConfigured, type CohoAction } from "@workspace/db";
 import {
+  GetCohoActionApplicationReviewParams,
+  GetCohoActionApplicationReviewResponse,
+  GetCohoApplicationFileLinkParams,
+  GetCohoApplicationFileLinkResponse,
   AddCohoRentReviewBody,
   AddCohoRentReviewParams,
   AddCohoRentReviewResponse,
@@ -33,6 +37,7 @@ import { CohoApiError, cohoGet, cohoRequest } from "../lib/coho-api";
 import { lastSuccessfulActionsSync, refreshCohoAction, syncCohoActions } from "../lib/coho-actions-sync";
 import { jobsForActions, type LinkedJob } from "../lib/maintenance-reminders";
 import { RentReviewError, canRecordRentReview, isRentReviewAction, recordRentReview, rentReviewDetails } from "../lib/rent-review";
+import { APPLICATION_REVIEW_TYPE, applicationFileLink, applicationReview } from "../lib/application-review";
 import { RIGHT_TO_RENT_ACTION_TYPES, RightToRentError, addRightToRentCheck, canAddRightToRent, rightToRentForm } from "../lib/right-to-rent";
 
 const router: IRouter = Router();
@@ -629,6 +634,62 @@ router.post("/coho/actions/:reference/rent-review", async (req, res): Promise<vo
     message: `Rent review saved in COHO.${change}${saved?.status === "completed" ? " COHO has closed this action." : " COHO closes the action once it has processed the review; Sync now to see it."}`,
     action: saved ? toItem(saved) : null,
   }));
+});
+
+// --- Review application form (16 Dec 2026) ----------------------------------
+// COHO's API reads an onboarding's application forms but can't accept or reject
+// them, so the pop-up shows the review and staff accept in COHO (lib/application-review.ts).
+
+async function applicationAction(res: Response, reference: string) {
+  const action = await findAction(reference);
+  if (!action) {
+    res.status(404).json({ error: "Action not found. Run Sync now and try again." });
+    return null;
+  }
+  if (action.type !== APPLICATION_REVIEW_TYPE || !action.cohoPropertyReference) {
+    res.status(400).json({ error: "Applications can only be reviewed from a Review application form action." });
+    return null;
+  }
+  return { reference: action.reference, propertyReference: action.cohoPropertyReference, roomReference: action.cohoRoomReference, propertyName: action.propertyName, roomName: action.roomName, message: action.message };
+}
+
+router.get("/coho/actions/:reference/application-review", async (req, res): Promise<void> => {
+  if (!ready(res)) return;
+  const params = GetCohoActionApplicationReviewParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid action reference." });
+    return;
+  }
+  const action = await applicationAction(res, params.data.reference);
+  if (!action) return;
+  try {
+    res.json(GetCohoActionApplicationReviewResponse.parse(await applicationReview(action)));
+  } catch (error) {
+    sendCohoError(req, res, error, "Could not read the application forms from COHO");
+  }
+});
+
+router.get("/coho/actions/:reference/application-review/files/:fileReference", async (req, res): Promise<void> => {
+  if (!ready(res)) return;
+  const params = GetCohoApplicationFileLinkParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid document reference." });
+    return;
+  }
+  const action = await applicationAction(res, params.data.reference);
+  if (!action) return;
+  try {
+    const link = await applicationFileLink(action, params.data.fileReference);
+    if (!link) {
+      res.status(400).json({ error: "That document isn't on this onboarding." });
+      return;
+    }
+    // Applicants' documents are personal: note who opened which one.
+    await audit(req, res, "coho_application_file.open", action.reference, null, { applicant: link.applicant, fileReference: params.data.fileReference });
+    res.json(GetCohoApplicationFileLinkResponse.parse({ url: link.url }));
+  } catch (error) {
+    sendCohoError(req, res, error, "Could not get the document from COHO");
+  }
 });
 
 export default router;

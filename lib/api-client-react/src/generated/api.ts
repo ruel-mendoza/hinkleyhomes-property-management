@@ -20,6 +20,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ApplicationFileLink,
+  ApplicationReview,
   AttentionReport,
   BankVerification,
   BillApprovalRequest,
@@ -2996,6 +2998,165 @@ export const useAddCohoRightToRentCheck = <TError = ErrorType<void>,
       > => {
       return useMutation(getAddCohoRightToRentCheckMutationOptions(options));
     }
+
+export const getGetCohoActionApplicationReviewUrl = (reference: string,) => {
+
+
+
+
+  return `/api/coho/actions/${reference}/application-review`
+}
+
+/**
+ * @summary The applicants on a "Review application form" action's onboarding, with their form status, employment, income and documents
+ */
+export const getCohoActionApplicationReview = async (reference: string, options?: Parameters<typeof customFetch>[1]): Promise<ApplicationReview> => {
+
+  return customFetch<ApplicationReview>(getGetCohoActionApplicationReviewUrl(reference),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCohoActionApplicationReviewQueryKey = (reference: string,) => {
+    return [
+    `/api/coho/actions/${reference}/application-review`
+    ] as const;
+    }
+
+
+export const getGetCohoActionApplicationReviewQueryOptions = <TData = Awaited<ReturnType<typeof getCohoActionApplicationReview>>, TError = ErrorType<void>>(reference: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohoActionApplicationReview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCohoActionApplicationReviewQueryKey(reference);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCohoActionApplicationReview>>> = ({ signal }) => getCohoActionApplicationReview(reference, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: reference !== null && reference !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCohoActionApplicationReview>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCohoActionApplicationReviewQueryResult = NonNullable<Awaited<ReturnType<typeof getCohoActionApplicationReview>>>
+export type GetCohoActionApplicationReviewQueryError = ErrorType<void>
+
+
+/**
+ * @summary The applicants on a "Review application form" action's onboarding, with their form status, employment, income and documents
+ */
+
+export function useGetCohoActionApplicationReview<TData = Awaited<ReturnType<typeof getCohoActionApplicationReview>>, TError = ErrorType<void>>(
+ reference: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohoActionApplicationReview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCohoActionApplicationReviewQueryOptions(reference,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetCohoApplicationFileLinkUrl = (reference: string,
+    fileReference: string,) => {
+
+
+
+
+  return `/api/coho/actions/${reference}/application-review/files/${fileReference}`
+}
+
+/**
+ * @summary A short-lived COHO link to one applicant's supporting document (only documents on the action's onboarding)
+ */
+export const getCohoApplicationFileLink = async (reference: string,
+    fileReference: string, options?: Parameters<typeof customFetch>[1]): Promise<ApplicationFileLink> => {
+
+  return customFetch<ApplicationFileLink>(getGetCohoApplicationFileLinkUrl(reference,fileReference),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCohoApplicationFileLinkQueryKey = (reference: string,
+    fileReference: string,) => {
+    return [
+    `/api/coho/actions/${reference}/application-review/files/${fileReference}`
+    ] as const;
+    }
+
+
+export const getGetCohoApplicationFileLinkQueryOptions = <TData = Awaited<ReturnType<typeof getCohoApplicationFileLink>>, TError = ErrorType<void>>(reference: string,
+    fileReference: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohoApplicationFileLink>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCohoApplicationFileLinkQueryKey(reference,fileReference);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCohoApplicationFileLink>>> = ({ signal }) => getCohoApplicationFileLink(reference,fileReference, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: reference !== null && reference !== undefined && fileReference !== null && fileReference !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCohoApplicationFileLink>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCohoApplicationFileLinkQueryResult = NonNullable<Awaited<ReturnType<typeof getCohoApplicationFileLink>>>
+export type GetCohoApplicationFileLinkQueryError = ErrorType<void>
+
+
+/**
+ * @summary A short-lived COHO link to one applicant's supporting document (only documents on the action's onboarding)
+ */
+
+export function useGetCohoApplicationFileLink<TData = Awaited<ReturnType<typeof getCohoApplicationFileLink>>, TError = ErrorType<void>>(
+ reference: string,
+    fileReference: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCohoApplicationFileLink>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCohoApplicationFileLinkQueryOptions(reference,fileReference,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetCohoActionRentReviewUrl = (reference: string,) => {
 

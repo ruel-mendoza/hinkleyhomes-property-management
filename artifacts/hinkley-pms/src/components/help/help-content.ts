@@ -159,6 +159,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Repair reminders are on the Maintenance page, next to their job.",
       "COHO's reminders to add or renew certificates and safety tests are on the Compliance page. Search here still finds them.",
       "Rent review actions show the current rent and past reviews. Named staff can click Record rent review, enter the rent after the review (keep it the same if it isn't changing) and, if it changes, the date the new rent starts. COHO closes the action itself. It doesn't send the tenants' notice of a rent increase.",
+      "Review application form actions list every applicant on the onboarding with their form status, job, income and documents (click a document to open it). Accept or reject the forms in COHO: the app can't do that part.",
       "Inspection Due and certificate reminders have an Add button (named staff only): enter the date, attach the report or certificate, check the summary and save. COHO closes the reminder itself.",
       "Right to Rent actions have an Add right to rent check button (named staff only). Choose the tenant, document and result, attach the scan, then click Check before saving and Save to COHO. COHO closes the action itself. A check can't be deleted, so read the summary first.",
     ],

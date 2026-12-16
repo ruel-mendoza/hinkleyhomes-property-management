@@ -1418,6 +1418,59 @@ export const AddCohoRightToRentCheckResponse = zod.object({
 
 
 /**
+ * @summary The applicants on a "Review application form" action's onboarding, with their form status, employment, income and documents
+ */
+export const getCohoActionApplicationReviewPathReferenceMax = 200;
+
+
+
+export const GetCohoActionApplicationReviewParams = zod.object({
+  "reference": zod.coerce.string().min(1).max(getCohoActionApplicationReviewPathReferenceMax)
+})
+
+export const GetCohoActionApplicationReviewResponse = zod.object({
+  "onboardingGuid": zod.string().nullable().describe('The onboarding in COHO, or null when none is in progress for the action\'s room'),
+  "propertyName": zod.string().nullable(),
+  "roomName": zod.string().nullable(),
+  "startedOn": zod.string().nullable().describe('UK date (YYYY-MM-DD) the onboarding was created'),
+  "steps": zod.array(zod.object({
+  "name": zod.string(),
+  "status": zod.enum(['notRequired', 'notStarted', 'inProgress', 'completed', 'notApplicable'])
+})),
+  "applicants": zod.array(zod.object({
+  "applicationFormGuid": zod.string(),
+  "name": zod.string(),
+  "status": zod.enum(['awaitingManagerProvide', 'awaitingTenantCompletion', 'awaitingManagerAcceptance', 'managerAccepted', 'managerRejected', 'unknown']),
+  "employmentStatus": zod.string().nullable(),
+  "employmentIncome": zod.number().nullable().describe('Yearly income the applicant gave, in pounds'),
+  "files": zod.array(zod.object({
+  "reference": zod.string(),
+  "filename": zod.string(),
+  "kind": zod.string().nullable()
+}))
+}).describe('An applicant\'s form (name only, no contact details)'))
+})
+
+
+/**
+ * @summary A short-lived COHO link to one applicant's supporting document (only documents on the action's onboarding)
+ */
+export const getCohoApplicationFileLinkPathReferenceMax = 200;
+
+export const getCohoApplicationFileLinkPathFileReferenceRegExp = new RegExp('^[A-Za-z0-9-]{1,80}$');
+
+
+export const GetCohoApplicationFileLinkParams = zod.object({
+  "reference": zod.coerce.string().min(1).max(getCohoApplicationFileLinkPathReferenceMax),
+  "fileReference": zod.coerce.string().regex(getCohoApplicationFileLinkPathFileReferenceRegExp)
+})
+
+export const GetCohoApplicationFileLinkResponse = zod.object({
+  "url": zod.string()
+})
+
+
+/**
  * @summary The rent, review dates and past reviews of a rent review action's tenancy
  */
 export const getCohoActionRentReviewPathReferenceMax = 200;

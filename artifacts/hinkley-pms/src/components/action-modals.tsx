@@ -20,6 +20,7 @@ import { allCohoPropertiesParams, allCohoPropertiesQueryKey } from '@/lib/coho-p
 import { RIGHT_TO_RENT_TYPES, RightToRentSection } from "@/components/right-to-rent-form";
 import { RentReviewSection, isRentReviewAction } from "@/components/rent-review-form";
 import { ComplianceRecordSection, complianceKindOf } from "@/components/compliance-record-form";
+import { APPLICATION_REVIEW_TYPE, ApplicationReviewSection } from "@/components/application-review";
 
 const UK = "Europe/London";
 
@@ -196,6 +197,8 @@ export function ActionDetailModal({ action: initial, onClose }: DetailProps) {
               }}
             />
           )}
+
+          {action.type === APPLICATION_REVIEW_TYPE && action.status !== "completed" && <ApplicationReviewSection action={action} />}
 
           {complianceKindOf(action) && action.propertyReference && action.status !== "completed" && (
             <ComplianceRecordSection

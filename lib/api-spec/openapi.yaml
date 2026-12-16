@@ -749,6 +749,56 @@ paths:
           description: COHO returned an error
         "503":
           description: COHO or the database is not configured
+  /coho/actions/{reference}/application-review:
+    get:
+      operationId: getCohoActionApplicationReview
+      tags: [coho]
+      summary: The applicants on a "Review application form" action's onboarding, with their form status, employment, income and documents
+      parameters:
+        - $ref: "#/components/parameters/CohoActionReference"
+      responses:
+        "200":
+          description: The applications to review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationReview"
+        "400":
+          description: The action is not a Review application form action
+        "404":
+          description: Action not found
+        "502":
+          description: COHO returned an error
+        "503":
+          description: COHO or the database is not configured
+  /coho/actions/{reference}/application-review/files/{fileReference}:
+    get:
+      operationId: getCohoApplicationFileLink
+      tags: [coho]
+      summary: A short-lived COHO link to one applicant's supporting document (only documents on the action's onboarding)
+      parameters:
+        - $ref: "#/components/parameters/CohoActionReference"
+        - name: fileReference
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9-]{1,80}$"
+      responses:
+        "200":
+          description: The link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationFileLink"
+        "400":
+          description: Not a document on this onboarding
+        "404":
+          description: Action not found
+        "502":
+          description: COHO returned an error
+        "503":
+          description: COHO or the database is not configured
   /coho/actions/{reference}/rent-review:
     get:
       operationId: getCohoActionRentReview
@@ -6991,6 +7041,74 @@ components:
             - $ref: "#/components/schemas/CohoActionItem"
             - type: "null"
       required: [message]
+    ApplicationReview:
+      type: object
+      properties:
+        onboardingGuid:
+          description: The onboarding in COHO, or null when none is in progress for the action's room
+          type: ["string", "null"]
+        propertyName:
+          type: ["string", "null"]
+        roomName:
+          type: ["string", "null"]
+        startedOn:
+          description: UK date (YYYY-MM-DD) the onboarding was created
+          type: ["string", "null"]
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApplicationReviewStep"
+        applicants:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApplicationReviewApplicant"
+      required: [onboardingGuid, propertyName, roomName, startedOn, steps, applicants]
+    ApplicationReviewStep:
+      type: object
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [notRequired, notStarted, inProgress, completed, notApplicable]
+      required: [name, status]
+    ApplicationReviewApplicant:
+      type: object
+      description: An applicant's form (name only, no contact details)
+      properties:
+        applicationFormGuid:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [awaitingManagerProvide, awaitingTenantCompletion, awaitingManagerAcceptance, managerAccepted, managerRejected, unknown]
+        employmentStatus:
+          type: ["string", "null"]
+        employmentIncome:
+          description: Yearly income the applicant gave, in pounds
+          type: ["number", "null"]
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApplicationReviewFile"
+      required: [applicationFormGuid, name, status, employmentStatus, employmentIncome, files]
+    ApplicationReviewFile:
+      type: object
+      properties:
+        reference:
+          type: string
+        filename:
+          type: string
+        kind:
+          type: ["string", "null"]
+      required: [reference, filename, kind]
+    ApplicationFileLink:
+      type: object
+      properties:
+        url:
+          type: string
+      required: [url]
     RightToRentForm:
       type: object
       properties:

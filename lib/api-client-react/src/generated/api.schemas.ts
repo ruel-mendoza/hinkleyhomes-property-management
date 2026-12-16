@@ -3936,6 +3936,81 @@ export interface RentReviewResult {
   action?: CohoActionItem | null;
 }
 
+export type ApplicationReviewStepStatus = typeof ApplicationReviewStepStatus[keyof typeof ApplicationReviewStepStatus];
+
+
+export const ApplicationReviewStepStatus = {
+  notRequired: 'notRequired',
+  notStarted: 'notStarted',
+  inProgress: 'inProgress',
+  completed: 'completed',
+  notApplicable: 'notApplicable',
+} as const;
+
+export interface ApplicationReviewStep {
+  name: string;
+  status: ApplicationReviewStepStatus;
+}
+
+export type ApplicationReviewApplicantStatus = typeof ApplicationReviewApplicantStatus[keyof typeof ApplicationReviewApplicantStatus];
+
+
+export const ApplicationReviewApplicantStatus = {
+  awaitingManagerProvide: 'awaitingManagerProvide',
+  awaitingTenantCompletion: 'awaitingTenantCompletion',
+  awaitingManagerAcceptance: 'awaitingManagerAcceptance',
+  managerAccepted: 'managerAccepted',
+  managerRejected: 'managerRejected',
+  unknown: 'unknown',
+} as const;
+
+export interface ApplicationReviewFile {
+  reference: string;
+  filename: string;
+  /** @nullable */
+  kind: string | null;
+}
+
+/**
+ * An applicant's form (name only, no contact details)
+ */
+export interface ApplicationReviewApplicant {
+  applicationFormGuid: string;
+  name: string;
+  status: ApplicationReviewApplicantStatus;
+  /** @nullable */
+  employmentStatus: string | null;
+  /**
+     * Yearly income the applicant gave, in pounds
+     * @nullable
+     */
+  employmentIncome: number | null;
+  files: ApplicationReviewFile[];
+}
+
+export interface ApplicationReview {
+  /**
+     * The onboarding in COHO, or null when none is in progress for the action's room
+     * @nullable
+     */
+  onboardingGuid: string | null;
+  /** @nullable */
+  propertyName: string | null;
+  /** @nullable */
+  roomName: string | null;
+  /**
+     * UK date (YYYY-MM-DD) the onboarding was created
+     * @nullable
+     */
+  startedOn: string | null;
+  steps: ApplicationReviewStep[];
+  applicants: ApplicationReviewApplicant[];
+}
+
+export interface ApplicationFileLink {
+  url: string;
+}
+
 /**
  * The latest check's result, or null when there is none
  * @nullable
