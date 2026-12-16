@@ -118,8 +118,30 @@ export const companyKey = (s: unknown) =>
 
 export type CompanyAlias = { tokens: string[]; tenantId: string; tenantName: string };
 
+// Group companies with no Xero company in the app (Invoice_Automation_Spec, 2 Dec 2026).
+// "Hinkley Homes Group Ltd" holds "hinkley homes", so without this it read as Hinkley
+// Homes Ltd and its invoices could be coded or drafted into Ltd's Xero.
+const GROUP_WITHOUT_XERO: { name: string; keys: string[][] }[] = [
+  { name: "Hinkley Homes Group Ltd", keys: [["hinkley", "homes", "group"], ["hinckley", "homes", "group"]] },
+  { name: "Hinkley Homes Development Consultancy Ltd", keys: [["development", "consultancy"]] },
+  { name: "Simply Setup", keys: [["simply", "setup"]] },
+];
+export function groupCompanyWithoutXero(name: string): string | null {
+  const t = companyKey(name).split(" ").filter(Boolean);
+  return GROUP_WITHOUT_XERO.find((g) => g.keys.some((key) => containsSeq(t, key)))?.name ?? null;
+}
+
+// Suppliers whose invoices may be addressed to any group company (258 Accounts etc.),
+// so an invoice addressed to another company isn't held for them.
+export const isOverheadSupplier = (supplierName: unknown, overheadSuppliers: string) => {
+  const t = companyKey(supplierName).split(" ").filter(Boolean);
+  return overheadSuppliers.split(",").some((o) => { const key = companyKey(o).split(" ").filter(Boolean); return key.length > 0 && containsSeq(t, key); });
+};
+
 // The company an "addressed to" name means: the longest alias or company name found in it.
+// None for a group company with no Xero company here, which is never another company's.
 export function addressedCompany(name: string, aliases: CompanyAlias[]): CompanyAlias | null {
+  if (groupCompanyWithoutXero(name)) return null;
   const t = companyKey(name).split(" ").filter(Boolean);
   let best: CompanyAlias | null = null;
   for (const a of aliases) if (containsSeq(t, a.tokens) && (!best || a.tokens.length > best.tokens.length)) best = a;
@@ -201,7 +223,7 @@ export const answerKeyFor = (messageId: string, description: string, amount: num
 
 export function planBill(
   input: { extraction: Json; xero: XeroBill; messageId: string },
-  ctx: { settings: CodingSettings; props: TrackingProp[]; orgIssues: string[]; aliases: TextAlias[]; lineAnswers: Map<string, CodingTarget>; orgs: Org[]; companyAliases?: CompanyAlias[] },
+  ctx: { settings: CodingSettings; props: TrackingProp[]; orgIssues: string[]; aliases: TextAlias[]; lineAnswers: Map<string, CodingTarget>; orgs: Org[]; companyAliases?: CompanyAlias[]; overheadSuppliers?: string },
 ): BillPlan {
   const { settings: cfg, props, orgIssues } = ctx;
   const x = input.extraction;
@@ -243,8 +265,18 @@ export function planBill(
   if (!x.invoice_date) flag("missing_invoice_date", "warn", "No invoice date was read; the bill's date in Xero will be used.");
   const bt = String(((x.addressed_to ?? {}) as Json).name ?? "");
   const billedTo = bt ? addressedCompany(bt, ctx.companyAliases ?? []) : null;
-  if (bt && !billedTo && !/hinkley|hinckley/i.test(bt)) flag("bill_to_unexpected", "warn", `Billed to "${bt}", which does not look like a Hinkley company.`);
-  if (billedTo && billedTo.tenantId !== xr.tenantId) flag("addressed_to_other_company", "info", `Addressed to "${bt.replace(/\s+/g, " ").trim()}", which is ${billedTo.tenantName}; the bill sits in ${xr.tenantName}.`);
+  const btText = bt.replace(/\s+/g, " ").trim();
+  const groupNoXero = bt ? groupCompanyWithoutXero(bt) : null;
+  if (groupNoXero) hold("addressed_to_group_company", `Addressed to ${groupNoXero}, which has no Xero company in the app, but the bill sits in ${xr.tenantName}. Check which company should pay it before coding it.`);
+  else if (bt && !billedTo && !/hinkley|hinckley/i.test(bt)) flag("bill_to_unexpected", "warn", `Billed to "${bt}", which does not look like a Hinkley company.`);
+  // Wrong-company check (Jenny, 9 Dec 2026): a bill in a different company from the one
+  // named on the invoice is held, so it isn't coded there. Overhead suppliers may
+  // address any group company, so theirs is only noted.
+  if (billedTo && billedTo.tenantId !== xr.tenantId) {
+    const message = `Addressed to "${btText}", which is ${billedTo.tenantName}, but the bill sits in ${xr.tenantName}.`;
+    if (isOverheadSupplier(sup.name, ctx.overheadSuppliers ?? "")) flag("addressed_to_other_company", "info", message);
+    else hold("addressed_to_other_company", `${message} Move it to ${billedTo.tenantName} in Xero, or code it by hand if it belongs where it is.`);
+  }
 
   const resolved: PlanLine[] = [];
   const needs: Need[] = [];

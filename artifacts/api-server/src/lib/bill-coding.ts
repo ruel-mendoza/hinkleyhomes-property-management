@@ -13,6 +13,7 @@ import {
 import { COMPANIES } from "../routes/money";
 import { checkAndRecordBills } from "./bill-checks-store";
 import type { IncomingBill } from "./bill-checks";
+import { INTAKE_CONFIG } from "./intake-rules";
 import {
   aliasKey,
   billText,
@@ -142,11 +143,16 @@ async function loadAliases(category: string) {
   return { aliases, lineAnswers, answersAt };
 }
 
-// The five companies' own names, plus the spellings kept in company_aliases.
+// Former company names still printed on invoices: EDJ Investments was Hinkley Homes
+// Holdings until 7 Dec 2026, and "hinkley homes holdings" otherwise reads as Hinkley Homes Ltd.
+const FORMER_NAMES = [{ key: "hinkley homes holdings", company: "EDJ Investments" }];
+
+// The five companies' own names and former names, plus the spellings kept in company_aliases.
 export async function loadCompanyAliases(): Promise<CompanyAlias[]> {
   const rows = await getDb().select().from(companyAliasesTable);
   const own = orgs.map((org) => ({ key: companyKey(org.tenantName), tenantId: org.tenantId }));
-  return [...own, ...rows.map((row) => ({ key: row.normalizedAlias, tenantId: row.xeroTenantId }))]
+  const former = FORMER_NAMES.flatMap((f) => orgs.filter((org) => org.tenantName === f.company).map((org) => ({ key: f.key, tenantId: org.tenantId })));
+  return [...own, ...former, ...rows.map((row) => ({ key: row.normalizedAlias, tenantId: row.xeroTenantId }))]
     .filter((a) => a.key && companyName(a.tenantId))
     .map((a) => ({ tokens: a.key.split(" "), tenantId: a.tenantId, tenantName: companyName(a.tenantId)! }));
 }
@@ -319,7 +325,7 @@ export async function recordReview(input: ReviewInput, requestId: string | null)
   const { aliases, lineAnswers } = await loadAliases(settings.trackingCategory);
   const rules = rulesSettings(settings);
   const companyAliases = await loadCompanyAliases();
-  const plan = planBill({ extraction, xero: xr, messageId: `xero-${xr.invoiceId}` }, { settings: rules, props, orgIssues, aliases, lineAnswers, orgs, companyAliases });
+  const plan = planBill({ extraction, xero: xr, messageId: `xero-${xr.invoiceId}` }, { settings: rules, props, orgIssues, aliases, lineAnswers, orgs, companyAliases, overheadSuppliers: INTAKE_CONFIG.overheadSuppliers });
 
   // Bank details and prices: the reading has the supplier's bank account, which Xero doesn't hold.
   const extra: Reason[] = [];

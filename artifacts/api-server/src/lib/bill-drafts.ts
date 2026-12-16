@@ -12,7 +12,7 @@ import {
   xeroBillHistoryTable,
   type BillDraftWrite,
 } from "@workspace/db";
-import { addressedCompany, type CompanyAlias } from "./bill-coding-rules";
+import { addressedCompany, groupCompanyWithoutXero, type CompanyAlias } from "./bill-coding-rules";
 import { companyName, loadCompanyAliases } from "./bill-coding";
 import { lineKey, supplierKey } from "./bill-checks";
 import { billsInXero } from "./bills-in-xero";
@@ -254,6 +254,10 @@ function planOne(
 
   // Company: who the invoice is addressed to.
   const addressedTo = text(asRecord(reading.addressed_to).name) ?? check?.billTo ?? "";
+  // Group Ltd, Development Consultancy and Simply Setup have no Xero company in the app:
+  // held, never drafted into Hinkley Homes Ltd (whose name theirs contains).
+  const groupNoXero = addressedTo ? groupCompanyWithoutXero(addressedTo) : null;
+  if (groupNoXero) { reasons.push(`It's addressed to ${groupNoXero}, which has no Xero company in the app. Check which company should pay it and add it by hand.`); return held(); }
   const company = addressedTo ? addressedCompany(addressedTo, aliases) : null;
   if (!company) reasons.push(addressedTo ? `"${addressedTo.replace(/\s+/g, " ")}" isn't one of our Xero companies.` : "It doesn't say which company it's for.");
   const tenantId = company?.tenantId ?? null;
