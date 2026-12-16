@@ -65,6 +65,9 @@ import type {
   CompanyAliasInput,
   CompanyAliasList,
   ComplianceList,
+  ComplianceRecordCreate,
+  ComplianceRecordForm,
+  ComplianceRecordResult,
   DextInboxes,
   DextInboxesInput,
   DextSendInput,
@@ -5294,6 +5297,180 @@ export function useGetCompliance<TData = Awaited<ReturnType<typeof getCompliance
 
 
 
+
+export const getGetComplianceRecordFormUrl = (propertyReference: string,
+    kind: string,) => {
+
+
+
+
+  return `/api/compliance/records/${propertyReference}/${kind}`
+}
+
+/**
+ * @summary What the add-record form needs for one compliance item of a property, with its latest record in COHO
+ */
+export const getComplianceRecordForm = async (propertyReference: string,
+    kind: string, options?: Parameters<typeof customFetch>[1]): Promise<ComplianceRecordForm> => {
+
+  return customFetch<ComplianceRecordForm>(getGetComplianceRecordFormUrl(propertyReference,kind),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetComplianceRecordFormQueryKey = (propertyReference: string,
+    kind: string,) => {
+    return [
+    `/api/compliance/records/${propertyReference}/${kind}`
+    ] as const;
+    }
+
+
+export const getGetComplianceRecordFormQueryOptions = <TData = Awaited<ReturnType<typeof getComplianceRecordForm>>, TError = ErrorType<void>>(propertyReference: string,
+    kind: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getComplianceRecordForm>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetComplianceRecordFormQueryKey(propertyReference,kind);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getComplianceRecordForm>>> = ({ signal }) => getComplianceRecordForm(propertyReference,kind, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: propertyReference !== null && propertyReference !== undefined && kind !== null && kind !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getComplianceRecordForm>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetComplianceRecordFormQueryResult = NonNullable<Awaited<ReturnType<typeof getComplianceRecordForm>>>
+export type GetComplianceRecordFormQueryError = ErrorType<void>
+
+
+/**
+ * @summary What the add-record form needs for one compliance item of a property, with its latest record in COHO
+ */
+
+export function useGetComplianceRecordForm<TData = Awaited<ReturnType<typeof getComplianceRecordForm>>, TError = ErrorType<void>>(
+ propertyReference: string,
+    kind: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getComplianceRecordForm>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetComplianceRecordFormQueryOptions(propertyReference,kind,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAddComplianceRecordUrl = (propertyReference: string,
+    kind: string,) => {
+
+
+
+
+  return `/api/compliance/records/${propertyReference}/${kind}`
+}
+
+/**
+ * Only staff named in COMPLIANCE_STAFF. Files go straight to COHO and are not stored by the app. COHO has no way to delete a record through its API.
+ * @summary Upload the files to COHO and record a certificate, safety test or inspection for the property
+ */
+export const addComplianceRecord = async (propertyReference: string,
+    kind: string,
+    complianceRecordCreate: ComplianceRecordCreate, options?: Parameters<typeof customFetch>[1]): Promise<ComplianceRecordResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ComplianceRecordResult>(getAddComplianceRecordUrl(propertyReference,kind),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(complianceRecordCreate)
+  }
+);}
+
+
+
+
+
+export const getAddComplianceRecordMutationKey = () => ['addComplianceRecord'] as const;
+
+export const getAddComplianceRecordMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addComplianceRecord>>, TError,AddComplianceRecordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addComplianceRecord>>, TError,AddComplianceRecordMutationVariables, TContext> => {
+
+const mutationKey = getAddComplianceRecordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addComplianceRecord>>, AddComplianceRecordMutationVariables> = (props) => {
+          const {propertyReference,kind,data} = props ?? {};
+
+          return  addComplianceRecord(propertyReference,kind,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddComplianceRecordMutationResult = NonNullable<Awaited<ReturnType<typeof addComplianceRecord>>>
+    export type AddComplianceRecordMutationBody = BodyType<ComplianceRecordCreate>
+    export type AddComplianceRecordMutationError = ErrorType<void>
+    export type AddComplianceRecordMutationVariables = {propertyReference: string;kind: string;data: BodyType<ComplianceRecordCreate>}
+
+    /**
+ * @summary Upload the files to COHO and record a certificate, safety test or inspection for the property
+ */
+export const useAddComplianceRecord = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addComplianceRecord>>, TError,AddComplianceRecordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof addComplianceRecord>>,
+        TError,
+        AddComplianceRecordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddComplianceRecordMutationOptions(options));
+    }
 
 export const getGetFinanceIncomeUrl = () => {
 

@@ -321,3 +321,9 @@ export function readWhatsappSendEnv(): { url: string; healthUrl: string; key: st
 export function readSmoobuReplyEnv(): { mode: string | undefined; key: string | undefined; secret: string | undefined; senders: string | undefined } {
   return { mode: read("SMOOBU_REPLIES_MODE"), key: read("SMOOBU_SEND_KEY"), secret: read("SMOOBU_SEND_SECRET"), senders: read("SMOOBU_REPLY_SENDERS") };
 }
+
+// Who may add certificates, safety tests and inspections to COHO (Compliance page and
+// compliance actions): comma-separated staff emails in COMPLIANCE_STAFF. Empty means nobody can.
+export function readComplianceStaff(): string[] {
+  return (read("COMPLIANCE_STAFF") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
+}

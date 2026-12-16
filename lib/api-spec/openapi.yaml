@@ -1387,6 +1387,66 @@ paths:
           description: COHO returned an error
         "503":
           description: COHO API key is not configured
+  /compliance/records/{propertyReference}/{kind}:
+    parameters:
+      - name: propertyReference
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[A-Za-z0-9-]{1,120}$"
+      - name: kind
+        in: path
+        required: true
+        description: The compliance item, as on the Compliance page (gas-safety-certificate, fireAlarmTest, ...) or inspection
+        schema:
+          type: string
+          pattern: "^[A-Za-z-]{2,60}$"
+    get:
+      operationId: getComplianceRecordForm
+      tags: [coho]
+      summary: What the add-record form needs for one compliance item of a property, with its latest record in COHO
+      responses:
+        "200":
+          description: The form details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComplianceRecordForm"
+        "400":
+          description: Not a compliance item the app can add
+        "502":
+          description: COHO returned an error
+        "503":
+          description: COHO or the database is not configured
+    post:
+      operationId: addComplianceRecord
+      tags: [coho]
+      summary: Upload the files to COHO and record a certificate, safety test or inspection for the property
+      description: Only staff named in COMPLIANCE_STAFF. Files go straight to COHO and are not stored by the app. COHO has no way to delete a record through its API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComplianceRecordCreate"
+      responses:
+        "200":
+          description: The record was saved in COHO
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComplianceRecordResult"
+        "400":
+          description: Missing or invalid details or files
+        "403":
+          description: Not one of the staff allowed to add compliance records
+        "409":
+          description: The same record was just sent, or COHO already has one with that date
+        "502":
+          description: COHO returned an error
+        "503":
+          description: COHO or the database is not configured
   /finance/income:
     get:
       operationId: getFinanceIncome
@@ -5258,6 +5318,96 @@ components:
           description: UK date the latest record expires (worked out from COHO's validity period when COHO gives none)
           type: ["string", "null"]
       required: [propertyReference, propertyName, categoryKey, categoryName, typeKey, typeName, status, carriedOut, expiry]
+    ComplianceRecordForm:
+      type: object
+      properties:
+        kind:
+          type: string
+        name:
+          description: The item's name, e.g. Gas Safety Certificate or Fire Alarm Test
+          type: string
+        group:
+          type: string
+          enum: [certificate, fire_safety, health_and_safety, inspection]
+        needsFile:
+          description: COHO needs at least one file (the certificate)
+          type: boolean
+        needsValidTo:
+          description: COHO needs an expiry date
+          type: boolean
+        suggestedMonths:
+          description: Usual length of the certificate, to suggest an expiry date
+          type: ["integer", "null"]
+        repeatsEvery:
+          description: How often COHO expects the test, e.g. "4 weeks", when COHO works the next date out itself
+          type: ["string", "null"]
+        fields:
+          description: Extra details this item takes
+          type: array
+          items:
+            type: string
+            enum: [licenceNumber, epcRating, devicesTested]
+        latest:
+          oneOf:
+            - $ref: "#/components/schemas/ComplianceLatestRecord"
+            - type: "null"
+        canSave:
+          description: True when the signed-in person is named in COMPLIANCE_STAFF
+          type: boolean
+        staffNamed:
+          description: False when COMPLIANCE_STAFF is empty, so nobody can save yet
+          type: boolean
+      required: [kind, name, group, needsFile, needsValidTo, suggestedMonths, repeatsEvery, fields, latest, canSave, staffNamed]
+    ComplianceLatestRecord:
+      type: object
+      properties:
+        carriedOut:
+          description: UK date (YYYY-MM-DD)
+          type: ["string", "null"]
+        expiry:
+          description: UK date (YYYY-MM-DD)
+          type: ["string", "null"]
+        detail:
+          type: ["string", "null"]
+      required: [carriedOut, expiry, detail]
+    ComplianceRecordCreate:
+      type: object
+      properties:
+        carriedOut:
+          description: UK midnight of the day it was done or the certificate starts, as an ISO date-time
+          type: string
+          format: date-time
+        validTo:
+          description: UK midnight of the expiry day, for items that need one
+          type: ["string", "null"]
+          format: date-time
+        notes:
+          type: ["string", "null"]
+          maxLength: 1000
+        licenceNumber:
+          type: ["string", "null"]
+          maxLength: 60
+        epcRating:
+          type: ["string", "null"]
+          enum: [A, B, C, D, E, F, G, null]
+        devicesTested:
+          type: ["integer", "null"]
+          minimum: 0
+          maximum: 1000
+        files:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/RightToRentFile"
+      required: [carriedOut, files]
+    ComplianceRecordResult:
+      type: object
+      properties:
+        guid:
+          type: string
+        message:
+          type: string
+      required: [guid, message]
     ComplianceList:
       type: object
       properties:

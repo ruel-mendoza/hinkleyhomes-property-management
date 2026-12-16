@@ -2494,6 +2494,135 @@ export interface ComplianceRow {
   expiry: string | null;
 }
 
+export type ComplianceRecordFormGroup = typeof ComplianceRecordFormGroup[keyof typeof ComplianceRecordFormGroup];
+
+
+export const ComplianceRecordFormGroup = {
+  certificate: 'certificate',
+  fire_safety: 'fire_safety',
+  health_and_safety: 'health_and_safety',
+  inspection: 'inspection',
+} as const;
+
+export type ComplianceRecordFormFieldsItem = typeof ComplianceRecordFormFieldsItem[keyof typeof ComplianceRecordFormFieldsItem];
+
+
+export const ComplianceRecordFormFieldsItem = {
+  licenceNumber: 'licenceNumber',
+  epcRating: 'epcRating',
+  devicesTested: 'devicesTested',
+} as const;
+
+export interface ComplianceLatestRecord {
+  /**
+     * UK date (YYYY-MM-DD)
+     * @nullable
+     */
+  carriedOut: string | null;
+  /**
+     * UK date (YYYY-MM-DD)
+     * @nullable
+     */
+  expiry: string | null;
+  /** @nullable */
+  detail: string | null;
+}
+
+export interface ComplianceRecordForm {
+  kind: string;
+  /** The item's name, e.g. Gas Safety Certificate or Fire Alarm Test */
+  name: string;
+  group: ComplianceRecordFormGroup;
+  /** COHO needs at least one file (the certificate) */
+  needsFile: boolean;
+  /** COHO needs an expiry date */
+  needsValidTo: boolean;
+  /**
+     * Usual length of the certificate, to suggest an expiry date
+     * @nullable
+     */
+  suggestedMonths: number | null;
+  /**
+     * How often COHO expects the test, e.g. "4 weeks", when COHO works the next date out itself
+     * @nullable
+     */
+  repeatsEvery: string | null;
+  /** Extra details this item takes */
+  fields: ComplianceRecordFormFieldsItem[];
+  latest: ComplianceLatestRecord | null;
+  /** True when the signed-in person is named in COMPLIANCE_STAFF */
+  canSave: boolean;
+  /** False when COMPLIANCE_STAFF is empty, so nobody can save yet */
+  staffNamed: boolean;
+}
+
+/**
+ * @nullable
+ */
+export type ComplianceRecordCreateEpcRating = typeof ComplianceRecordCreateEpcRating[keyof typeof ComplianceRecordCreateEpcRating] | null;
+
+
+export const ComplianceRecordCreateEpcRating = {
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+  E: 'E',
+  F: 'F',
+  G: 'G',
+} as const;
+
+export type RightToRentFileContentType = typeof RightToRentFileContentType[keyof typeof RightToRentFileContentType];
+
+
+export const RightToRentFileContentType = {
+  'application/pdf': 'application/pdf',
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+} as const;
+
+export interface RightToRentFile {
+  /** @maxLength 200 */
+  filename: string;
+  contentType: RightToRentFileContentType;
+  contentBase64: string;
+}
+
+export interface ComplianceRecordCreate {
+  /** UK midnight of the day it was done or the certificate starts, as an ISO date-time */
+  carriedOut: string;
+  /**
+     * UK midnight of the expiry day, for items that need one
+     * @nullable
+     */
+  validTo?: string | null;
+  /**
+     * @maxLength 1000
+     * @nullable
+     */
+  notes?: string | null;
+  /**
+     * @maxLength 60
+     * @nullable
+     */
+  licenceNumber?: string | null;
+  /** @nullable */
+  epcRating?: ComplianceRecordCreateEpcRating;
+  /**
+     * @minimum 0
+     * @maximum 1000
+     * @nullable
+     */
+  devicesTested?: number | null;
+  /** @maxItems 4 */
+  files: RightToRentFile[];
+}
+
+export interface ComplianceRecordResult {
+  guid: string;
+  message: string;
+}
+
 export interface ComplianceList {
   status: ComplianceFilter;
   asOf: string;
@@ -3866,22 +3995,6 @@ export const RightToRentCheckCreateStatus = {
   accepted_limited: 'accepted_limited',
   failed: 'failed',
 } as const;
-
-export type RightToRentFileContentType = typeof RightToRentFileContentType[keyof typeof RightToRentFileContentType];
-
-
-export const RightToRentFileContentType = {
-  'application/pdf': 'application/pdf',
-  'image/jpeg': 'image/jpeg',
-  'image/png': 'image/png',
-} as const;
-
-export interface RightToRentFile {
-  /** @maxLength 200 */
-  filename: string;
-  contentType: RightToRentFileContentType;
-  contentBase64: string;
-}
 
 export interface RightToRentCheckCreate {
   tenancyTenantGuid: string;

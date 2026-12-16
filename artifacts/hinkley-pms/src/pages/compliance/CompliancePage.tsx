@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Download, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Check, Download, Plus, Search, X } from "lucide-react";
 import {
   getGetComplianceQueryKey,
   getGetOccupancyQueryKey,
@@ -12,6 +12,7 @@ import {
   type ComplianceRow,
 } from "@workspace/api-client-react";
 import { errorText } from "@/components/action-modals";
+import { ComplianceRecordSection } from "@/components/compliance-record-form";
 import { downloadText, formatDate } from "@/services/properties";
 import "./compliance.css";
 
@@ -98,6 +99,9 @@ export default function CompliancePage({ selectedPropertyReference }: { selected
     navigate(`/compliance${query.size ? `?${query}` : ""}`, { replace: true });
   };
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "status", dir: 1 });
+  // Adding a record to COHO from a row (16 Dec 2026): the row it's for, and the last save's message.
+  const [adding, setAdding] = useState<ComplianceRow | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
 
   const { params: queryParams, options } = complianceQuery();
   const query = useGetCompliance(queryParams, options);
@@ -238,17 +242,19 @@ export default function CompliancePage({ selectedPropertyReference }: { selected
         )}
       </div>
 
+      {saved && <p className="hh-comp-saved" role="status"><Check size={14} /> {saved} <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setSaved(null)}><X size={13} /></button></p>}
+
       <section className="panel table-panel">
         <div className="table-wrap">
           <table className="hh-comp-table">
             <thead>
-              <tr><SortHeader keyName="property" label="Property" /><SortHeader keyName="type" label="Item" /><SortHeader keyName="status" label="Status" /><SortHeader keyName="carriedOut" label="Carried out" /><SortHeader keyName="expiry" label="Expiry date" /></tr>
+              <tr><SortHeader keyName="property" label="Property" /><SortHeader keyName="type" label="Item" /><SortHeader keyName="status" label="Status" /><SortHeader keyName="carriedOut" label="Carried out" /><SortHeader keyName="expiry" label="Expiry date" /><th><span className="sr-only">Add to COHO</span></th></tr>
             </thead>
             <tbody>
               {query.isLoading ? (
-                <tr><td colSpan={5}><div className="empty-state"><h3>Loading compliance from COHO…</h3><p>The first load takes a few seconds.</p></div></td></tr>
+                <tr><td colSpan={6}><div className="empty-state"><h3>Loading compliance from COHO…</h3><p>The first load takes a few seconds.</p></div></td></tr>
               ) : !rows.length ? (
-                <tr><td colSpan={5}><div className="empty-state"><h3>Nothing to show</h3><p>No {filterLabel} items match these filters.</p></div></td></tr>
+                <tr><td colSpan={6}><div className="empty-state"><h3>Nothing to show</h3><p>No {filterLabel} items match these filters.</p></div></td></tr>
               ) : rows.map((row) => {
                 const [label, chip] = STATUS[row.status];
                 const when = today ? relative(row.expiry, today) : null;
@@ -263,6 +269,7 @@ export default function CompliancePage({ selectedPropertyReference }: { selected
                     <td><span className={`status ${chip}`}>{label}</span></td>
                     <td className="hh-nowrap">{row.carriedOut ? formatDate(row.carriedOut) : "—"}</td>
                     <td className="hh-nowrap">{row.expiry ? <>{formatDate(row.expiry)}{when && <small className={`hh-comp-when ${row.status}`}>{when}</small>}</> : "—"}</td>
+                    <td className="hh-comp-add">{row.status !== "not_required" && <button type="button" className="button small" onClick={() => { setSaved(null); setAdding(row); }} title={`Add a ${row.typeName} for ${row.propertyName} to COHO`} data-testid={`button-compliance-add-${row.propertyReference}-${row.typeKey}`}><Plus size={12} /> Add</button>}</td>
                   </tr>
                 );
               })}
@@ -270,6 +277,29 @@ export default function CompliancePage({ selectedPropertyReference }: { selected
           </table>
         </div>
       </section>
+
+      {adding && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAdding(null); }}>
+          <div className="modal hh-act-modal" role="dialog" aria-modal="true" aria-labelledby="compliance-add-title" data-testid="modal-compliance-add">
+            <div className="modal-head">
+              <div>
+                <h2 id="compliance-add-title">{adding.propertyName}</h2>
+                <div className="panel-caption">Add to COHO · {adding.categoryName === adding.typeName ? adding.typeName : `${adding.categoryName} › ${adding.typeName}`}</div>
+              </div>
+              <button type="button" className="icon-btn" aria-label="Close" onClick={() => setAdding(null)}><X size={17} /></button>
+            </div>
+            <div className="modal-body">
+              <ComplianceRecordSection
+                propertyReference={adding.propertyReference}
+                kind={adding.typeKey}
+                startOpen
+                onCancel={() => setAdding(null)}
+                onSaved={(message) => { setAdding(null); setSaved(`${adding.propertyName}: ${message}`); }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

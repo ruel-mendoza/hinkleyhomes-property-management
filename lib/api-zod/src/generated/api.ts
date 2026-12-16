@@ -2438,6 +2438,83 @@ export const GetComplianceResponse = zod.object({
 
 
 /**
+ * @summary What the add-record form needs for one compliance item of a property, with its latest record in COHO
+ */
+export const getComplianceRecordFormPathPropertyReferenceRegExp = new RegExp('^[A-Za-z0-9-]{1,120}$');
+export const getComplianceRecordFormPathKindRegExp = new RegExp('^[A-Za-z-]{2,60}$');
+
+
+export const GetComplianceRecordFormParams = zod.object({
+  "propertyReference": zod.coerce.string().regex(getComplianceRecordFormPathPropertyReferenceRegExp),
+  "kind": zod.coerce.string().regex(getComplianceRecordFormPathKindRegExp).describe('The compliance item, as on the Compliance page (gas-safety-certificate, fireAlarmTest, ...) or inspection')
+})
+
+export const GetComplianceRecordFormResponse = zod.object({
+  "kind": zod.string(),
+  "name": zod.string().describe('The item\'s name, e.g. Gas Safety Certificate or Fire Alarm Test'),
+  "group": zod.enum(['certificate', 'fire_safety', 'health_and_safety', 'inspection']),
+  "needsFile": zod.boolean().describe('COHO needs at least one file (the certificate)'),
+  "needsValidTo": zod.boolean().describe('COHO needs an expiry date'),
+  "suggestedMonths": zod.number().int().nullable().describe('Usual length of the certificate, to suggest an expiry date'),
+  "repeatsEvery": zod.string().nullable().describe('How often COHO expects the test, e.g. "4 weeks", when COHO works the next date out itself'),
+  "fields": zod.array(zod.enum(['licenceNumber', 'epcRating', 'devicesTested'])).describe('Extra details this item takes'),
+  "latest": zod.union([zod.object({
+  "carriedOut": zod.string().nullable().describe('UK date (YYYY-MM-DD)'),
+  "expiry": zod.string().nullable().describe('UK date (YYYY-MM-DD)'),
+  "detail": zod.string().nullable()
+}),zod.null()]),
+  "canSave": zod.boolean().describe('True when the signed-in person is named in COMPLIANCE_STAFF'),
+  "staffNamed": zod.boolean().describe('False when COMPLIANCE_STAFF is empty, so nobody can save yet')
+})
+
+
+/**
+ * Only staff named in COMPLIANCE_STAFF. Files go straight to COHO and are not stored by the app. COHO has no way to delete a record through its API.
+ * @summary Upload the files to COHO and record a certificate, safety test or inspection for the property
+ */
+export const addComplianceRecordPathPropertyReferenceRegExp = new RegExp('^[A-Za-z0-9-]{1,120}$');
+export const addComplianceRecordPathKindRegExp = new RegExp('^[A-Za-z-]{2,60}$');
+
+
+export const AddComplianceRecordParams = zod.object({
+  "propertyReference": zod.coerce.string().regex(addComplianceRecordPathPropertyReferenceRegExp),
+  "kind": zod.coerce.string().regex(addComplianceRecordPathKindRegExp).describe('The compliance item, as on the Compliance page (gas-safety-certificate, fireAlarmTest, ...) or inspection')
+})
+
+export const addComplianceRecordBodyNotesMax = 1000;
+
+export const addComplianceRecordBodyLicenceNumberMax = 60;
+
+export const addComplianceRecordBodyDevicesTestedMin = 0;
+export const addComplianceRecordBodyDevicesTestedMax = 1000;
+
+export const addComplianceRecordBodyFilesItemFilenameMax = 200;
+
+export const addComplianceRecordBodyFilesMax = 4;
+
+
+
+export const AddComplianceRecordBody = zod.object({
+  "carriedOut": zod.coerce.date().describe('UK midnight of the day it was done or the certificate starts, as an ISO date-time'),
+  "validTo": zod.coerce.date().nullish().describe('UK midnight of the expiry day, for items that need one'),
+  "notes": zod.string().max(addComplianceRecordBodyNotesMax).nullish(),
+  "licenceNumber": zod.string().max(addComplianceRecordBodyLicenceNumberMax).nullish(),
+  "epcRating": zod.union([zod.literal('A'),zod.literal('B'),zod.literal('C'),zod.literal('D'),zod.literal('E'),zod.literal('F'),zod.literal('G'),zod.literal(null)]).nullish(),
+  "devicesTested": zod.number().int().min(addComplianceRecordBodyDevicesTestedMin).max(addComplianceRecordBodyDevicesTestedMax).nullish(),
+  "files": zod.array(zod.object({
+  "filename": zod.string().max(addComplianceRecordBodyFilesItemFilenameMax),
+  "contentType": zod.enum(['application/pdf', 'image/jpeg', 'image/png']),
+  "contentBase64": zod.string()
+})).max(addComplianceRecordBodyFilesMax)
+})
+
+export const AddComplianceRecordResponse = zod.object({
+  "guid": zod.string(),
+  "message": zod.string()
+})
+
+
+/**
  * @summary Rent invoiced and management fees by month, property and owner over the last 12 months (COHO financial items)
  */
 export const GetFinanceIncomeResponse = zod.object({

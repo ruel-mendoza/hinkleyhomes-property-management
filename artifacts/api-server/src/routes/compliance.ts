@@ -1,6 +1,19 @@
-import { Router, type IRouter } from "express";
-import { GetComplianceQueryParams, GetComplianceResponse } from "@workspace/api-zod";
+import { Router, type IRouter, type Request, type Response } from "express";
+import { and, eq, isNull } from "drizzle-orm";
+import { auditLogTable, cohoActionsTable, getDb, isDatabaseConfigured, type CohoAction } from "@workspace/db";
+import {
+  AddComplianceRecordBody,
+  AddComplianceRecordParams,
+  AddComplianceRecordResponse,
+  GetComplianceQueryParams,
+  GetComplianceRecordFormParams,
+  GetComplianceRecordFormResponse,
+  GetComplianceResponse,
+} from "@workspace/api-zod";
 import { cohoApiKey } from "../lib/integrations-env";
+import { CohoApiError } from "../lib/coho-api";
+import { refreshCohoAction } from "../lib/coho-actions-sync";
+import { ComplianceRecordError, addComplianceRecord, canAddComplianceRecord, closesAction, complianceRecordForm } from "../lib/compliance-records";
 import {
   fetchComplianceOverview,
   fetchPropertyRecords,
@@ -151,6 +164,111 @@ complianceRouter.get("/compliance", async (req, res): Promise<void> => {
     req.log.warn({ err: error, filter }, "COHO compliance list unavailable");
     res.status(502).json({ error: "COHO could not be reached. Try again." });
   }
+});
+
+// --- Adding a record (16 Dec 2026) ------------------------------------------
+// A certificate, fire or safety test, or inspection for one property, saved in
+// COHO (lib/compliance-records.ts). Afterwards the cached lists are dropped and
+// the COHO action the record answers is re-read, as COHO closes it itself.
+
+function complianceError(res: Response, error: unknown, log: Request["log"], fallback: string) {
+  if (error instanceof ComplianceRecordError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  if (error instanceof CohoApiError && (error.status === 400 || error.status === 404 || error.status === 409)) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  log.warn({ err: error }, fallback);
+  res.status(502).json({ error: error instanceof Error ? error.message : fallback });
+}
+
+complianceRouter.get("/compliance/records/:propertyReference/:kind", async (req, res): Promise<void> => {
+  if (!cohoApiKey()) {
+    res.status(503).json({ error: "COHO_API_KEY is not configured." });
+    return;
+  }
+  const params = GetComplianceRecordFormParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid property or compliance item." });
+    return;
+  }
+  const staff = res.locals.staff as { email?: string } | undefined;
+  try {
+    res.json(GetComplianceRecordFormResponse.parse(await complianceRecordForm(params.data.propertyReference, params.data.kind, staff?.email)));
+  } catch (error) {
+    complianceError(res, error, req.log, "Could not read the compliance record from COHO");
+  }
+});
+
+complianceRouter.post("/compliance/records/:propertyReference/:kind", async (req, res): Promise<void> => {
+  if (!cohoApiKey() || !isDatabaseConfigured()) {
+    res.status(503).json({ error: "COHO or the database is not configured." });
+    return;
+  }
+  const staff = res.locals.staff as { userId?: string; email?: string } | undefined;
+  if (!canAddComplianceRecord(staff?.email)) {
+    res.status(403).json({ error: "Only the staff named in COMPLIANCE_STAFF can add compliance records." });
+    return;
+  }
+  const params = AddComplianceRecordParams.safeParse(req.params);
+  const body = AddComplianceRecordBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Fill in the date and any files (PDF, JPEG or PNG, up to 4)." });
+    return;
+  }
+  const { propertyReference, kind: key } = params.data;
+  let result: Awaited<ReturnType<typeof addComplianceRecord>>;
+  try {
+    result = await addComplianceRecord(propertyReference, key, body.data);
+  } catch (error) {
+    if (error instanceof ComplianceRecordError) req.log.warn({ err: error, propertyReference, kind: key }, "Compliance record not added");
+    complianceError(res, error, req.log, "COHO rejected the compliance record");
+    return;
+  }
+  listCache.clear();
+  recordsCache.delete(propertyReference);
+
+  // No file names or contents in the log: only what was recorded and by whom.
+  await getDb()
+    .insert(auditLogTable)
+    .values({
+      actorEmail: staff?.email ?? null,
+      actorUserId: staff?.userId ?? null,
+      action: "coho_compliance.add",
+      tableName: "coho_compliance",
+      recordId: `${propertyReference}:${result.kind.key}`,
+      before: result.previous,
+      after: { item: result.kind.name, cohoGuid: result.guid, carriedOut: result.day, expiry: result.until, files: result.fileCount },
+      requestId: req.id !== undefined && req.id !== null ? String(req.id) : null,
+      ipAddress: req.ip ?? null,
+    })
+    .catch((error: unknown) => req.log.error({ err: error, propertyReference }, "Could not write the audit log entry"));
+
+  // Re-read the matching open COHO action(s), so the Actions page shows them closed.
+  let closed = 0;
+  try {
+    const target = closesAction(result.kind);
+    const t = cohoActionsTable;
+    const open = await getDb()
+      .select({ reference: t.reference, title: t.title })
+      .from(t)
+      .where(and(eq(t.cohoPropertyReference, propertyReference), eq(t.type, target.type), isNull(t.completedAt), isNull(t.removedFromCohoAt)))
+      .limit(10);
+    for (const action of open.filter((row) => !target.titlePrefix || row.title === target.titlePrefix).slice(0, 5)) {
+      const saved: CohoAction = await refreshCohoAction(action.reference);
+      if (saved.status === "completed") closed++;
+    }
+  } catch (error) {
+    req.log.warn({ err: error, propertyReference }, "Compliance record added but the COHO action could not be re-read");
+  }
+
+  const when = new Date(`${result.day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  res.json(AddComplianceRecordResponse.parse({
+    guid: result.guid,
+    message: `${result.kind.name} dated ${when} saved in COHO${result.fileCount ? ` with ${result.fileCount} ${result.fileCount === 1 ? "file" : "files"}` : ""}.${closed ? ` COHO has closed ${closed === 1 ? "its reminder" : `${closed} reminders`}.` : ""}`,
+  }));
 });
 
 export default complianceRouter;

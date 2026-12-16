@@ -55,3 +55,9 @@
 .hh-comp-setup ul{list-style:none;margin:0;padding:4px 16px 14px;display:flex;flex-wrap:wrap;gap:8px 18px}
 .hh-comp-setup li{display:flex;align-items:center;gap:8px;font-size:13px}
 .hh-comp-setup .hh-comp-property{font-size:13px}
+
+/* Add a record to COHO from a row (16 Dec 2026) */
+.hh-comp-add{text-align:right;width:1%;white-space:nowrap}
+.hh-comp-add .button.small{padding:4px 9px;font-size:12px;gap:4px}
+.hh-comp-saved{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:9px 12px;border-radius:8px;background:#1d3a33;border:1px solid #267966;color:#cdeee2;font-size:13px}
+.hh-comp-saved .icon-btn{margin-left:auto}

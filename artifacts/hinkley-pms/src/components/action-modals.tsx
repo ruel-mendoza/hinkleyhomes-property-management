@@ -19,6 +19,7 @@ import {
 import { allCohoPropertiesParams, allCohoPropertiesQueryKey } from '@/lib/coho-properties';
 import { RIGHT_TO_RENT_TYPES, RightToRentSection } from "@/components/right-to-rent-form";
 import { RentReviewSection, isRentReviewAction } from "@/components/rent-review-form";
+import { ComplianceRecordSection, complianceKindOf } from "@/components/compliance-record-form";
 
 const UK = "Europe/London";
 
@@ -190,6 +191,18 @@ export function ActionDetailModal({ action: initial, onClose }: DetailProps) {
               action={action}
               onSaved={(message, saved) => {
                 if (saved) { setAction(saved); setAssignee(saved.assignedToGuid ?? ""); }
+                setFeedback({ kind: "ok", text: message });
+                void refreshViews();
+              }}
+            />
+          )}
+
+          {complianceKindOf(action) && action.propertyReference && action.status !== "completed" && (
+            <ComplianceRecordSection
+              propertyReference={action.propertyReference}
+              kind={complianceKindOf(action)!}
+              disabled={action.removedFromCoho}
+              onSaved={(message) => {
                 setFeedback({ kind: "ok", text: message });
                 void refreshViews();
               }}

@@ -1,4 +1,5 @@
 import { CohoApiError, cohoGet, cohoRequest } from "./coho-api";
+import { readUploadFiles, uploadToCoho, type UploadInput } from "./coho-files";
 import { readRightToRentStaff } from "./integrations-env";
 
 // Right to rent checks added to COHO from a "Right to Rent" action (15 Dec 2026).
@@ -16,8 +17,6 @@ export class RightToRentError extends Error {
 
 export const RIGHT_TO_RENT_ACTION_TYPES = ["RIGHT_TO_RENT_ADD_ITEM", "RIGHT_TO_RENT_FOLLOW_UP_CHECK"];
 const SHARE_CODE_TYPE = "government-online-digital-check";
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 const REPEAT_BLOCK_MS = 2 * 60_000;
 
 export type CheckStatus = "awaiting" | "accepted_unlimited" | "accepted_limited" | "failed";
@@ -89,44 +88,8 @@ export type CheckInput = {
   dateCompleted: Date;
   followUpCheckDate?: Date | null;
   notes?: string | null;
-  files: { filename: string; contentType: "application/pdf" | "image/jpeg" | "image/png"; contentBase64: string }[];
+  files: UploadInput[];
 };
-
-const MAGIC: Record<CheckInput["files"][number]["contentType"], { bytes: number[]; ext: string }> = {
-  "application/pdf": { bytes: [0x25, 0x50, 0x44, 0x46], ext: ".pdf" },
-  "image/jpeg": { bytes: [0xff, 0xd8, 0xff], ext: ".jpg" },
-  "image/png": { bytes: [0x89, 0x50, 0x4e, 0x47], ext: ".png" },
-};
-
-function readFiles(files: CheckInput["files"]) {
-  let total = 0;
-  return files.map((file) => {
-    const bytes = Buffer.from(file.contentBase64, "base64");
-    const kind = MAGIC[file.contentType];
-    if (!bytes.length || !kind.bytes.every((byte, i) => bytes[i] === byte)) throw new RightToRentError(`${file.filename} isn't a readable PDF, JPEG or PNG file.`, 400);
-    if (bytes.length > MAX_FILE_BYTES) throw new RightToRentError(`${file.filename} is over 8 MB. Use a smaller scan.`, 400);
-    total += bytes.length;
-    if (total > MAX_TOTAL_BYTES) throw new RightToRentError("The files come to more than 10 MB together. Use smaller scans.", 400);
-    const base = file.filename.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").replace(/\.[a-z0-9]{1,5}$/i, "").trim().slice(0, 150) || "right-to-rent";
-    return { name: `${base}${kind.ext}`, contentType: file.contentType, bytes };
-  });
-}
-
-async function upload(file: { name: string; contentType: string; bytes: Buffer }): Promise<string> {
-  const query = new URLSearchParams({ filename: file.name, fileType: file.contentType });
-  const link = rec(await cohoGet(`/files/presigned-upload-url?${query}`));
-  const url = str(link.presignedUrl);
-  const key = str(link.key);
-  if (!url || !key) throw new CohoApiError("COHO didn't return an upload link.");
-  let response: Response;
-  try {
-    response = await fetch(url, { method: "PUT", headers: { "Content-Type": file.contentType }, body: new Uint8Array(file.bytes), signal: AbortSignal.timeout(60_000) });
-  } catch (error) {
-    throw new CohoApiError(`Could not upload ${file.name} to COHO: ${(error as Error).message}`);
-  }
-  if (!response.ok) throw new CohoApiError(`COHO's file storage refused ${file.name} (HTTP ${response.status}).`, 502);
-  return key;
-}
 
 // One save at a time per tenant, and no second save for the same tenant within two
 // minutes: COHO can't delete a check, so a double click must not make two.
@@ -141,7 +104,7 @@ export async function addRightToRentCheck(tenancyGuid: string, input: CheckInput
   if (!type) throw new RightToRentError("Choose a document type from the list.", 400);
   const shareCode = input.shareCode?.replace(/\s+/g, "").toUpperCase() || null;
   if (type.shareCode && !shareCode) throw new RightToRentError("The Home Office online check needs the share code.", 400);
-  const files = readFiles(input.files);
+  const files = readUploadFiles(input.files, "right-to-rent", (message) => new RightToRentError(message, 400));
 
   const tenants = await tenantsOf(tenancyGuid);
   const tenant = tenants.find((item) => item.tenancyTenantGuid.toLowerCase() === input.tenancyTenantGuid.toLowerCase());
@@ -155,7 +118,7 @@ export async function addRightToRentCheck(tenancyGuid: string, input: CheckInput
   let sent = false;
   try {
     const keys: string[] = [];
-    for (const file of files) keys.push(await upload(file));
+    for (const file of files) keys.push(await uploadToCoho(file));
     sent = true;
     const passes = input.status === "failed" ? false : input.status === "awaiting" ? null : true;
     const created = rec(await cohoRequest("POST", `/tenancies/${encodeURIComponent(tenancyGuid)}/tenancy-tenants/${encodeURIComponent(tenant.tenancyTenantGuid)}/right-to-rent`, {
