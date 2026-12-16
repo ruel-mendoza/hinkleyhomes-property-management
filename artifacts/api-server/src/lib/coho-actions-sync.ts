@@ -247,11 +247,10 @@ async function runSync(trigger: SyncTrigger): Promise<CohoActionSyncResult> {
     .returning({ id: integrationSyncRunsTable.id });
 
   try {
-    const [names, overviewCategories, items] = await Promise.all([
-      fetchNames(),
-      fetchOverviewCategories(),
-      fetchAllPages("/actions", { includeCompleted: "true", showSnoozed: "true", orgPersonDefaultFilter: "preset:all" }),
-    ]);
+    // One request at a time: running these together tripped COHO's rate limit (HTTP 429).
+    const names = await fetchNames();
+    const overviewCategories = await fetchOverviewCategories();
+    const items = await fetchAllPages("/actions", { includeCompleted: "true", showSnoozed: "true", orgPersonDefaultFilter: "preset:all" });
     // Paging can repeat an item if COHO changes mid-sync; keep the last copy.
     const rows = [...new Map(
       items.map((item) => toRow(item, names, overviewCategories)).filter((row): row is InsertCohoAction => row !== null).map((row) => [row.reference, row]),
