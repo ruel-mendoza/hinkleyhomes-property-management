@@ -324,6 +324,8 @@ export async function checkBillsToPay(input: { bills: { tenantId: string; billId
   // was read, and the invoice email's tags in accounts@.
   const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
   const [ctx, readings, tracker, approved] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp()]);
+  // The accounts@ tags are the only guard for bills already paid through Telleroo by hand, so never pay without them.
+  if (tracker.error) throw new TellerooFileError(`${tracker.error} Nothing was paid; try again in a minute.`);
   if (input.ownLabel) ctx.earlier = ctx.earlier.filter((row) => row.fileName !== input.ownLabel);
 
   const included: BillToPay[] = [];

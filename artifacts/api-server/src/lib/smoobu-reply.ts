@@ -133,14 +133,18 @@ export async function sendSmoobuReply(input: { bookingId: unknown; text: unknown
   }
 
   const db = getDb();
-  const [busy] = await db.select({ id: smoobuRepliesTable.id }).from(smoobuRepliesTable).where(and(
-    eq(smoobuRepliesTable.smoobuBookingId, bookingId), eq(smoobuRepliesTable.status, "pending"), gt(smoobuRepliesTable.createdAt, new Date(Date.now() - 2 * 60_000)),
-  )).limit(1);
-  if (busy) throw new SmoobuReplyError("A reply to this guest is still being sent. Wait a moment.", 409);
-
-  const [saved] = await db.insert(smoobuRepliesTable).values({
-    smoobuBookingId: bookingId, body: payload.messageBody, staffName: service.senderName!, staffEmail: input.staff.email ?? "", staffUserId: input.staff.userId ?? null, status: "pending",
-  }).returning({ id: smoobuRepliesTable.id });
+  // The check and the save share one lock per booking, so two clicks at once can't both send.
+  const saved = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`smoobu-reply:${bookingId}`}))`);
+    const [busy] = await tx.select({ id: smoobuRepliesTable.id }).from(smoobuRepliesTable).where(and(
+      eq(smoobuRepliesTable.smoobuBookingId, bookingId), eq(smoobuRepliesTable.status, "pending"), gt(smoobuRepliesTable.createdAt, new Date(Date.now() - 2 * 60_000)),
+    )).limit(1);
+    if (busy) throw new SmoobuReplyError("A reply to this guest is still being sent. Wait a moment.", 409);
+    const [row] = await tx.insert(smoobuRepliesTable).values({
+      smoobuBookingId: bookingId, body: payload.messageBody, staffName: service.senderName!, staffEmail: input.staff.email ?? "", staffUserId: input.staff.userId ?? null, status: "pending",
+    }).returning({ id: smoobuRepliesTable.id });
+    return row;
+  });
   await audit(input.staff, "smoobu_reply_requested", saved.id, { bookingId, staff: service.senderName, text: payload.messageBody, mode: service.mode });
 
   const outcome = service.mode === "test"

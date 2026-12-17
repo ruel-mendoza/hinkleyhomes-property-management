@@ -99,14 +99,6 @@ export async function sendWhatsappReply(input: { conversationId: unknown; text: 
   if (!availability.enabled) throw new WhatsappReplyError(availability.reason ?? "Replies aren't available for this chat.", 403);
 
   const db = getDb();
-  // One reply at a time per chat: a second click while the first is still with
-  // the ops server is refused (the page also disables Send).
-  const [busy] = await db.select({ id: whatsappRepliesTable.id }).from(whatsappRepliesTable).where(and(
-    eq(whatsappRepliesTable.contactNumber, chat.contact_number), eq(whatsappRepliesTable.businessNumber, chat.line_number),
-    eq(whatsappRepliesTable.status, "pending"), gt(whatsappRepliesTable.createdAt, new Date(Date.now() - 2 * 60_000)),
-  )).limit(1);
-  if (busy) throw new WhatsappReplyError("A reply to this chat is still being sent. Wait a moment.", 409);
-
   // The ref is made and saved before the call, and reused on a retry.
   const ref = randomUUID();
   let request;
@@ -115,10 +107,22 @@ export async function sendWhatsappReply(input: { conversationId: unknown; text: 
   } catch (error) {
     throw new WhatsappReplyError(error instanceof SendRequestError ? error.message : "The reply couldn't be prepared.");
   }
-  const [saved] = await db.insert(whatsappRepliesTable).values({
-    ref, contactNumber: request.to, businessNumber: request.from, body: request.text,
-    staffName: request.staff, staffEmail: input.staff.email ?? "", staffUserId: input.staff.userId ?? null, status: "pending",
-  }).returning({ id: whatsappRepliesTable.id });
+  // One reply at a time per chat: a second click while the first is still with
+  // the ops server is refused (the page also disables Send). The check and the
+  // save share one lock per chat, so two clicks at once can't both send.
+  const saved = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`whatsapp-reply:${chat.line_number}:${chat.contact_number}`}))`);
+    const [busy] = await tx.select({ id: whatsappRepliesTable.id }).from(whatsappRepliesTable).where(and(
+      eq(whatsappRepliesTable.contactNumber, chat.contact_number), eq(whatsappRepliesTable.businessNumber, chat.line_number),
+      eq(whatsappRepliesTable.status, "pending"), gt(whatsappRepliesTable.createdAt, new Date(Date.now() - 2 * 60_000)),
+    )).limit(1);
+    if (busy) throw new WhatsappReplyError("A reply to this chat is still being sent. Wait a moment.", 409);
+    const [row] = await tx.insert(whatsappRepliesTable).values({
+      ref, contactNumber: request.to, businessNumber: request.from, body: request.text,
+      staffName: request.staff, staffEmail: input.staff.email ?? "", staffUserId: input.staff.userId ?? null, status: "pending",
+    }).returning({ id: whatsappRepliesTable.id });
+    return row;
+  });
   await audit(input.staff, "whatsapp_reply_requested", saved.id, { ref, staff: request.staff, from: request.from, toEnding: request.to.slice(-4), text: request.text, mode });
 
   const outcome = await sendWithRetry(request, { url: env.url, key: env.key });

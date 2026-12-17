@@ -133,3 +133,11 @@ export const rentMatchActionsTable = pgTable(
 ).enableRLS();
 
 export type RentMatchAction = typeof rentMatchActionsTable.$inferSelect;
+
+// Short blocks on COHO writes that COHO can't undo (right to rent checks, rent
+// reviews, compliance records), so a double click can't save twice even when it
+// reaches another server instance. A key is free again once blocked_until passes.
+export const cohoWriteGuardsTable = pgTable("coho_write_guards", {
+  key: text("key").primaryKey(),
+  blockedUntil: timestamp("blocked_until", { withTimezone: true }).notNull(),
+}).enableRLS();

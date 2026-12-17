@@ -141,7 +141,14 @@ async function run(trigger: string): Promise<RentMatchActionsResult> {
         if (typeof result.reference !== "string" || !result.reference) throw new CohoApiError("COHO did not return the new action's reference.");
         reference = result.reference;
       } catch (error) {
-        await db.delete(t).where(eq(t.id, claim.id));
+        // COHO said no (4xx): close this one and carry on, so one bad suggestion can't block the rest.
+        if (error instanceof CohoApiError && error.status !== undefined && error.status < 500) {
+          await db.update(t).set({ closedAt: new Date(), closedReason: "rejected" }).where(eq(t.id, claim.id));
+          logger.warn({ err: error, bankLine: line.id, tenancyGuid: arrear.tenancyGuid }, "COHO rejected a rent match action");
+          continue;
+        }
+        // No clear answer: COHO may have made the action, and can't delete one, so keep the claim and never raise it again.
+        await db.update(t).set({ closedAt: new Date(), closedReason: "no_answer" }).where(eq(t.id, claim.id));
         throw error;
       }
       await db.update(t).set({ cohoActionReference: reference }).where(eq(t.id, claim.id));

@@ -1,5 +1,6 @@
 import { CohoApiError, cohoGet, cohoRequest } from "./coho-api";
 import { readRentReviewStaff } from "./integrations-env";
+import { claimCohoWrite, releaseCohoWrite } from "./coho-write-guard";
 
 // Rent reviews recorded in COHO from a rent review action (15 Dec 2026).
 // Read: COHO's rent review list for the action's property (GET /rent-review/tenancies,
@@ -64,7 +65,6 @@ const ukToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Londo
 export type ReviewInput = { closingRent: number; reviewDate: string; nextReviewDate?: string | null; rentChangeDate?: string | null };
 
 // One review per tenancy every two minutes, so a double click can't record two.
-const recent = new Map<string, number>();
 const REPEAT_BLOCK_MS = 2 * 60_000;
 
 export async function recordRentReview(target: ReviewTarget, input: ReviewInput) {
@@ -78,10 +78,8 @@ export async function recordRentReview(target: ReviewTarget, input: ReviewInput)
   const current = num(item.currentRent);
   if (input.rentChangeDate && current !== null && rent === current) throw new RentReviewError("The rent isn't changing, so leave \"New rent from\" empty.", 400);
 
-  const key = target.tenancyGuid.toLowerCase();
-  const last = recent.get(key);
-  if (last && Date.now() - last < REPEAT_BLOCK_MS) throw new RentReviewError("A review for this tenancy was just sent. Wait two minutes and reload before sending another, so COHO doesn't get it twice.", 409);
-  recent.set(key, Date.now());
+  const key = `rent-review:${target.tenancyGuid.toLowerCase()}`;
+  if (!(await claimCohoWrite(key, REPEAT_BLOCK_MS))) throw new RentReviewError("A review for this tenancy was just sent. Wait two minutes and reload before sending another, so COHO doesn't get it twice.", 409);
 
   try {
     const path = `/properties/${encodeURIComponent(target.propertyReference)}/rooms/${encodeURIComponent(target.roomReference)}/tenancies/${encodeURIComponent(target.tenancyGuid)}/rent-review/reviews`;
@@ -94,10 +92,10 @@ export async function recordRentReview(target: ReviewTarget, input: ReviewInput)
     return { before: details(item, null), after: saved.tenancyGuid ? details(saved, null) : null, rent };
   } catch (error) {
     // No answer at all: it may have been saved, so keep the two-minute block and say so.
-    if (error instanceof CohoApiError && error.status === undefined) {
+    if (error instanceof CohoApiError && (error.status === undefined || error.status >= 500)) {
       throw new RentReviewError("COHO didn't answer, so the review may or may not have been saved. Look at the tenancy's rent review in COHO before trying again.", 502);
     }
-    recent.delete(key);
+    await releaseCohoWrite(key);
     if (error instanceof CohoApiError && (error.status === 401 || error.status === 403)) {
       throw new RentReviewError("COHO didn't allow the app to record rent reviews. Ask whoever manages COHO to give the app's API key the rent_review.write permission.", 502);
     }

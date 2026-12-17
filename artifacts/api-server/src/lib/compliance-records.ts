@@ -1,6 +1,7 @@
 import { CohoApiError, cohoGet, cohoRequest } from "./coho-api";
 import { readUploadFiles, uploadToCoho, type UploadInput } from "./coho-files";
 import { readComplianceStaff } from "./integrations-env";
+import { claimCohoWrite, releaseCohoWrite } from "./coho-write-guard";
 
 // Certificates, fire and safety tests and inspections added to COHO from the app
 // (Compliance page rows and COHO's compliance actions, 16 Dec 2026). The files are
@@ -156,7 +157,6 @@ export type RecordInput = {
 };
 
 const REPEAT_BLOCK_MS = 2 * 60_000;
-const recent = new Map<string, number>();
 
 export async function addComplianceRecord(propertyReference: string, key: string, input: RecordInput) {
   const { kind, latest } = await resolve(propertyReference, key);
@@ -170,10 +170,8 @@ export async function addComplianceRecord(propertyReference: string, key: string
   if (latest?.carriedOut === day) throw new ComplianceRecordError(`COHO already has a ${kind.name} dated ${ukLong(day)} for this property. Look in COHO before adding another.`, 409);
   const files = readUploadFiles(input.files, kind.name.toLowerCase().replace(/\s+/g, "-"), (message) => new ComplianceRecordError(message, 400));
 
-  const lockKey = `${propertyReference.toLowerCase()}|${kind.key}`;
-  const last = recent.get(lockKey);
-  if (last && Date.now() - last < REPEAT_BLOCK_MS) throw new ComplianceRecordError(`A ${kind.name} for this property was just sent. Wait two minutes and reload before sending another, so COHO doesn't get it twice.`, 409);
-  recent.set(lockKey, Date.now());
+  const lockKey = `compliance:${propertyReference.toLowerCase()}|${kind.key}`;
+  if (!(await claimCohoWrite(lockKey, REPEAT_BLOCK_MS))) throw new ComplianceRecordError(`A ${kind.name} for this property was just sent. Wait two minutes and reload before sending another, so COHO doesn't get it twice.`, 409);
 
   let sent = false;
   try {
@@ -199,8 +197,8 @@ export async function addComplianceRecord(propertyReference: string, key: string
   } catch (error) {
     // A failed upload recorded nothing, nor did a save COHO answered with an error, so
     // the person can try again straight away. A save with no answer may have gone through.
-    const unanswered = sent && error instanceof CohoApiError && error.status === undefined;
-    if (!unanswered) recent.delete(lockKey);
+    const unanswered = sent && error instanceof CohoApiError && (error.status === undefined || error.status >= 500);
+    if (!unanswered) await releaseCohoWrite(lockKey);
     if (unanswered) throw new ComplianceRecordError(`COHO didn't answer, so the ${kind.name} may or may not have been saved. Look at the property in COHO before trying again.`, 502);
     if (error instanceof CohoApiError && (error.status === 401 || error.status === 403)) {
       throw new ComplianceRecordError(`COHO didn't allow the app to add this. Ask whoever manages COHO to give the app's API key the ${kind.group === "inspection" ? "inspections.write" : "compliance.write"} permission.`, 502);

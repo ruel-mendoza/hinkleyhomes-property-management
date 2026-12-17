@@ -1,6 +1,7 @@
 import { CohoApiError, cohoGet, cohoRequest } from "./coho-api";
 import { readUploadFiles, uploadToCoho, type UploadInput } from "./coho-files";
 import { readRightToRentStaff } from "./integrations-env";
+import { claimCohoWrite, releaseCohoWrite } from "./coho-write-guard";
 
 // Right to rent checks added to COHO from a "Right to Rent" action (15 Dec 2026).
 // COHO's API: upload each file to a presigned link (GET /files/presigned-upload-url,
@@ -93,7 +94,6 @@ export type CheckInput = {
 
 // One save at a time per tenant, and no second save for the same tenant within two
 // minutes: COHO can't delete a check, so a double click must not make two.
-const recent = new Map<string, number>();
 
 export async function addRightToRentCheck(tenancyGuid: string, input: CheckInput) {
   if (input.status === "accepted_limited" && !input.followUpCheckDate) throw new RightToRentError("A limited stay needs a follow-up check date.", 400);
@@ -110,10 +110,8 @@ export async function addRightToRentCheck(tenancyGuid: string, input: CheckInput
   const tenant = tenants.find((item) => item.tenancyTenantGuid.toLowerCase() === input.tenancyTenantGuid.toLowerCase());
   if (!tenant) throw new RightToRentError("That tenant isn't on this tenancy in COHO.", 400);
 
-  const lockKey = tenant.tenancyTenantGuid.toLowerCase();
-  const last = recent.get(lockKey);
-  if (last && Date.now() - last < REPEAT_BLOCK_MS) throw new RightToRentError(`A check for ${tenant.name} was just sent. Wait two minutes and reload before sending another, so COHO doesn't get it twice.`, 409);
-  recent.set(lockKey, Date.now());
+  const lockKey = `right-to-rent:${tenant.tenancyTenantGuid.toLowerCase()}`;
+  if (!(await claimCohoWrite(lockKey, REPEAT_BLOCK_MS))) throw new RightToRentError(`A check for ${tenant.name} was just sent. Wait two minutes and reload before sending another, so COHO doesn't get it twice.`, 409);
 
   let sent = false;
   try {
@@ -142,8 +140,8 @@ export async function addRightToRentCheck(tenancyGuid: string, input: CheckInput
   } catch (error) {
     // A failed upload recorded nothing, nor did a save COHO answered with an error, so
     // the person can try again straight away. A save with no answer may have gone through.
-    const unanswered = sent && error instanceof CohoApiError && error.status === undefined;
-    if (!unanswered) recent.delete(lockKey);
+    const unanswered = sent && error instanceof CohoApiError && (error.status === undefined || error.status >= 500);
+    if (!unanswered) await releaseCohoWrite(lockKey);
     throw friendly(unanswered ? new RightToRentError("COHO didn't answer, so the check may or may not have been saved. Look at the tenant in COHO before trying again.", 502) : error);
   }
 }
