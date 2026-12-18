@@ -1,5 +1,5 @@
 import { max } from "drizzle-orm";
-import { databaseLocation, getDb, isDatabaseConfigured, tellerooAccountsTable } from "@workspace/db";
+import { databaseLocation, getDb, getPool, isDatabaseConfigured, tellerooAccountsTable } from "@workspace/db";
 import {
   pmsSyncKey, readApproveWebhookEnv, readBillApprovers, readChargeAutomationGatewayEnv, readDraftBillsWebhookEnv, readLeadRatingEnv,
   readMicrosoftGraphEnv, readReminderWebhookEnv, readTellerooPayRunWebhookEnv, readXeroEnv, readXeroGatewayEnv, smoobuMode,
@@ -22,7 +22,13 @@ export async function settingsConnections(): Promise<Connection[]> {
   const add = (key: string, name: string, purpose: string, [state, detail]: [State, string], setIn: Connection["setIn"] = "replit") => out.push({ key, name, purpose, state, detail, setIn });
 
   const db = databaseLocation();
-  add("database", "Database (Supabase)", "Where the app keeps its records; switched with DATABASE_REGION", [db.state, db.detail]);
+  // A real query, so "Connected" is only shown when the app can actually read the database.
+  const dbError = db.state === "off" ? null : await Promise.race([
+    getPool().query("select 1").then(() => null, (error: Error & { code?: string }) => error.message || error.code || "unknown error"),
+    new Promise<string>((resolve) => setTimeout(() => resolve("no answer within 10 seconds"), 10_000)),
+  ]);
+  add("database", "Database (Supabase)", "Where the app keeps its records; switched with DATABASE_REGION",
+    dbError ? ["off", `${db.detail.replace("Connected to", "Can't connect to")}: ${dbError}`] : [db.state, db.detail]);
   const xero = readXeroEnv();
   const tenants = await xeroLoginTenants().catch(() => null);
   const connected = tenants ? COMPANIES.filter((company) => tenants.has(company.tenantId)).length : 0;

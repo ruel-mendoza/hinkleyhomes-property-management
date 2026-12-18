@@ -33,3 +33,17 @@ grant select (property_name) on table public.coho_unit_snapshots to n8n_intake_w
 grant select (name) on table public.smoobu_apartments to n8n_intake_writer;
 grant select (alias, overhead) on table public.property_aliases to n8n_intake_writer;
 grant insert on table public.invoice_intake_files to n8n_intake_writer;
+
+-- drizzle-kit push creates these policies without their condition, which blocks
+-- every read and insert, so re-apply them here (safe to run again). Found 18 Dec 2026
+-- when the London project's intake login saw 0 rows.
+alter policy invoice_intake_reviews_n8n_insert on public.invoice_intake_reviews with check (status = 'open' and resolved_by is null and resolved_at is null);
+alter policy invoice_intake_checks_n8n_read on public.invoice_intake_checks using (true);
+alter policy invoice_intake_checks_n8n_insert on public.invoice_intake_checks with check (true);
+alter policy document_readings_n8n_read on public.document_readings using (true);
+alter policy document_readings_n8n_insert on public.document_readings with check (true);
+alter policy invoice_intake_files_n8n_insert on public.invoice_intake_files with check (true);
+alter policy company_aliases_n8n_read on public.company_aliases using (true);
+alter policy property_aliases_n8n_read on public.property_aliases using (true);
+alter policy coho_unit_snapshots_n8n_read on public.coho_unit_snapshots using (true);
+alter policy smoobu_apartments_n8n_read on public.smoobu_apartments using (true);
