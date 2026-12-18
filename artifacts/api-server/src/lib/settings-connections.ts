@@ -1,5 +1,5 @@
 import { max } from "drizzle-orm";
-import { getDb, isDatabaseConfigured, tellerooAccountsTable } from "@workspace/db";
+import { databaseLocation, getDb, isDatabaseConfigured, tellerooAccountsTable } from "@workspace/db";
 import {
   pmsSyncKey, readApproveWebhookEnv, readBillApprovers, readChargeAutomationGatewayEnv, readDraftBillsWebhookEnv, readLeadRatingEnv,
   readMicrosoftGraphEnv, readReminderWebhookEnv, readTellerooPayRunWebhookEnv, readXeroEnv, readXeroGatewayEnv, smoobuMode,
@@ -21,6 +21,8 @@ export async function settingsConnections(): Promise<Connection[]> {
   const out: Connection[] = [];
   const add = (key: string, name: string, purpose: string, [state, detail]: [State, string], setIn: Connection["setIn"] = "replit") => out.push({ key, name, purpose, state, detail, setIn });
 
+  const db = databaseLocation();
+  add("database", "Database (Supabase)", "Where the app keeps its records; switched with DATABASE_REGION", [db.state, db.detail]);
   const xero = readXeroEnv();
   const tenants = await xeroLoginTenants().catch(() => null);
   const connected = tenants ? COMPANIES.filter((company) => tenants.has(company.tenantId)).length : 0;

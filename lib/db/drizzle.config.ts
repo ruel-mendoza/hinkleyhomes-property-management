@@ -1,8 +1,11 @@
 import { defineConfig } from "drizzle-kit";
 import path from "path";
+import { databaseUrl } from "./src/database-url";
 
-if (!process.env.SUPABASE_DATABASE_URL) {
-  throw new Error("SUPABASE_DATABASE_URL must be set to the Supabase connection string");
+// Same choice as the app, so a push always goes to the database the app uses.
+const url = databaseUrl();
+if (!url) {
+  throw new Error("SUPABASE_DATABASE_URL (or DATABASE_REGION with SUPABASE_DATABASE_URL_LONDON / _SEOUL) must be set to the Supabase connection string");
 }
 
 export default defineConfig({
@@ -13,6 +16,6 @@ export default defineConfig({
   // Route A CSV files): the push leaves them alone instead of offering to drop them.
   tablesFilter: ["!reading_cache", "!invoice_runs"],
   dbCredentials: {
-    url: process.env.SUPABASE_DATABASE_URL,
+    url,
   },
 });
