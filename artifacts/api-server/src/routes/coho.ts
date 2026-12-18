@@ -25,6 +25,7 @@ import {
 } from "@workspace/api-zod";
 import { auditLogTable, getDb, isDatabaseConfigured } from "@workspace/db";
 import { cohoApiKey } from "../lib/integrations-env";
+import { CohoApiError, cohoGet } from "../lib/coho-api";
 import { mergeMaintenance } from "../lib/maintenance-merge";
 import { remindersForJobs } from "../lib/maintenance-reminders";
 
@@ -241,22 +242,16 @@ class CalendarFeedError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
-async function calendarFeed(path: string, apiKey: string): Promise<unknown> {
-  let response: globalThis.Response;
+// Goes through cohoGet, which waits and retries when COHO says it's busy (429).
+async function calendarFeed(path: string): Promise<unknown> {
   try {
-    response = await fetch(`${COHO_PUBLIC_API}${path}`, { headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` } });
-  } catch {
-    throw new CalendarFeedError("Could not reach the COHO API.", 502);
+    return await cohoGet(path);
+  } catch (error) {
+    const status = error instanceof CohoApiError ? error.status : undefined;
+    if (status === 429) throw new CalendarFeedError("COHO is busy right now. Try again in a minute.", 429);
+    if (!status) throw new CalendarFeedError("Could not reach the COHO API.", 502);
+    throw new CalendarFeedError((error as Error).message, status >= 500 ? 502 : status);
   }
-  const text = await response.text();
-  let payload: unknown = {};
-  try { payload = text ? JSON.parse(text) : {}; } catch { throw new CalendarFeedError("COHO returned an unexpected calendar response.", 502); }
-  if (!response.ok) {
-    const details = asRecord(payload);
-    const error = typeof details.detail === "string" ? details.detail : typeof details.title === "string" ? details.title : `COHO returned HTTP ${response.status}.`;
-    throw new CalendarFeedError(error, response.status >= 500 ? 502 : response.status);
-  }
-  return payload;
 }
 
 router.get("/coho/calendar", async (req, res): Promise<void> => {
@@ -295,10 +290,12 @@ router.get("/coho/calendar", async (req, res): Promise<void> => {
 
   let payloads: unknown[];
   try {
-    payloads = await Promise.all(sources.map((calendarSource) => calendarFeed(`${calendarSource.path}${query}`, apiKey)));
+    payloads = await Promise.all(sources.map((calendarSource) => calendarFeed(`${calendarSource.path}${query}`)));
   } catch (error) {
     const failure = error instanceof CalendarFeedError ? error : new CalendarFeedError("Could not reach the COHO API.", 502);
     req.log.warn({ err: error }, "COHO calendar request failed");
+    // An older copy beats an error while COHO is busy or down.
+    if (cached) { sendParsed(req, res, ListCohoCalendarResponse, { items: cached.items }); return; }
     res.status(failure.status).json({ error: failure.message });
     return;
   }
