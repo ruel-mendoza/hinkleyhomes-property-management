@@ -61,7 +61,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     title: "Messages",
     about: "WhatsApp and Smoobu guest messages in one place, so nothing gets missed.",
     steps: [
-      "Chats waiting for a reply are at the top of WhatsApp, longest wait first. Use Waiting, Main number or Ed's number to narrow the list.",
+      "WhatsApp lists the newest chats first. Use Waiting, Main number or Ed's number to narrow the list.",
       "Each WhatsApp chat shows what they last wrote, with our reply underneath, and a tag for which of our numbers it's on: Main (07418 605601) or Ed's (07732 727119, in blue).",
       "To answer a WhatsApp chat on the main number, click Reply, type your message and click Send. You can only reply here within 24 hours of the guest's last message.",
       "Your WhatsApp reply shows straight away: Sending…, then ✓ Sent, ✓✓ Delivered and ✓✓ Read. If it says Check WhatsApp on the phone, look there before trying again, as it may already have gone.",

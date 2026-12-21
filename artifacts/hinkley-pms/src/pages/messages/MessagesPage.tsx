@@ -79,13 +79,8 @@ const SHOW: Record<Show, { label: string; test: (conversation: WhatsappConversat
 
 function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
   const [show, setShow] = useState<Show>("all");
-  // Chats waiting for an answer first, longest wait at the top; the rest newest first.
-  const waitedAt = (conversation: WhatsappConversation) => Date.parse(conversation.waitingSince ?? conversation.lastMessageAt);
-  const sorted = [...inbox.conversations].sort((a, b) => {
-    const aw = inbox.repliesTracked && a.replyState === "waiting", bw = inbox.repliesTracked && b.replyState === "waiting";
-    return aw !== bw ? (aw ? -1 : 1) : aw ? waitedAt(a) - waitedAt(b) : 0;
-  });
-  const listed = sorted.filter(SHOW[show].test);
+  // The API sends chats newest first; keep that order.
+  const listed = inbox.conversations.filter(SHOW[show].test);
   const options = (Object.keys(SHOW) as Show[]).filter((key) => key !== "waiting" || inbox.repliesTracked).filter((key) => key !== "ed" || inbox.conversations.some(SHOW.ed.test));
   const shown = inbox.conversationCount > inbox.conversations.length ? `the newest ${inbox.conversations.length} of ${inbox.conversationCount} chats` : `${plural(inbox.conversationCount, "chat")}`;
   return (
@@ -93,7 +88,7 @@ function WhatsappPanel({ inbox }: { inbox: Messages["whatsapp"] }) {
       <div className="panel-head">
         <div>
           <div className="panel-title">WhatsApp</div>
-          <div className="panel-caption">Main number and Ed's number. Showing {shown} from the last 30 days{inbox.repliesTracked ? ", waiting chats first" : ""}.{inbox.receiving && !inbox.repliesTracked ? " Replies sent from the phone aren't forwarded yet, so answered conversations aren't marked." : ""}</div>
+          <div className="panel-caption">Main number and Ed's number. Showing {shown} from the last 30 days, newest first.{inbox.receiving && !inbox.repliesTracked ? " Replies sent from the phone aren't forwarded yet, so answered conversations aren't marked." : ""}</div>
         </div>
         <a className="button" href={WHATSAPP_URL} target="_blank" rel="noreferrer">Reply in WhatsApp <ExternalLink size={13} /></a>
       </div>
