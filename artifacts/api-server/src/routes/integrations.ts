@@ -17,6 +17,7 @@ import { parseIntakeReview, recordIntakeReview } from "../lib/intake-reviews";
 import { runIntakeFallback } from "../lib/intake-fallback";
 import { matchIntakeWithXero } from "../lib/bills-in-xero";
 import { runXeroSnapshot } from "../lib/xero-snapshot-run";
+import { runXeroBillWatcher } from "../lib/xero-bill-watcher";
 import { refreshTellerooExport } from "../lib/telleroo-export";
 import { DraftBillsError, runDraftBills } from "../lib/bill-drafts";
 import { checkWhatsappLeads, WhatsappLeadError } from "../lib/whatsapp-leads";
@@ -433,6 +434,14 @@ router.post("/integrations/xero/snapshot", requireSyncKey, async (req, res): Pro
     req.log.error({ err: error }, "Xero snapshot run failed");
     res.status(502).json({ error: "The Xero snapshot couldn't be read." });
   }
+});
+
+// The Xero bill watcher run by the app itself (lib/xero-bill-watcher.ts), hourly 7am-7pm
+// on weekdays from Supabase pg_cron. Skipped (200) until Xero is connected for all companies.
+router.post("/integrations/xero/bill-watcher", requireSyncKey, async (req, res): Promise<void> => {
+  if (!isDatabaseConfigured()) { res.status(503).json({ error: "The database is not configured." }); return; }
+  const result = await runXeroBillWatcher("schedule");
+  res.status(result.status === "failed" ? 502 : 200).json(result);
 });
 
 // Telleroo payments for the group's central database (lib/telleroo-export.ts), rebuilt

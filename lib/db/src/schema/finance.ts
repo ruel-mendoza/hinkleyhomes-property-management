@@ -549,6 +549,14 @@ export const billDraftWritesTable = pgTable(
   ],
 ).enableRLS();
 
+// The Xero bill watcher's memory (lib/xero-bill-watcher.ts), one row (id "default"):
+// { lastRunByTenant, reported, billIndex }, the same shape as the n8n watcher's static data.
+export const xeroWatcherStateTable = pgTable("xero_watcher_state", {
+  id: text("id").primaryKey(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  ...timestamps,
+}).enableRLS();
+
 // One row (id "default"). shadow: n8n only checks each draft against Xero; live: it creates them.
 // Only invoices received on or after start_from are sent (set when switching to live).
 export const billDraftSettingsTable = pgTable(
