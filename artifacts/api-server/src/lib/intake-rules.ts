@@ -458,6 +458,19 @@ const BANK_CHANGE = /\b(bank|account|payment)\s+details\s+(have\s+|has\s+)?(chan
 const PAY_REQUEST = /pro[\s-]?forma|pending\s+(bacs|bank\s+transfer|payment)\s+order|confirm\s+(your\s+order\s+)?by\s+transferring|(awaiting|requires?|required)\s+(your\s+)?payment|please\s+(make|transfer|send)\s+(the\s+|your\s+)?payment|payment\s+(is\s+)?(due|required)\s+(before|prior\s+to)\s+(dispatch|delivery|despatch)|pay\s+by\s+(bacs|bank\s+transfer)/i;
 const BANK_SIGN = /sort\s*code|account\s*(no\b|number)|\bbacs\b|bank\s+transfer|\biban\b/i;
 
+// A card payment already taken (PriceLabs "Your recurring payment ... was successful", 28 Dec 2026):
+// nothing to pay, but the receipt still has to reach Xero, so it goes to review saying what to do.
+// Same rule as n8n "Check invoice".
+const CARD_CHARGED = /\bpayment\b[^.\n]{0,80}\b(was|is)\s+successful|\bsuccessfully\s+charged|\bhas\s+been\s+charged|\bcharged\s+to\s+your\s+(card|payment\s+method)|\bpayment\s+(was\s+)?(taken|processed)\s+successfully/i;
+export function cardCharged(source: Source, docs: ReadDocument[]): { amount: string } | null {
+  const senderName = String(source.from || "").replace(/<[^>]*>/, "").trim().toLowerCase();
+  if (OWN_NAMES.some((o) => senderName.includes(o))) return null;
+  const text = `${source.subject || ""}\n${emailBodyText(docs)}`.replace(/\s+/g, " ");
+  if (!CARD_CHARGED.test(text)) return null;
+  const amtM = text.match(/\b(?:payment|amount)\s+of\s+([£$€]?\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:GBP|USD|EUR))?)/i);
+  return { amount: amtM ? amtM[1].trim() : "" };
+}
+
 function paymentRequest(source: Source, docs: ReadDocument[]): { reference: string; total: number | null } | null {
   const subject = String(source.subject || "");
   let body = "";
@@ -560,8 +573,12 @@ export function checkEmail(input: {
   if (ownNotice || ourSalesInvoice) {
     verdict = "not_invoice";
   } else if (!invoices.length) {
-    const li = linkInvoice(s, docs);
-    if (li) {
+    const cc = cardCharged(s, docs);
+    const li = cc ? null : linkInvoice(s, docs);
+    if (cc) {
+      verdict = "review"; keepUnread = true; sup = senderName;
+      reviewReasons.push({ code: "card_charged", message: `Already paid by card${cc.amount ? ` (${cc.amount})` : ""}, so there's nothing to pay. Download the invoice from the link in the email, send it to Dext and tag the email paid.` });
+    } else if (li) {
       verdict = "review"; linkOnly = true;
       invNo = String(li.invoice_number || ""); sup = senderName;
       reviewReasons.push({ code: "invoice_link_only", message: `The invoice${invNo ? ` ${invNo}` : ""}${li.total !== "" ? ` (total ${li.total})` : ""} is a download link in the email, not an attachment${li.platform ? ` (sent via ${li.platform})` : ""}. Open the link in the email and download the PDF.` });
