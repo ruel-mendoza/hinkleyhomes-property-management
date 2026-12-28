@@ -462,13 +462,28 @@ const BANK_SIGN = /sort\s*code|account\s*(no\b|number)|\bbacs\b|bank\s+transfer|
 // nothing to pay, but the receipt still has to reach Xero, so it goes to review saying what to do.
 // Same rule as n8n "Check invoice".
 const CARD_CHARGED = /\bpayment\b[^.\n]{0,80}\b(was|is)\s+successful|\bsuccessfully\s+charged|\bhas\s+been\s+charged|\bcharged\s+to\s+your\s+(card|payment\s+method)|\bpayment\s+(was\s+)?(taken|processed)\s+successfully/i;
-export function cardCharged(source: Source, docs: ReadDocument[]): { amount: string } | null {
+export function cardCharged(source: Source, docs: ReadDocument[]): { amount: string; total: number | null; currency: string } | null {
   const senderName = String(source.from || "").replace(/<[^>]*>/, "").trim().toLowerCase();
   if (OWN_NAMES.some((o) => senderName.includes(o))) return null;
   const text = `${source.subject || ""}\n${emailBodyText(docs)}`.replace(/\s+/g, " ");
   if (!CARD_CHARGED.test(text)) return null;
   const amtM = text.match(/\b(?:payment|amount)\s+of\s+([£$€]?\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:GBP|USD|EUR))?)/i);
-  return { amount: amtM ? amtM[1].trim() : "" };
+  const amount = amtM ? amtM[1].trim() : "";
+  const currency = /\$|USD/i.test(amount) ? "USD" : /€|EUR/i.test(amount) ? "EUR" : "GBP";
+  return { amount, total: amount ? num(amount.replace(/[^\d.]/g, "")) : null, currency };
+}
+
+// Card receipts have no invoice number, so the app finds them in Xero by supplier and date (28 Dec 2026):
+// a bill from the same supplier dated from 7 days before to 21 days after the email. The one with the
+// same total wins; otherwise it counts only when it's the only one, as Dext may record a $ charge in £.
+// Supplier keys come from bill-checks' supplierKey; a key of 6+ letters may sit inside the other.
+export const CARD_WAIT_DAYS = 7;
+export function findCardBill<B extends { key: string; billDate: string | null; total: number | null }>(card: { keys: string[]; receivedAt: Date; total: number | null }, bills: B[]): B | null {
+  const day = 86_400_000;
+  const from = card.receivedAt.getTime() - 7 * day, to = card.receivedAt.getTime() + 21 * day;
+  const sameSupplier = (k: string) => card.keys.some((c) => c === k || (Math.min(c.length, k.length) >= 6 && (c.includes(k) || k.includes(c))));
+  const fits = bills.filter((b) => b.billDate && Date.parse(b.billDate) >= from && Date.parse(b.billDate) <= to && sameSupplier(b.key));
+  return fits.find((b) => card.total !== null && b.total !== null && Math.abs(b.total - card.total) < 0.005) ?? (fits.length === 1 ? fits[0]! : null);
 }
 
 function paymentRequest(source: Source, docs: ReadDocument[]): { reference: string; total: number | null } | null {
@@ -576,7 +591,7 @@ export function checkEmail(input: {
     const cc = cardCharged(s, docs);
     const li = cc ? null : linkInvoice(s, docs);
     if (cc) {
-      verdict = "review"; keepUnread = true; sup = senderName;
+      verdict = "review"; keepUnread = true; sup = senderName; total = cc.total; currency = cc.currency;
       reviewReasons.push({ code: "card_charged", message: `Already paid by card${cc.amount ? ` (${cc.amount})` : ""}, so there's nothing to pay. Download the invoice from the link in the email, send it to Dext and tag the email paid.` });
     } else if (li) {
       verdict = "review"; linkOnly = true;

@@ -70,6 +70,7 @@ export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }
                     </td>
                     <td className="hh-chk-summary">
                       {review.reasons.map((reason, index) => <small key={`r${index}`} className="hh-fin-sub warn">{reason.message}</small>)}
+                      {review.reasons.some((reason) => reason.code === "card_charged") && <CardInXero since={review.receivedAt ?? review.createdAt} />}
                       {review.issues.map((issue, index) => (
                         <small key={`i${index}`} className="hh-fin-sub">
                           {issue.message}
@@ -92,12 +93,20 @@ export function IntakeReviewsTab({ flash }: { flash: (message: string) => void }
         </section>
       )}
       <TabNote>
-        Sent here by the accounts inbox intake check when it can't be sure it read an invoice right, or when asking the supplier to reissue it would be unsafe. The supplier hasn't been contacted. Once marked done or dismissed, once the invoice is in Xero (same invoice number with the same supplier or total), or once its email is tagged Red, Telleroo or paid in accounts@, it is removed from this list.
+        Sent here by the accounts inbox intake check when it can't be sure it read an invoice right, or when asking the supplier to reissue it would be unsafe. The supplier hasn't been contacted. Once marked done or dismissed, once the invoice is in Xero (same invoice number with the same supplier or total; for a card payment, a bill from that supplier around the same date), or once its email is tagged Red, Telleroo or paid in accounts@, it is removed from this list.
       </TabNote>
 
       {acting && <ReviewModal reviews={acting.reviews} outcome={acting.outcome} onClose={() => setActing(null)} onDone={(message) => { setActing(null); flash(message); }} />}
     </>
   );
+}
+
+// A card receipt leaves this list by itself once Xero has the bill; a week on, it's flagged (same 7 days as Needs attention).
+function CardInXero({ since }: { since: string }) {
+  const days = Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000);
+  return days >= 7
+    ? <small className="hh-fin-sub bad">Still not in Xero after {days} days.</small>
+    : <small className="hh-fin-sub">Not in Xero yet. This clears by itself once Xero has the bill.</small>;
 }
 
 function ReviewModal({ reviews, outcome, onClose, onDone }: { reviews: IntakeReview[]; outcome: IntakeReviewOutcome; onClose: () => void; onDone: (message: string) => void }) {

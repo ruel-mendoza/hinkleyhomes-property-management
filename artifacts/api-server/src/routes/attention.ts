@@ -11,7 +11,8 @@ import {
 } from "@workspace/db";
 import { GetAttentionResponse } from "@workspace/api-zod";
 import { latestReviews } from "../lib/bill-coding";
-import { clearResolvedIntakeReviews } from "../lib/intake-reviews";
+import { clearResolvedIntakeReviews, isCardReceipt } from "../lib/intake-reviews";
+import { CARD_WAIT_DAYS } from "../lib/intake-rules";
 import { fetchComplianceOverview } from "../lib/coho-compliance";
 import { cohoApiKey } from "../lib/integrations-env";
 import { guestChecksFor, guestChecksReceived } from "../lib/guest-checks";
@@ -56,10 +57,16 @@ async function intakeReviews(): Promise<Item[]> {
   // Not worth failing the item over: uncleared reviews just stay counted until next time.
   await clearResolvedIntakeReviews().catch(() => undefined);
   const t = invoiceIntakeReviewsTable;
-  const rows = await getDb().select({ createdAt: t.createdAt, supplier: t.supplierName, sender: t.senderEmail }).from(t).where(eq(t.status, "open")).orderBy(asc(t.createdAt));
+  const rows = await getDb().select({ createdAt: t.createdAt, receivedAt: t.receivedAt, supplier: t.supplierName, sender: t.senderEmail, reasons: t.reasons }).from(t).where(eq(t.status, "open")).orderBy(asc(t.createdAt));
   if (!rows.length) return [];
   const oldest = rows[0];
-  return [{
+  // Card payments already taken but still not in Xero a week on (28 Dec 2026).
+  const lateCards = rows.filter((row) => isCardReceipt(row) && daysAgo(row.receivedAt ?? row.createdAt) >= CARD_WAIT_DAYS);
+  const cards: Item[] = lateCards.length ? [{
+    key: "card_receipts", severity: "warn", label: "Card payments not in Xero after a week", count: lateCards.length, amount: null,
+    detail: `${lateCards[0].supplier || lateCards[0].sender || "card payment"} · send the invoice to Dext`, href: "/bills?tab=review",
+  }] : [];
+  return [...cards, {
     key: "intake_reviews", severity: "warn", label: "Invoices for review", count: rows.length, amount: null,
     detail: `oldest ${daysAgo(oldest.createdAt) ? `${plural(daysAgo(oldest.createdAt), "day")} old` : "from today"}${oldest.supplier || oldest.sender ? ` (${oldest.supplier || oldest.sender})` : ""}`,
     href: "/bills?tab=review",

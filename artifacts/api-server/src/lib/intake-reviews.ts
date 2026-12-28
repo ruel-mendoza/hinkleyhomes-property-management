@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { and, asc, between, eq, inArray, notInArray, sql, type AnyColumn } from "drizzle-orm";
 import {
   auditLogTable,
   billCodingReviewsTable,
@@ -9,6 +9,7 @@ import {
   type InvoiceIntakeReview,
 } from "@workspace/db";
 import { supplierKey } from "./bill-checks";
+import { findCardBill } from "./intake-rules";
 import { logger } from "./logger";
 import { intakeTrackers } from "./pay-run-tracker";
 
@@ -266,8 +267,42 @@ async function clearReviews(): Promise<number> {
       if (bill && (await removeIntakeReview(row, "intake_review.in_xero", { inXero: bill }, { email: null }))) { cleared += 1; inXero.add(row.id); }
     }
   }
+  cleared += await clearCardReceipts(rows.filter((item) => item.status === "open" && !inXero.has(item.id)), inXero);
   cleared += await clearTaggedInAccounts(rows.filter((item) => item.status === "open" && !inXero.has(item.id)));
   if (cleared) logger.info({ cleared }, "Intake reviews cleared");
+  return cleared;
+}
+
+export const isCardReceipt = (row: Pick<InvoiceIntakeReview, "reasons">): boolean => row.reasons.some((reason) => reason.code === "card_charged");
+
+// The supplier as a card receipt names it: the supplier and sender names, and the sender's web
+// address ("pricelabs" from support@pricelabs.co), skipping webmail addresses.
+const WEBMAIL = /^(gmail|googlemail|hotmail|outlook|live|yahoo|icloud|aol|btinternet)$/;
+const cardKeys = (row: InvoiceIntakeReview): string[] => {
+  const domain = (row.senderEmail ?? "").toLowerCase().split("@")[1]?.split(".")[0] ?? "";
+  return [...new Set([row.supplierName, row.senderName, WEBMAIL.test(domain) ? "" : domain].filter((name): name is string => !!name && !name.includes("@")).map(supplierKey).filter((key) => key.length >= 4))];
+};
+
+// Card receipts (28 Dec 2026) have no invoice number: they clear once Xero has a bill from the
+// same supplier around the same date (findCardBill), usually published paid by Dext.
+// shortcut: only bills the daily checks store; a charge coded straight from the bank feed
+// (spend money) isn't seen, so those still need tagging paid or Done.
+async function clearCardReceipts(rows: InvoiceIntakeReview[], inXero: Set<string>): Promise<number> {
+  const cards = rows.filter(isCardReceipt).map((row) => ({ row, keys: cardKeys(row), receivedAt: row.receivedAt ?? row.createdAt, total: row.total === null ? null : Number(row.total) })).filter((card) => card.keys.length);
+  if (!cards.length) return 0;
+  const times = cards.map((card) => card.receivedAt.getTime());
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const h = xeroBillHistoryTable;
+  const history = await getDb()
+    .select({ xeroBillId: h.xeroBillId, company: h.company, supplierName: h.supplierName, billNumber: h.billNumber, billDate: h.billDate, total: h.total, status: h.status })
+    .from(h)
+    .where(and(between(h.billDate, iso(Math.min(...times) - 7 * 86_400_000), iso(Math.max(...times) + 21 * 86_400_000)), notInArray(h.status, ["VOIDED", "DELETED"])));
+  const bills = history.map((bill) => ({ ...bill, key: supplierKey(bill.supplierName), total: bill.total === null ? null : Number(bill.total) }));
+  let cleared = 0;
+  for (const card of cards) {
+    const bill = findCardBill(card, bills);
+    if (bill && (await removeIntakeReview(card.row, "intake_review.in_xero", { inXero: { source: "xero_bill_history", xeroBillId: bill.xeroBillId, company: bill.company, supplierName: bill.supplierName, billNumber: bill.billNumber, total: bill.total, status: bill.status } }, { email: null }))) { cleared += 1; inXero.add(card.row.id); }
+  }
   return cleared;
 }
 
