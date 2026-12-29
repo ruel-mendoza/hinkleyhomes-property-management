@@ -37,7 +37,7 @@ const stubs = {
     };
     let lock = Promise.resolve(); // one transaction at a time, like the advisory lock
     db.transaction = (run) => (lock = lock.then(() => run(db)));
-    export const getDb = () => db; export const getPool = () => { throw new Error("not used"); }; export const isDatabaseConfigured = () => true;`,
+    export const getDb = () => db; export const getPool = () => { throw new Error("not used"); }; export const isDatabaseConfigured = () => true; export const databaseLocation = () => null;`,
 };
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));

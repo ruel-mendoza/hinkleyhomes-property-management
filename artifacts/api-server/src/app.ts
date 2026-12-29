@@ -1,5 +1,4 @@
 import express, { type Express } from "express";
-import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
@@ -8,6 +7,7 @@ import {
   clerkProxyMiddleware,
   getClerkProxyHost,
 } from "./middlewares/clerkProxyMiddleware";
+import { refuseOtherWebsites } from "./middlewares/refuseOtherWebsites";
 import router from "./routes";
 import { logger } from "./lib/logger";
 
@@ -34,7 +34,9 @@ app.use(
 );
 
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
-app.use(cors({ credentials: true, origin: true }));
+// No CORS headers, so browsers don't let other websites read the API. The web app and the
+// public /widget page (embedded as an iframe) are served from the same address as the API.
+app.use(refuseOtherWebsites);
 // Right to rent documents are sent as base64 (up to 10 MB of files); everything else keeps the 100 kB default.
 app.use(/^\/api\/coho\/actions\/[^/]+\/right-to-rent$/, express.json({ limit: "15mb" }));
 // Compliance certificates and inspection photos too (up to 10 MB of files).
