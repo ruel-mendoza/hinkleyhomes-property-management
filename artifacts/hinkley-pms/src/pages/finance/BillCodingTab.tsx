@@ -32,6 +32,7 @@ import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
 import { TabNote } from "./TabNote";
+import { useIsBillApprover } from "./TellerooSend";
 import { CompanyTag } from "./XeroLedger";
 
 // Bill coding: the supplier bills the hourly n8n workflow read from Xero, which
@@ -484,6 +485,7 @@ export function CodingSettingsModal({ onClose, onSaved }: { onClose: () => void;
   const query = useGetBillCodingSettings({ query: { queryKey: getGetBillCodingSettingsQueryKey() } });
   const [form, setForm] = useState<BillCodingSettings | null>(null);
   const [mapText, setMapText] = useState("");
+  const canSwitch = useIsBillApprover();
   const [confirmLive, setConfirmLive] = useState(false);
   useEffect(() => {
     if (query.data && !form) {
@@ -539,7 +541,7 @@ export function CodingSettingsModal({ onClose, onSaved }: { onClose: () => void;
       {!form ? <p className="hh-fin-foot">{query.isError ? `Settings could not be loaded: ${errorText(query.error)}` : "Loading…"}</p> : (
         <>
           <div className="hh-rem-checks">
-            <label><input type="checkbox" checked={form.shadowMode} onChange={(event) => set("shadowMode", event.target.checked)} /> Shadow mode: read and plan only, write nothing to Xero</label>
+            <label><input type="checkbox" checked={form.shadowMode} disabled={!canSwitch} onChange={(event) => set("shadowMode", event.target.checked)} /> Shadow mode: read and plan only, write nothing to Xero{canSwitch ? "" : " (only bill approvers can change this)"}</label>
             {goingLive && (
               <label className="hh-fin-sub warn"><input type="checkbox" checked={confirmLive} onChange={(event) => setConfirmLive(event.target.checked)} /> I understand ready bills will have their property added in Xero, and draft bills may be created in other companies</label>
             )}

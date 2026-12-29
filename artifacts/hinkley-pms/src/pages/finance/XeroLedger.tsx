@@ -9,8 +9,6 @@ import {
   useGetOverdueReport,
   useGetReceivables,
   useRunInvoiceAction,
-  getGetTellerooSendQueryKey,
-  useGetTellerooSend,
   useUpdateInvoiceFollowUp,
   type InvoiceFollowUpOutcome,
   type OverdueItem,
@@ -24,6 +22,7 @@ import { downloadText, formatDate } from "@/services/properties";
 import { TabNote } from "./TabNote";
 import { ReminderBanner, ReminderCell, ReminderSettingsModal, SendReminderModal } from "./ReminderControls";
 import { TellerooFileResult, useTellerooFile } from "./TellerooFile";
+import { useIsBillApprover } from "./TellerooSend";
 import "./finance.css";
 
 // The Xero invoice or bill list shared by "Owed to us" (sales invoices) and
@@ -107,7 +106,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
   const pickKey = (row: PayableBill) => `${row.tenantId}|${row.billId}`;
   const telleroo = useTellerooFile(flash, () => setPicked(new Set()));
   // Only bill approvers can make the Telleroo file.
-  const canPay = useGetTellerooSend({ query: { queryKey: getGetTellerooSendQueryKey(), staleTime: 60_000, enabled: !isInvoices } }).data?.canEdit ?? false;
+  const canPay = useIsBillApprover(!isInvoices);
   // Only ticked bills the filters still show go in the file, so it never holds bills nobody can see.
   const picks = () => (visible as PayableBill[]).filter((row) => row.status === "AUTHORISED" && picked.has(pickKey(row))).map((row) => ({ tenantId: row.tenantId, billId: row.billId }));
 

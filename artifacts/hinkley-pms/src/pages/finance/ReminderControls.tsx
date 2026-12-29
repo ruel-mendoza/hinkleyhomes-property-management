@@ -14,6 +14,7 @@ import {
 import { errorText } from "@/components/action-modals";
 import { ModalShell } from "@/components/properties/ModalShell";
 import { formatDate } from "@/services/properties";
+import { useIsBillApprover } from "./TellerooSend";
 
 // Payment reminders (Phase 2): the app decides who is reminded and when; the n8n
 // workflow "Xero overdue reminders" writes and sends the email (Outlook).
@@ -139,6 +140,7 @@ export function ReminderSettingsModal({ onClose, onSaved }: { onClose: () => voi
   const query = useGetReminderSettings({ query: { queryKey: getGetReminderSettingsQueryKey() } });
   const [form, setForm] = useState<ReminderSettings | null>(null);
   const [stages, setStages] = useState("");
+  const canSwitch = useIsBillApprover();
   useEffect(() => {
     if (query.data && !form) {
       setForm(query.data);
@@ -201,16 +203,16 @@ export function ReminderSettingsModal({ onClose, onSaved }: { onClose: () => voi
         <>
           <div className={`hh-rem-switch ${form.autoEnabled ? "on" : ""}`}>
             <label className="hh-switch">
-              <button type="button" role="switch" aria-checked={form.autoEnabled} onClick={() => set("autoEnabled", !form.autoEnabled)} data-testid="switch-auto-reminders"><span /></button>
+              <button type="button" role="switch" aria-checked={form.autoEnabled} disabled={!canSwitch} onClick={() => set("autoEnabled", !form.autoEnabled)} data-testid="switch-auto-reminders"><span /></button>
               <strong>Automatic follow-up reminders {form.autoEnabled ? "on" : "off"}</strong>
             </label>
-            <p>{form.autoEnabled ? "The workflow emails due reminders every morning." : "No automatic reminders are sent. Staff can still send one from an invoice."}</p>
+            <p>{form.autoEnabled ? "The workflow emails due reminders every morning." : "No automatic reminders are sent. Staff can still send one from an invoice."}{canSwitch ? "" : " Only bill approvers can change this or the mode."}</p>
           </div>
 
           <fieldset className="hh-rem-choices inline">
             <legend className="hh-label">Mode</legend>
-            <label><input type="radio" name="mode" checked={form.mode === "test"} onChange={() => set("mode", "test")} /> <span><strong>Test</strong><small>Everything goes to the internal address below.</small></span></label>
-            <label><input type="radio" name="mode" checked={form.mode === "live"} onChange={() => set("mode", "live")} /> <span><strong>Live</strong><small>Reminders go to customers; the final one copies the internal address.</small></span></label>
+            <label><input type="radio" name="mode" checked={form.mode === "test"} disabled={!canSwitch} onChange={() => set("mode", "test")} /> <span><strong>Test</strong><small>Everything goes to the internal address below.</small></span></label>
+            <label><input type="radio" name="mode" checked={form.mode === "live"} disabled={!canSwitch} onChange={() => set("mode", "live")} /> <span><strong>Live</strong><small>Reminders go to customers; the final one copies the internal address.</small></span></label>
           </fieldset>
 
           <div className="form-grid">

@@ -208,6 +208,7 @@ export function readXeroSnapshotWebhookEnv(): ReminderWebhookEnvResult {
 export function readBillApprovers(): string[] {
   return (read("BILL_APPROVERS") ?? "").split(",").map((email) => email.trim().toLowerCase()).filter((email) => email.includes("@"));
 }
+export const isBillApprover = (email: string | null | undefined) => !!email && readBillApprovers().includes(email.toLowerCase());
 
 // Who may add right to rent checks to COHO from an action (Actions page): a
 // comma-separated list of staff emails in RIGHT_TO_RENT_STAFF. Empty means nobody can.

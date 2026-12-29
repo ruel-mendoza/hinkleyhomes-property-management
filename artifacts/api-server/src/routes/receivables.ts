@@ -21,7 +21,7 @@ import {
   UpdateInvoiceFollowUpResponse,
   UpdateReminderSettingsBody,
 } from "@workspace/api-zod";
-import { cohoApiKey, readReminderWebhookEnv, readXeroGatewayEnv } from "../lib/integrations-env";
+import { cohoApiKey, isBillApprover, readReminderWebhookEnv, readXeroGatewayEnv } from "../lib/integrations-env";
 import { cohoGet } from "../lib/coho-api";
 import { parseXeroDate, xeroGatewayRequest } from "../lib/xero-gateway";
 import { forgetXeroSnapshot, snapshotData } from "../lib/xero-snapshot";
@@ -620,6 +620,14 @@ receivablesRouter.put("/reminders/settings", async (req, res): Promise<void> => 
   }
   if (patch.internalEmail) patch.internalEmail = patch.internalEmail.trim();
   const staff = res.locals.staff as { email?: string } | undefined;
+  // Only approvers switch reminders on or off, or between test and live; anyone can change the other settings.
+  if (!isBillApprover(staff?.email)) {
+    const current = await getReminderSettings(ALL_TENANT_IDS);
+    if ((patch.mode !== undefined && patch.mode !== current.mode) || (patch.autoEnabled !== undefined && patch.autoEnabled !== current.autoEnabled)) {
+      res.status(403).json({ error: "Only the people named in BILL_APPROVERS can switch reminders on or off, or between test and live." });
+      return;
+    }
+  }
   const { before, after } = await saveReminderSettings(patch, staff?.email ?? null, ALL_TENANT_IDS);
   await audit(req, res, "reminder_settings.update", "xero_reminder_settings", after.id, before, after);
   res.json(GetReminderSettingsResponse.parse(await settingsSummary(after)));

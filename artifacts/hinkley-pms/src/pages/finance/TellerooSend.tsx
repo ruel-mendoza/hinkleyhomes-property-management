@@ -78,6 +78,10 @@ export function useTellerooSend(flash: (message: string) => void, onDone: (keepT
   return { status: status.data ?? null, send, sendGroups, pending: mutation.isPending || sendingAll, results, clear: (index: number) => setResults((list) => list.filter((_, i) => i !== index)) };
 }
 
+// Whether this person is a bill approver (BILL_APPROVERS). The server checks it again.
+export const useIsBillApprover = (enabled = true) =>
+  useGetTellerooSend({ query: { queryKey: getGetTellerooSendQueryKey(), staleTime: 60_000, enabled } }).data?.canEdit ?? false;
+
 // Test mode or live, and the switch for approvers.
 export function TellerooSendMode({ flash }: { flash: (message: string) => void }) {
   const queryClient = useQueryClient();

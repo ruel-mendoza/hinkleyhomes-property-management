@@ -342,7 +342,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Other connections shows COHO, Smoobu, Telleroo and the rest. Anything marked Not set up is changed in Replit Secrets by whoever manages the app.",
       "Use Payments and bills and Reminders and pop-ups to change who approves bills, how bills go to Telleroo, draft bills, bill coding and reminders.",
     ],
-    tips: ["Every change here is saved with your name in the audit log."],
+    tips: ["Every change here is saved with your name in the audit log.", "Only bill approvers can switch anything between test and live, or turn automatic reminders on or off."],
   },
   "/owner-statements": {
     title: "Owner statements",
