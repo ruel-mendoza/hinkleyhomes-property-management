@@ -291,7 +291,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         about: "Pay suppliers through Telleroo and follow each pay run until it's paid.",
         steps: [
           "Click New pay run. Four figures sort every unpaid bill: Ready to pay, Approve in Xero (drafts and bills awaiting approval), Needs a check, and Left out. Click one to see those bills and what to do.",
-          "Bills ready to pay and due in the next 7 days are already ticked. Untick any you don't want, tick any others, and read any orange notes (new bank details, or where the invoice and Xero differ).",
+          "Bills ready to pay and due in the next 7 days are already ticked. Untick any you don't want, tick any others, and read any orange notes (such as new bank details or a possible duplicate).",
           "Each bill shows Business or Person: how Telleroo treats the payee. The app picks it (the same as last time for that supplier); click it to change.",
           "Check the total. The app shows what's in Telleroo, what's waiting for approval there, and how much to top up.",
           "Click Send to Telleroo (or Approve and send, if some bills aren't approved in Xero yet: they're approved in the same click). Businesses and people go as two pay runs, waiting for approval in Telleroo. The invoice emails are tagged Red and Telleroo for you.",
@@ -306,6 +306,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "If a pay run shows Failed, open \"Sent from the app\" and click Try again: it can't make the pay run twice. Don't tick its bills again instead.",
           "A bill already in an earlier file can only be paid again after you tick that you've checked it hasn't been paid.",
           "Bank details that two people have checked, or that Telleroo has paid before, are fine. New bank details show an orange warning, even when they match the invoice, because a fake invoice would match too: phone the supplier before approving in Telleroo. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
+          "If a bill's total in Xero isn't the invoice's total, it is held under Needs a check. Open the invoice and correct the bill in Xero. If Xero is right and the app misread the invoice, pay it by hand in Telleroo.",
           "Bills tagged Telleroo, Green or Already Paid are under Left out, so nothing is paid twice. If Xero still shows one unpaid, record the payment in Xero or fix the tag.",
         ],
       },

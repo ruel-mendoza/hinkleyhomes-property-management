@@ -6,7 +6,7 @@ import { receivablesSnapshot } from "../routes/receivables";
 import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
 import { billApprovals } from "./bill-approvals";
-import { clearTrackerCaches, companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type TrackerState } from "./pay-run-tracker";
+import { clearTrackerCaches, companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, totalMismatch, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type InvoiceReading, type TrackerState } from "./pay-run-tracker";
 import { readBillApprovers } from "./integrations-env";
 import { payRunRequestMatcher } from "./pay-run-requests";
 import { paidAccounts, payeeChecks } from "./telleroo-payees";
@@ -157,27 +157,29 @@ type PayContext = Awaited<ReturnType<typeof payContext>>;
 
 export type PayState = "ready" | "verify" | "missing" | "repeat" | "blocked";
 type PayCheck = { state: PayState; reason: string | null; warning: string | null; alertId: string | null; account: string | null; bankMatchesInvoice: boolean; bankKnown: boolean; bank: { recipient: string; accountNo: string; sortCode: string } | null };
-type InvoiceBank = { sortCode: string; accountNo: string } | null | undefined;
 
 // Whether a bill can go in a Telleroo file, from the database alone (the caller checks it in Xero).
 // The bank details used are, in order: verified ones, ones waiting in a Verify
 // alert, the active ones, then the newest on file. Details that differ from the
 // ones printed on the invoice are never paid until someone checks with the
-// supplier. Unverified details are paid (8 Dec 2026) and flagged unless Telleroo has
+// supplier, and nor is a bill whose total in Xero isn't the invoice's (29 Dec 2026).
+// Unverified details are paid (8 Dec 2026) and flagged unless Telleroo has
 // already paid that account (bankKnown). Matching the invoice doesn't clear the flag:
 // the details on file may have been read from that same invoice.
-function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; invoiceBank?: InvoiceBank }, allowRepeat: boolean): PayCheck {
+function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; total: number; reading: InvoiceReading | undefined }, allowRepeat: boolean): PayCheck {
   const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bankMatchesInvoice: false, bankKnown: false, bank: null, ...extra });
   if (bill.amount <= 0) return out("blocked", "Nothing left to pay in Xero.");
   if (bill.amount > PAYMENT_MAX) return out("blocked", "Over Telleroo's £250,000 limit for one payment.");
   const supplierId = ctx.supplierId(bill.contactId, bill.supplier);
-  const invoice = bill.invoiceBank ?? null;
+  const invoice = bill.reading?.bank ?? null;
   const same = (row: SupplierBankDetails) => !!invoice && row.sortCode.replace(/\D/g, "") === invoice.sortCode && row.accountNumber.replace(/\D/g, "") === invoice.accountNo;
   const alert = supplierId ? ctx.alertFor.get(supplierId) : undefined;
   const bank = supplierId ? ctx.verified.get(supplierId) ?? alert?.bank ?? ctx.active.get(supplierId) ?? ctx.latest.get(supplierId) : undefined;
   if (!bank) return out("missing", "No bank details on file for this supplier. Add them under Suppliers.");
   const account = maskAccount(bank);
   if (invoice && !same(bank)) return out("blocked", `The invoice shows ${maskAccount({ sortCode: invoice.sortCode, accountNumber: invoice.accountNo })}, but ${account} is on file. Check with the supplier before paying.`, { account });
+  const mismatch = totalMismatch(bill.total, bill.reading);
+  if (mismatch) return out("blocked", mismatch, { account });
   const sortCode = bank.sortCode.replace(/\D/g, "");
   const accountNo = bank.accountNumber.replace(/\D/g, "");
   if (sortCode.length !== 6 || accountNo.length !== 8) return out("blocked", "Bank details on file aren't a UK sort code and 8-digit account number.", { account });
@@ -242,12 +244,12 @@ export async function payRunCandidates(staffEmail: string | null) {
         const key = keyed[index].key;
         const reading = readings.get(key);
         const track = tracker.byKey.get(key) ?? { state: "unknown" as const, link: null, emails: [] };
-        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, invoiceBank: reading?.bank }, false);
+        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, total: bill.total, reading }, false);
         const xeroStatus = (bill.status === "AUTHORISED" || bill.status === "SUBMITTED" ? bill.status : "DRAFT") as "AUTHORISED" | "SUBMITTED" | "DRAFT";
         const approval = xeroStatus === "AUTHORISED" ? null : approvalOf.get(key);
         return {
           tenantId: bill.tenantId, billId: bill.billId, company: bill.company, supplier: bill.contactName, number: bill.number, dueDate: bill.dueDate, daysOverdue: bill.daysOverdue, amount: bill.amountDue,
-          ...check, tracker: withApproval(track.state, approved.get(key)), approvedInApp: track.state === "not_validated" ? approved.get(key) ?? null : null, checks: [...invoiceChecks(keyed[index], reading, keyed), ...companyMismatch(bill, track, companiesOf)], emailLink: track.link,
+          ...check, tracker: withApproval(track.state, approved.get(key)), approvedInApp: track.state === "not_validated" ? approved.get(key) ?? null : null, checks: [...invoiceChecks(keyed[index], reading, keyed).filter((text) => text !== check.reason), ...companyMismatch(bill, track, companiesOf)], emailLink: track.link,
           xeroStatus, xeroUrl: `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${bill.billId}`,
           approvalBlock: xeroStatus === "AUTHORISED" ? null : approval ? approval.blocks[0] ?? null : "Changed in Xero since the last read. Reload in a minute.",
           requestedBy: requests.forBill(bill),
@@ -359,7 +361,7 @@ export async function checkBillsToPay(input: { bills: { tenantId: string; billId
     const track = withApproval(tracker.byKey.get(key)?.state ?? "unknown", approved.get(key));
     if (track === "paid") { skip("Tagged as paid in accounts@."); continue; }
     if (track === "telleroo" && !repeatOk.has(key)) { skip("Already tagged Telleroo in accounts@.", true); continue; }
-    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID), invoiceBank: readings.get(key)?.bank }, repeatOk.has(key));
+    const check = assess(ctx, { ...base, amount: base.amount, contactId: str(contact.ContactID), total: round(Number(bill.Total) || 0), reading: readings.get(key) }, repeatOk.has(key));
     if (check.reason || !check.bank) { skip(check.reason ?? "No bank details on file for this supplier.", check.state === "repeat"); continue; }
     base.warning = check.warning;
     included.push({ ...base, amount: base.amount, reason: null, reference: reference(base.number), account: check.account, bank: check.bank });

@@ -37,6 +37,32 @@ test("verified bank details aren't flagged as new", async () => {
   assert.equal(included[0].warning, null);
 });
 
+test("a bill whose total isn't the invoice's total is never paid", async () => {
+  world.readings[0].gross = "100";
+  const { included, skipped } = await checkBillsToPay({ ...pick, repeatBills: pick.bills }); // ticking it as checked doesn't lift it
+  assert.equal(included.length, 0);
+  assert.match(skipped[0].reason, /invoice total is £100\.00, but Xero has £120\.00/);
+});
+
+test("a part-paid bill is compared by its total, not by what is left to pay", async () => {
+  world.invoices[0].AmountDue = 50;
+  assert.equal((await checkBillsToPay(pick)).included[0]?.amount, 50);
+});
+
+test("an older reading of a reissued invoice doesn't hold the corrected bill", async () => {
+  world.readings.unshift({ ...world.readings[0], gross: "100" });
+  assert.equal((await checkBillsToPay(pick)).included.length, 1);
+});
+
+test("a bill split across companies is compared with its own part of the invoice", async () => {
+  world.readings[0].gross = "300";
+  const part = (total, xeroInvoiceId) => ({ total, result: { ok: true, xeroInvoiceId } });
+  world.tables.bill_coding_reviews = [{ plans: [part(120, BILL), part(180, "33333333-3333-4333-8333-333333333333")], createdAt: new Date() }];
+  assert.equal((await checkBillsToPay(pick)).included.length, 1);
+  world.tables.bill_coding_reviews[0].plans[0].total = 90;
+  assert.match((await checkBillsToPay(pick)).skipped[0].reason, /invoice total is £90\.00/);
+});
+
 test("two downloads at the same moment don't both hold the bill", async () => {
   const files = await Promise.all([buildTellerooFile(pick), buildTellerooFile(pick)]);
   assert.equal(files.filter((file) => file.csv).length, 1);

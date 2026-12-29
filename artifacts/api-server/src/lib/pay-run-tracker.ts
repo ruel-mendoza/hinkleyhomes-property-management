@@ -1,5 +1,5 @@
-import { inArray, sql } from "drizzle-orm";
-import { companyAliasesTable, getDb, invoiceIntakeChecksTable } from "@workspace/db";
+import { arrayOverlaps, asc, inArray, sql } from "drizzle-orm";
+import { billCodingReviewsTable, companyAliasesTable, getDb, invoiceIntakeChecksTable } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { supplierKey } from "./bill-checks";
 import { readMicrosoftGraphEnv } from "./integrations-env";
@@ -303,14 +303,31 @@ export function companyMismatch(bill: { tenantId: string; company: string }, tra
 // ---- the invoice as the intake check read it ------------------------------
 
 export type InvoiceReading = { total: number | null; creditNote: boolean; bank: { sortCode: string; accountNo: string } | null };
-type ReadingBill = { key: string; number: string | null; supplier: string; total: number };
+type ReadingBill = { key: string; billId: string; number: string | null; supplier: string; total: number };
 
 const digitsOf = (value: unknown) => (typeof value === "string" || typeof value === "number" ? String(value).replace(/\D/g, "") : "");
+
+// Bills the app split across companies hold only part of the invoice, so each is
+// compared with its own part: bill id -> the amount bill coding put in it.
+async function splitTotals(billIds: string[]): Promise<Map<string, number>> {
+  const r = billCodingReviewsTable;
+  const rows = await getDb().select({ plans: r.plans }).from(r).where(arrayOverlaps(r.xeroInvoiceIds, billIds.map((id) => id.toLowerCase()))).orderBy(asc(r.createdAt));
+  const out = new Map<string, number>();
+  for (const { plans } of rows) {
+    if (plans.length < 2) continue;
+    for (const plan of plans) {
+      const id = (plan.result as { xeroInvoiceId?: string | null } | null)?.xeroInvoiceId;
+      if (id) out.set(id.toLowerCase(), Number(plan.total));
+    }
+  }
+  return out;
+}
 
 export async function invoiceReadings(bills: ReadingBill[]): Promise<Map<string, InvoiceReading>> {
   const wanted = new Set(bills.map((bill) => normNumber(bill.number)).filter((number) => number.length >= 3));
   const out = new Map<string, InvoiceReading>();
   if (!wanted.size) return out;
+  const splits = await splitTotals(bills.map((bill) => bill.billId));
   const rows = (await getDb().execute(sql`
     select extraction->>'invoice_number' as number, extraction->'supplier'->>'name' as supplier, extraction->'totals'->>'gross' as gross,
       extraction->>'document_type' as doc_type, extraction->'supplier'->'bank'->>'sort_code' as sort_code, extraction->'supplier'->'bank'->>'account_number' as account_no
@@ -327,10 +344,11 @@ export async function invoiceReadings(bills: ReadingBill[]): Promise<Map<string,
       (!!word && supplierKey(row.supplier ?? "").includes(word)) || (row.gross !== null && Math.abs(Number(row.gross) - bill.total) < 0.01));
     if (!matches.length) continue;
     const withBank = matches.find((row) => digitsOf(row.sort_code).length === 6 && digitsOf(row.account_no).length === 8);
-    const best = withBank ?? matches[0];
+    // A reissued invoice can keep its number: the reading with the bill's total is the one it was entered from.
+    const best = matches.find((row) => row.gross !== null && Math.abs(Number(row.gross) - bill.total) < 0.01) ?? withBank ?? matches[0];
     const gross = best.gross !== null && best.gross !== "" && Number.isFinite(Number(best.gross)) ? Number(best.gross) : null;
     out.set(bill.key, {
-      total: gross, creditNote: best.doc_type === "credit_note",
+      total: splits.get(bill.billId.toLowerCase()) ?? gross, creditNote: best.doc_type === "credit_note",
       bank: withBank ? { sortCode: digitsOf(withBank.sort_code), accountNo: digitsOf(withBank.account_no) } : null,
     });
   }
@@ -339,10 +357,17 @@ export async function invoiceReadings(bills: ReadingBill[]): Promise<Map<string,
 
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 
+// Set when the bill in Xero isn't for the invoice's total. Blocks approving and paying it.
+export function totalMismatch(total: number, reading: InvoiceReading | undefined): string | null {
+  if (reading?.total === null || reading?.total === undefined || Math.abs(reading.total - total) < 0.01) return null;
+  return `The invoice total is ${pounds.format(reading.total)}, but Xero has ${pounds.format(total)}.`;
+}
+
 // Things to look at before paying, from the invoice reading and the other bills.
-export function invoiceChecks(bill: ReadingBill & { billId: string }, reading: InvoiceReading | undefined, others: (ReadingBill & { billId: string })[]): string[] {
+export function invoiceChecks(bill: ReadingBill, reading: InvoiceReading | undefined, others: ReadingBill[]): string[] {
   const checks: string[] = [];
-  if (reading?.total !== null && reading?.total !== undefined && Math.abs(reading.total - bill.total) >= 0.01) checks.push(`The invoice total is ${pounds.format(reading.total)}, but Xero has ${pounds.format(bill.total)}.`);
+  const mismatch = totalMismatch(bill.total, reading);
+  if (mismatch) checks.push(mismatch);
   if (reading?.creditNote) checks.push("The invoice was read as a credit note, not an invoice.");
   const key = supplierKey(bill.supplier);
   const twin = others.find((other) => other.billId !== bill.billId && supplierKey(other.supplier) === key && Math.abs(other.total - bill.total) < 0.01);

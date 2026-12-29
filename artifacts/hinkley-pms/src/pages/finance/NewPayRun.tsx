@@ -175,7 +175,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
             {([
               ["ready", "Ready to pay", toPay.length ? pounds.format(sum(toPay)) : "Approved in Xero", "good"],
               ["approve", "Approve in Xero", toApprove.length ? `${pounds.format(sum(toApprove))} · approved when sent` : "Drafts and bills awaiting approval", "info"],
-              ["check", "Needs a check", "No bank details, or not in Xero", "warn"],
+              ["check", "Needs a check", "Something to fix before paying", "warn"],
               ["out", "Left out", outSummary || "Already paid or in Telleroo", "neutral"],
             ] as const).map(([item, label, detail, tone]) => (
               <button key={item} type="button" className={`hh-fin-tile button-tile ${counts[item] ? tone : ""} ${view === item ? "active" : ""}`} aria-pressed={view === item} onClick={() => setView(item)}>
@@ -314,7 +314,7 @@ function PayRunRules() {
         <li><strong>Only bills in Xero can be paid.</strong> Every unpaid supplier bill in Xero for the five companies is listed: approved, awaiting approval or draft. The list is refreshed from Xero every 30 minutes.</li>
         <li><strong>Ready to pay:</strong> approved in Xero, with bank details on file for the supplier.</li>
         <li><strong>Approve in Xero:</strong> drafts and bills awaiting approval. Ticked ones are approved in Xero when you send, by a named approver.</li>
-        <li><strong>Needs a check:</strong> no bank details, bank details that differ from the invoice, or a payment Telleroo can't take. Invoices tagged Red in accounts@ (including ones added from the Inbox) with no bill in Xero yet are here too. They move up once Dext or someone enters the bill in Xero.</li>
+        <li><strong>Needs a check:</strong> no bank details, bank details or a total that differ from the invoice, or a payment Telleroo can't take. Invoices tagged Red in accounts@ (including ones added from the Inbox) with no bill in Xero yet are here too. They move up once Dext or someone enters the bill in Xero.</li>
         <li><strong>Left out:</strong> the invoice email is tagged paid or Telleroo in accounts@, so nothing is paid twice.</li>
         <li><strong>Ticked for you:</strong> bills ready to pay that are due in the next 7 days or overdue, and bills added from the Inbox. A bill marked Already in a file was in an earlier Telleroo file: tick it only once you've checked it wasn't paid.</li>
       </ul>
