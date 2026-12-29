@@ -268,6 +268,7 @@ export const GetBillApprovalsResponse = zod.object({
   "mode": zod.enum(['shadow', 'live']).describe('shadow (test mode, approvals are only recorded) or live (approved in Xero)'),
   "amountLimit": zod.number().nullable().describe('Bills over this amount can only be approved in Xero; null = no limit'),
   "canApprove": zod.boolean().describe('Whether the signed-in staff member is in BILL_APPROVERS'),
+  "canEditLimit": zod.boolean().describe('Whether the signed-in staff member may change the amount limit (APPROVAL_LIMIT_EDITORS)'),
   "approvers": zod.array(zod.string()),
   "webhookConfigured": zod.boolean().describe('Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)'),
   "asOf": zod.string().describe('When the bills were read from Xero'),
@@ -342,6 +343,7 @@ export const ApproveBillsResponse = zod.object({
   "mode": zod.enum(['shadow', 'live']).describe('shadow (test mode, approvals are only recorded) or live (approved in Xero)'),
   "amountLimit": zod.number().nullable().describe('Bills over this amount can only be approved in Xero; null = no limit'),
   "canApprove": zod.boolean().describe('Whether the signed-in staff member is in BILL_APPROVERS'),
+  "canEditLimit": zod.boolean().describe('Whether the signed-in staff member may change the amount limit (APPROVAL_LIMIT_EDITORS)'),
   "approvers": zod.array(zod.string()),
   "webhookConfigured": zod.boolean().describe('Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)'),
   "asOf": zod.string().describe('When the bills were read from Xero'),
@@ -395,7 +397,7 @@ export const ApproveBillsResponse = zod.object({
 
 
 /**
- * @summary Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+ * @summary Switches approving between test mode and live, and sets the amount limit. Only approvers can switch the mode and only the people in APPROVAL_LIMIT_EDITORS can change the limit. Audit-logged.
  */
 export const updateBillApprovalSettingsBodyAmountLimitMin = 0;
 
@@ -410,6 +412,7 @@ export const UpdateBillApprovalSettingsResponse = zod.object({
   "mode": zod.enum(['shadow', 'live']).describe('shadow (test mode, approvals are only recorded) or live (approved in Xero)'),
   "amountLimit": zod.number().nullable().describe('Bills over this amount can only be approved in Xero; null = no limit'),
   "canApprove": zod.boolean().describe('Whether the signed-in staff member is in BILL_APPROVERS'),
+  "canEditLimit": zod.boolean().describe('Whether the signed-in staff member may change the amount limit (APPROVAL_LIMIT_EDITORS)'),
   "approvers": zod.array(zod.string()),
   "webhookConfigured": zod.boolean().describe('Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL)'),
   "asOf": zod.string().describe('When the bills were read from Xero'),

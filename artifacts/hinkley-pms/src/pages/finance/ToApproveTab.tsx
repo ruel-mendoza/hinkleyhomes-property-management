@@ -74,7 +74,7 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
               {data ? [`${bills.length} ${bills.length === 1 ? "bill" : "bills"} · ${pounds.format(allTotal)}`, `${approvable.length} can be approved`, `Xero read ${when(data.asOf)}`].join(" · ") : "Draft and awaiting-approval bills in Xero, for all five companies"}
             </div>
           </div>
-          {data?.canApprove && <button type="button" className="button" onClick={() => setShowSettings(!showSettings)} aria-expanded={showSettings}><Settings size={14} /> Settings</button>}
+          {(data?.canApprove || data?.canEditLimit) && <button type="button" className="button" onClick={() => setShowSettings(!showSettings)} aria-expanded={showSettings}><Settings size={14} /> Settings</button>}
         </div>
         {data && !live && <p className="hh-npr-note warn">Test mode: approving only records what would happen. Nothing changes in Xero or accounts@.</p>}
         {data && !data.canApprove && <p className="hh-npr-note">{data.approvers.length ? `Only ${data.approvers.join(", ")} can approve bills here.` : "Nobody is set up to approve bills here yet (BILL_APPROVERS in the app's secrets)."} You can still see the list and open each bill in Xero.</p>}
@@ -168,13 +168,13 @@ export function ToApproveTab({ flash }: { flash: (message: string) => void }) {
   );
 }
 
-// Test mode or live, and the amount limit. Approvers only.
+// Test mode or live (approvers), and the amount limit (only the people in APPROVAL_LIMIT_EDITORS).
 export function ApprovalSettings({ data, onSaved }: { data: BillApprovals; onSaved: (next: BillApprovals) => void }) {
   const [mode, setMode] = useState(data.mode);
   const [limit, setLimit] = useState(data.amountLimit === null ? "" : String(data.amountLimit));
   useEffect(() => { setMode(data.mode); setLimit(data.amountLimit === null ? "" : String(data.amountLimit)); }, [data.mode, data.amountLimit]);
   const update = useUpdateBillApprovalSettings({ mutation: { onSuccess: onSaved } });
-  if (!data.canApprove) return null;
+  if (!data.canApprove && !data.canEditLimit) return null;
   const parsed = limit.trim() === "" ? null : Number(limit);
   const invalid = parsed !== null && (!Number.isFinite(parsed) || parsed < 0);
   const changed = mode !== data.mode || parsed !== data.amountLimit;
@@ -182,13 +182,13 @@ export function ApprovalSettings({ data, onSaved }: { data: BillApprovals; onSav
     <section className="panel hh-apr-settings">
       <div className="hh-apr-settings-row">
         <label>Approving
-          <select value={mode} onChange={(event) => setMode(event.target.value as BillApprovals["mode"])} aria-label="Approval mode">
+          <select value={mode} disabled={!data.canApprove} title={data.canApprove ? undefined : "Only bill approvers can change this"} onChange={(event) => setMode(event.target.value as BillApprovals["mode"])} aria-label="Approval mode">
             <option value="shadow">Test mode (nothing changes in Xero)</option>
             <option value="live" disabled={!data.webhookConfigured}>Live (approves in Xero){data.webhookConfigured ? "" : " — set up n8n first"}</option>
           </select>
         </label>
         <label>Approve here up to (£)
-          <input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} placeholder="No limit" aria-label="Approve here up to this amount in pounds; larger bills are approved in Xero" />
+          <input inputMode="decimal" value={limit} disabled={!data.canEditLimit} title={data.canEditLimit ? undefined : "Only the people named to set the limit can change it"} onChange={(event) => setLimit(event.target.value)} placeholder="No limit" aria-label="Approve here up to this amount in pounds; larger bills are approved in Xero" />
         </label>
         <button type="button" className="button" disabled={!changed || invalid || update.isPending} onClick={() => update.mutate({ data: { mode, amountLimit: parsed } })}>{update.isPending ? "Saving…" : "Save"}</button>
       </div>

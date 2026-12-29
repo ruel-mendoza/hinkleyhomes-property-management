@@ -1,7 +1,7 @@
 import { desc, eq, gte, sql } from "drizzle-orm";
 import { auditLogTable, billApprovalSettingsTable, billApprovalsTable, billCodingReviewsTable, getDb, invoiceIntakeChecksTable, type BillApproval } from "@workspace/db";
 import { forgetReceivablesSnapshot, receivablesSnapshot } from "../routes/receivables";
-import { readApproveWebhookEnv, readBillApprovers } from "./integrations-env";
+import { canEditApprovalLimit, readApproveWebhookEnv, readBillApprovers } from "./integrations-env";
 import { logger } from "./logger";
 import { markBillsApproved } from "./xero-snapshot";
 import { companyMismatch, companyTagLookup, invoiceChecks, invoiceReadings, normNumber, tagValidated, trackBills } from "./pay-run-tracker";
@@ -120,7 +120,7 @@ async function listFor(staffEmail: string | null) {
     };
   }).sort((a, b) => Number(a.blocks.length > 0) - Number(b.blocks.length > 0) || (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") || a.supplier.localeCompare(b.supplier));
   return {
-    mode: current.mode as Mode, amountLimit: limit, canApprove: isApprover(staffEmail), approvers: readBillApprovers(),
+    mode: current.mode as Mode, amountLimit: limit, canApprove: isApprover(staffEmail), canEditLimit: canEditApprovalLimit(staffEmail), approvers: readBillApprovers(),
     webhookConfigured: readApproveWebhookEnv().status === "configured",
     asOf: new Date(snapshot.xeroAt).toISOString(), complete: snapshot.complete, trackerError: tracker.error,
     bills, recent: records.map(recordView),
@@ -232,13 +232,18 @@ export async function approveBills(chosen: { tenantId: string; billId: string }[
   return { message, approved, recorded: 0, failed, approvals: await listFor(staff.email) };
 }
 
+// The mode is for approvers and the limit for the people in APPROVAL_LIMIT_EDITORS (29 Dec
+// 2026), who needn't be approvers. The form sends both, so only a real change is checked.
 export async function updateApprovalSettings(input: { mode: Mode; amountLimit: number | null }, staff: Staff, request: RequestInfo) {
-  if (!isApprover(staff.email)) throw new BillApprovalError("Only the people named in BILL_APPROVERS can change approval settings.", 403);
-  if (input.mode === "live" && readApproveWebhookEnv().status !== "configured") throw new BillApprovalError("Set up the n8n Approve bills workflow (N8N_APPROVE_WEBHOOK_URL) before switching to live.");
   const before = await settings();
   const amountLimit = input.amountLimit === null ? null : Math.round(input.amountLimit * 100) / 100;
+  const limitChanged = amountLimit !== (before.amountLimit === null ? null : Number(before.amountLimit));
+  if (!isApprover(staff.email) && !canEditApprovalLimit(staff.email)) throw new BillApprovalError("Only bill approvers can change approval settings.", 403);
+  if (input.mode !== before.mode && !isApprover(staff.email)) throw new BillApprovalError("Only the people named in BILL_APPROVERS can switch approving between test and live.", 403);
+  if (limitChanged && !canEditApprovalLimit(staff.email)) throw new BillApprovalError("Only the people named in APPROVAL_LIMIT_EDITORS can change the approval limit. Reload the page to see the current one.", 403);
+  if (input.mode === "live" && input.mode !== before.mode && readApproveWebhookEnv().status !== "configured") throw new BillApprovalError("Set up the n8n Approve bills workflow (N8N_APPROVE_WEBHOOK_URL) before switching to live.");
   await getDb().update(billApprovalSettingsTable)
-    .set({ mode: input.mode, amountLimit: amountLimit === null ? null : amountLimit.toFixed(2), updatedBy: staff.email, updatedAt: new Date() })
+    .set({ mode: input.mode, ...(limitChanged ? { amountLimit: amountLimit === null ? null : amountLimit.toFixed(2) } : {}), updatedBy: staff.email, updatedAt: new Date() })
     .where(eq(billApprovalSettingsTable.id, SETTINGS_ID));
   await getDb().insert(auditLogTable).values({
     actorEmail: staff.email, actorUserId: staff.userId, action: "bill_approval.settings", tableName: "bill_approval_settings", recordId: SETTINGS_ID,

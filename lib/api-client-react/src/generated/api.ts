@@ -1070,7 +1070,7 @@ export const getUpdateBillApprovalSettingsUrl = () => {
 }
 
 /**
- * @summary Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+ * @summary Switches approving between test mode and live, and sets the amount limit. Only approvers can switch the mode and only the people in APPROVAL_LIMIT_EDITORS can change the limit. Audit-logged.
  */
 export const updateBillApprovalSettings = async (billApprovalSettingsInput: BillApprovalSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<BillApprovals> => {
 
@@ -1136,7 +1136,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type UpdateBillApprovalSettingsMutationVariables = {data: BodyType<BillApprovalSettingsInput>}
 
     /**
- * @summary Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+ * @summary Switches approving between test mode and live, and sets the amount limit. Only approvers can switch the mode and only the people in APPROVAL_LIMIT_EDITORS can change the limit. Audit-logged.
  */
 export const useUpdateBillApprovalSettings = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBillApprovalSettings>>, TError,UpdateBillApprovalSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

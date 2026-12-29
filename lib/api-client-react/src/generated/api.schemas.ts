@@ -1704,6 +1704,8 @@ export interface BillApprovals {
   amountLimit: number | null;
   /** Whether the signed-in staff member is in BILL_APPROVERS */
   canApprove: boolean;
+  /** Whether the signed-in staff member may change the amount limit (APPROVAL_LIMIT_EDITORS) */
+  canEditLimit: boolean;
   approvers: string[];
   /** Whether the n8n Approve bills workflow is set up (N8N_APPROVE_WEBHOOK_URL) */
   webhookConfigured: boolean;

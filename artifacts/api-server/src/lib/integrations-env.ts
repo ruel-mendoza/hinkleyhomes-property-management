@@ -211,6 +211,13 @@ export function readBillApprovers(): string[] {
 }
 export const isBillApprover = (email: string | null | undefined) => !!email && readBillApprovers().includes(email.toLowerCase());
 
+// Who may change the amount limit on approving bills: a comma-separated list of staff
+// emails in APPROVAL_LIMIT_EDITORS. Being an approver isn't enough, so approvers can't
+// lift their own limit. Empty means nobody can.
+export function canEditApprovalLimit(email: string | null | undefined): boolean {
+  return !!email && (read("APPROVAL_LIMIT_EDITORS") ?? "").split(",").map((item) => item.trim().toLowerCase()).filter((item) => item.includes("@")).includes(email.toLowerCase());
+}
+
 // Who may add right to rent checks to COHO from an action (Actions page): a
 // comma-separated list of staff emails in RIGHT_TO_RENT_STAFF. Empty means nobody can.
 export function readRightToRentStaff(): string[] {

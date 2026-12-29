@@ -261,7 +261,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "Approved bills move into New pay run on the Pay runs tab, even when there's no invoice email in accounts@ (it shows who approved it).",
         ],
         tips: [
-          "Only the people named as approvers can approve. In test mode nothing changes in Xero, so it's safe to try.",
+          "Only the people named as approvers can approve, and only the people named to set the limit can change it. In test mode nothing changes in Xero, so it's safe to try.",
           "If a bill changed in Xero after you opened the page, it's skipped. Reload and check it again.",
         ],
       },
@@ -344,7 +344,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Other connections shows COHO, Smoobu, Telleroo and the rest. Anything marked Not set up is changed in Replit Secrets by whoever manages the app.",
       "Use Payments and bills and Reminders and pop-ups to change who approves bills, how bills go to Telleroo, draft bills, bill coding and reminders.",
     ],
-    tips: ["Every change here is saved with your name in the audit log.", "Only bill approvers can switch anything between test and live, or turn automatic reminders on or off."],
+    tips: ["Every change here is saved with your name in the audit log.", "Only bill approvers can switch anything between test and live, or turn automatic reminders on or off. The approval limit can only be changed by the people named to set it."],
   },
   "/owner-statements": {
     title: "Owner statements",

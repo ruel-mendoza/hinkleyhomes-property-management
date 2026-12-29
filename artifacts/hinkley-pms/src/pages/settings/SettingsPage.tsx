@@ -97,7 +97,7 @@ export default function SettingsPage() {
             title="Approving bills"
             caption="Approve supplier bills in Xero from the app (To approve and New pay run)"
             value={<>{mode(a ? a.mode === "live" : undefined)}{a && <span className="st-muted">{a.amountLimit === null ? "No amount limit" : `Up to ${pounds.format(a.amountLimit)}`}</span>}</>}
-            action={a?.canApprove && <button type="button" className="button" onClick={() => setApprovalsOpen((value) => !value)}>{approvalsOpen ? "Close" : "Change"}</button>}
+            action={(a?.canApprove || a?.canEditLimit) && <button type="button" className="button" onClick={() => setApprovalsOpen((value) => !value)}>{approvalsOpen ? "Close" : "Change"}</button>}
           />
           {approvalsOpen && a && <div className="st-inline"><ApprovalSettings data={a} onSaved={(next) => { queryClient.setQueryData(getGetBillApprovalsQueryKey(), next); setApprovalsOpen(false); flash(next.mode === "live" ? "Approving is live: approvals now change Xero." : "Approving is in test mode: nothing changes in Xero."); }} /></div>}
           <Row

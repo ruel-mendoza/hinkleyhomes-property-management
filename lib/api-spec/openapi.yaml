@@ -188,7 +188,7 @@ paths:
     put:
       operationId: updateBillApprovalSettings
       tags: [xero]
-      summary: Switches approving between test mode and live, and sets the amount limit. Approvers only. Audit-logged.
+      summary: Switches approving between test mode and live, and sets the amount limit. Only approvers can switch the mode and only the people in APPROVAL_LIMIT_EDITORS can change the limit. Audit-logged.
       requestBody:
         required: true
         content:
@@ -205,7 +205,7 @@ paths:
         "400":
           description: Invalid settings
         "403":
-          description: Not an approver
+          description: Not allowed to change this setting
   /payments/telleroo-file:
     post:
       operationId: createTellerooFile
@@ -4262,6 +4262,9 @@ components:
         canApprove:
           description: Whether the signed-in staff member is in BILL_APPROVERS
           type: boolean
+        canEditLimit:
+          description: Whether the signed-in staff member may change the amount limit (APPROVAL_LIMIT_EDITORS)
+          type: boolean
         approvers:
           type: array
           items:
@@ -4286,7 +4289,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BillApprovalRecord"
-      required: [mode, amountLimit, canApprove, approvers, webhookConfigured, asOf, complete, trackerError, bills, recent]
+      required: [mode, amountLimit, canApprove, canEditLimit, approvers, webhookConfigured, asOf, complete, trackerError, bills, recent]
     BillToApprove:
       type: object
       properties:
