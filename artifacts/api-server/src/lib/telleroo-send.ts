@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { auditLogTable, getDb, tellerooAccountsTable, tellerooFileBillsTable, tellerooPayRunSendsTable, tellerooSendSettingsTable, type TellerooPayRunSend, type TellerooSendBill, type TellerooSendRejected } from "@workspace/db";
 import { readBillApprovers, readTellerooPayRunWebhookEnv } from "./integrations-env";
-import { checkBillsToPay, reserveBills, tagBillsTelleroo, type BillToPay, type FileBill } from "./telleroo-file";
+import { checkBillsToPay, requirePayRunApprover, reserveBills, tagBillsTelleroo, type BillToPay, type FileBill } from "./telleroo-file";
 
 // Supplier bills > Pay runs > New pay run > Send to Telleroo (7 Dec 2026, step 3
 // of docs/telleroo-plan.md). Instead of downloading the file and uploading it,
@@ -126,6 +126,7 @@ export async function sendTellerooPayRun(
   staff: Staff,
   request: RequestInfo,
 ) {
+  requirePayRunApprover(staff.email);
   const db = getDb();
   const current = await settings();
   const mode = current.mode as Mode;

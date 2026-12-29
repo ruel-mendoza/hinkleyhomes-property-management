@@ -60,7 +60,7 @@ export async function settingsConnections(): Promise<Connection[]> {
   add("openai", "OpenAI", "Reads invoices and rates possible leads", on(!!readLeadRatingEnv().openAiKey, "Key set", "No OpenAI key"));
   add("schedules", "Scheduled jobs", "Lets Supabase run the hourly and daily jobs", on(!!pmsSyncKey(), "Key set", "PMS_SYNC_KEY isn't set (or is too short)"));
   const approvers = readBillApprovers();
-  add("approvers", "Bill approvers", "Who can approve bills, switch modes and connect Xero",
+  add("approvers", "Bill approvers", "Who can approve bills, make pay runs, switch modes and connect Xero",
     approvers.length ? ["ok", approvers.map((email) => email.split("@")[0]).join(", ")] : ["off", "Nobody yet (BILL_APPROVERS)"]);
   return out;
 }

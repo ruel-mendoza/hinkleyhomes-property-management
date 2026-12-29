@@ -223,7 +223,7 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
                             {!approved(bill) && bill.approvalBlock && <small className="hh-fin-sub warn">Can't be approved here: {bill.approvalBlock}</small>}
                             {bill.reason && <small className="hh-fin-sub">{bill.reason}{bill.state === "repeat" ? " Tick it only to pay it again." : ""}</small>}
                             {bill.alertId && <button type="button" className="button hh-npr-verify" onClick={() => setVerifying(bill)}><ShieldCheck size={13} /> {phoneChecked(bill) ? "Approve bank details" : "Phone check"}</button>}
-                            {bill.state === "ready" && bill.bankMatchesInvoice && <small className="hh-fin-sub">Bank details match the invoice.</small>}
+                            {bill.state === "ready" && bill.bankMatchesInvoice && (bill.bankKnown || !bill.alertId) && <small className="hh-fin-sub">Bank details match the invoice.</small>}
                             {bill.state === "ready" && !bill.bankMatchesInvoice && bill.bankKnown && <small className="hh-fin-sub">Telleroo has paid this account before.</small>}
                             {bill.tracker === "not_validated" && <small className="hh-fin-sub">Not tagged Red yet: the invoice email is tagged Red when it's paid here.</small>}
                           </>}
@@ -278,19 +278,20 @@ export function NewPayRun({ balance, flash, onClose }: { balance: TellerooBalanc
           <span><strong>3. Send to Telleroo</strong>, where it waits for approval. {live ? "Nothing is paid until it's approved there." : "Test mode shows what would be sent and sends nothing."}{unapproved.length && approveTest ? " Approving is in test mode, so bills not approved in Xero will be left out." : ""}</span>
           <TellerooSendMode flash={flash} />
         </div>
+        {query.data && !canApprove && <p className="hh-npr-note">{approvers.length ? `Only ${approvers.join(", ")} can send a pay run or download the file.` : "Nobody is set up to make pay runs yet (BILL_APPROVERS)."}</p>}
         <div className="hh-npr-actions">
-          <button type="button" className="button primary" disabled={!chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => void start("send")}>
+          <button type="button" className="button primary" disabled={!canApprove || !chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => void start("send")}>
             <Send size={14} /> {approve.isPending ? "Approving in Xero…" : sender.pending ? "Sending…" : `${unapproved.length ? `Approve ${unapproved.length} and send` : live ? "Send to Telleroo" : "Test send"}`}
           </button>
-          <button type="button" className="button" disabled={!chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => void start("file")} title="Download the Telleroo file to upload by hand instead (you pick Business or Person at upload)">
+          <button type="button" className="button" disabled={!canApprove || !chosen.length || busy || (repeats > 0 && !repeatChecked)} onClick={() => void start("file")} title="Download the Telleroo file to upload by hand instead (you pick Business or Person at upload)">
             <Download size={14} /> {telleroo.pending ? "Checking bills in Xero…" : "Download file"}
           </button>
           <a href={TELLEROO_URL} target="_blank" rel="noreferrer" className="button">Open Telleroo <ArrowUpRight size={13} /></a>
         </div>
       </>}
-      {sender.results.map((result, index) => <TellerooSendResultPanel key={result.send?.id ?? index} result={result} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} onClose={() => sender.clear(index)} />)}
+      {sender.results.map((result, index) => <TellerooSendResultPanel key={result.send?.id ?? index} result={result} pending={sender.pending || !canApprove} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} onClose={() => sender.clear(index)} />)}
       {telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
-      {sender.status && <RecentTellerooSends sends={sender.status.recent} pending={sender.pending} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} />}
+      {sender.status && <RecentTellerooSends sends={sender.status.recent} pending={sender.pending || !canApprove} onRetry={(send) => sender.send([], [], send.payeesType === "PRIVATE" ? "PRIVATE" : "BUSINESS", send.id)} />}
 
       {verifying?.alertId && (
         <VerifyBankModal

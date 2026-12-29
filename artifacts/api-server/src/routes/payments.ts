@@ -116,7 +116,7 @@ router.post("/payments/telleroo-file", async (req, res): Promise<void> => {
     res.json(CreateTellerooFileResponse.parse({ ...file, repeated: undefined }));
   } catch (error) {
     req.log.warn({ err: error }, "Telleroo file could not be made");
-    res.status(error instanceof TellerooFileError ? 400 : 502).json({ error: error instanceof TellerooFileError ? error.message : "Xero couldn't be read to check the bills. Try again in a minute." });
+    res.status(error instanceof TellerooFileError ? error.status : 502).json({ error: error instanceof TellerooFileError ? error.message : "Xero couldn't be read to check the bills. Try again in a minute." });
   }
 });
 
@@ -172,7 +172,7 @@ router.post("/payments/telleroo-send", async (req, res): Promise<void> => {
     res.json(SendTellerooPayRunResponse.parse(await sendTellerooPayRun(body.data, staffOf(res), requestOf(req))));
   } catch (error) {
     if (error instanceof TellerooSendError || error instanceof TellerooFileError) {
-      res.status(error instanceof TellerooSendError ? error.status : 400).json({ error: error.message });
+      res.status(error.status).json({ error: error.message });
       return;
     }
     req.log.warn({ err: error }, "Pay run could not be sent to Telleroo");

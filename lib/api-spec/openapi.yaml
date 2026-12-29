@@ -226,6 +226,8 @@ paths:
                 $ref: "#/components/schemas/TellerooFile"
         "400":
           description: Invalid request
+        "403":
+          description: Not an approver
         "503":
           description: The database or the Xero gateway is not configured
   /payments/telleroo-by-company:
@@ -314,6 +316,8 @@ paths:
                 $ref: "#/components/schemas/TellerooSendResult"
         "400":
           description: Invalid request
+        "403":
+          description: Not an approver
         "503":
           description: The database, the Xero gateway or the n8n workflow is not configured
   /payments/telleroo-send/settings:

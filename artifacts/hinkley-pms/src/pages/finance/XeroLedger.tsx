@@ -9,6 +9,8 @@ import {
   useGetOverdueReport,
   useGetReceivables,
   useRunInvoiceAction,
+  getGetTellerooSendQueryKey,
+  useGetTellerooSend,
   useUpdateInvoiceFollowUp,
   type InvoiceFollowUpOutcome,
   type OverdueItem,
@@ -104,6 +106,8 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const pickKey = (row: PayableBill) => `${row.tenantId}|${row.billId}`;
   const telleroo = useTellerooFile(flash, () => setPicked(new Set()));
+  // Only bill approvers can make the Telleroo file.
+  const canPay = useGetTellerooSend({ query: { queryKey: getGetTellerooSendQueryKey(), staleTime: 60_000, enabled: !isInvoices } }).data?.canEdit ?? false;
   // Only ticked bills the filters still show go in the file, so it never holds bills nobody can see.
   const picks = () => (visible as PayableBill[]).filter((row) => row.status === "AUTHORISED" && picked.has(pickKey(row))).map((row) => ({ tenantId: row.tenantId, billId: row.billId }));
 
@@ -247,7 +251,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
               {ORDERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
             <button type="button" className="button" onClick={exportCsv} disabled={!visible.length} data-testid="button-invoices-export"><Download size={14} /> Export (CSV)</button>
-            {!isInvoices && <button type="button" className="button primary" onClick={() => telleroo.make(picks())} disabled={!picks().length || telleroo.pending} title="Download a pay run file to upload in Telleroo" data-testid="button-telleroo-file"><Download size={14} /> {telleroo.pending ? "Checking bills…" : `Telleroo file${picks().length ? ` (${picks().length})` : ""}`}</button>}
+            {!isInvoices && <button type="button" className="button primary" onClick={() => telleroo.make(picks())} disabled={!canPay || !picks().length || telleroo.pending} title={canPay ? "Download a pay run file to upload in Telleroo" : "Only bill approvers can download the Telleroo file"} data-testid="button-telleroo-file"><Download size={14} /> {telleroo.pending ? "Checking bills…" : `Telleroo file${picks().length ? ` (${picks().length})` : ""}`}</button>}
           </div>
 
           {!isInvoices && telleroo.result && <TellerooFileResult result={telleroo.result} pending={telleroo.pending} onRepeat={(repeat) => telleroo.make(repeat, repeat)} onClose={telleroo.clear} />}
