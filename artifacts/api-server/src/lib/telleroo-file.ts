@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { billApprovalsTable, exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, tellerooPayRunSendsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
@@ -5,7 +6,8 @@ import { receivablesSnapshot } from "../routes/receivables";
 import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
 import { billApprovals } from "./bill-approvals";
-import { companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type TrackerState } from "./pay-run-tracker";
+import { clearTrackerCaches, companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type TrackerState } from "./pay-run-tracker";
+import { readBillApprovers } from "./integrations-env";
 import { payRunRequestMatcher } from "./pay-run-requests";
 import { paidAccounts, payeeChecks } from "./telleroo-payees";
 import { xeroGatewayRequest } from "./xero-gateway";
@@ -88,7 +90,14 @@ const when = (date: Date) => date.toLocaleDateString("en-GB", { day: "numeric", 
 
 export type FileBill = { tenantId: string; billId: string; company: string; supplier: string; number: string | null; amount: number | null; reason: string | null; repeat: boolean; warning: string | null };
 
-export class TellerooFileError extends Error {}
+export class TellerooFileError extends Error {
+  constructor(message: string, public status = 400) { super(message); }
+}
+
+// Only bill approvers make a file or pay run (29 Dec 2026): the file holds suppliers' full bank details.
+export function requirePayRunApprover(email: string | null) {
+  if (!email || !readBillApprovers().includes(email.toLowerCase())) throw new TellerooFileError("Only the people named in BILL_APPROVERS can make a pay run or download the Telleroo file.", 403);
+}
 
 // Re-reads the chosen bills, one gateway call per company (Xero takes up to 100 ids).
 async function readBills(tenantId: string, billIds: string[]): Promise<Map<string, RecordValue>> {
@@ -154,8 +163,9 @@ type InvoiceBank = { sortCode: string; accountNo: string } | null | undefined;
 // The bank details used are, in order: verified ones, ones waiting in a Verify
 // alert, the active ones, then the newest on file. Details that differ from the
 // ones printed on the invoice are never paid until someone checks with the
-// supplier. Unverified details are paid (8 Dec 2026) and flagged unless they
-// match the invoice or Telleroo has already paid that account (bankKnown).
+// supplier. Unverified details are paid (8 Dec 2026) and flagged unless Telleroo has
+// already paid that account (bankKnown). Matching the invoice doesn't clear the flag:
+// the details on file may have been read from that same invoice.
 function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; invoiceBank?: InvoiceBank }, allowRepeat: boolean): PayCheck {
   const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bankMatchesInvoice: false, bankKnown: false, bank: null, ...extra });
   if (bill.amount <= 0) return out("blocked", "Nothing left to pay in Xero.");
@@ -181,7 +191,7 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
   const otherAccount = !!paid && paid.tellerooAccount !== "unknown" && paid.tellerooAccount !== `…${accountNo.slice(-4)}`;
   const warnings = [
     otherAccount ? `Telleroo last paid this supplier to account ${paid!.tellerooAccount}, not …${accountNo.slice(-4)} on file. Check before approving.` : null,
-    !verified && !known && !same(bank) ? "New bank details: Telleroo hasn't paid this account before and nobody has verified it. Check it with the supplier before approving in Telleroo." : null,
+    !verified && !known ? "New bank details: Telleroo hasn't paid this account before and nobody has verified it. Check it with the supplier before approving in Telleroo." : null,
     payeeNameWarning(recipient),
   ].filter(Boolean);
   return out("ready", null, { account, alertId: !verified && alert ? alert.alertId : null, bankMatchesInvoice: same(bank), bankKnown: known, warning: warnings.length ? warnings.join(" ") : null, bank: { recipient, accountNo, sortCode } });
@@ -323,6 +333,8 @@ export async function checkBillsToPay(input: { bills: { tenantId: string; billId
   // 2. What the database knows about each supplier and bill, the invoice as it
   // was read, and the invoice email's tags in accounts@.
   const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
+  // Read the tags fresh: a bill paid by hand may have been tagged since the page was loaded.
+  clearTrackerCaches();
   const [ctx, readings, tracker, approved] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp()]);
   // The accounts@ tags are the only guard for bills already paid through Telleroo by hand, so never pay without them.
   if (tracker.error) throw new TellerooFileError(`${tracker.error} Nothing was paid; try again in a minute.`);
@@ -403,11 +415,13 @@ export async function tagBillsTelleroo(checked: CheckedBills) {
 }
 
 export async function buildTellerooFile(input: { bills: { tenantId: string; billId: string }[]; repeatBills?: { tenantId: string; billId: string }[]; staffEmail: string | null }) {
+  requirePayRunApprover(input.staffEmail);
   const checked = await checkBillsToPay(input);
   const { included, skipped, repeatOk } = checked;
   const stamp0 = new Date();
   const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(stamp0).replace(/[^\d]/g, "").slice(0, 12);
-  const fileName = `telleroo-pay-run-${stamp}.csv`;
+  // Unique, as reserveBills takes rows with the same name as this file's own.
+  const fileName = `telleroo-pay-run-${stamp}-${randomUUID().slice(0, 8)}.csv`;
   await reserveBills(checked, fileName, input.staffEmail);
   const total = round(included.reduce((sum, bill) => sum + bill.amount, 0));
   const tagged = await tagBillsTelleroo(checked);

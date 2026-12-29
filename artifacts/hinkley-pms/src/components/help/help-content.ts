@@ -283,7 +283,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         steps: [
           "Sort by priority to see which bills are most urgent.",
           "Easiest way to pay: go to Pay runs and click New pay run.",
-          "Or tick approved bills here and click Telleroo file.",
+          "Or tick approved bills here and click Telleroo file (bill approvers only).",
         ],
       },
       payruns: {
@@ -298,13 +298,13 @@ export const PAGE_HELP: Record<string, PageHelp> = {
         ],
         tips: [
           "Only bills in Xero can be paid. An invoice added from the Inbox waits under Needs a check (Not in Xero) until Dext or someone enters the bill in Xero; then it moves up and is ticked. Open \"Which bills are listed here?\" in New pay run for the full rules.",
-          "Only the named approvers can approve bills in Xero from here. If an invoice under Needs a check shows Add amount, type the total from the invoice.",
+          "Only the named approvers can send a pay run, download the file or approve bills in Xero from here. If an invoice under Needs a check shows Add amount, type the total from the invoice.",
           "Nothing is paid until someone approves the pay run in Telleroo.",
           "The Telleroo balance panel also shows In Xero: Telleroo's account in Xero. Red means the two differ, usually Telleroo payments not yet matched in Xero. Click it to open Accounts.",
           "Send to Telleroo starts in test mode: it shows what it would send and sends nothing. An approver switches it to live next to the button.",
           "If Telleroo rejects a payment (for example a payee name it doesn't accept), that bill is left out of the pay run and can go in the next one.",
           "A bill already in an earlier file can only be paid again after you tick that you've checked it hasn't been paid.",
-          "Bank details that match the invoice, or that Telleroo has paid before, are fine. New bank details show an orange warning: check them with the supplier before approving in Telleroo. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
+          "Bank details that two people have checked, or that Telleroo has paid before, are fine. New bank details show an orange warning, even when they match the invoice, because a fake invoice would match too: phone the supplier before approving in Telleroo. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
           "Bills tagged Telleroo, Green or Already Paid are under Left out, so nothing is paid twice. If Xero still shows one unpaid, record the payment in Xero or fix the tag.",
         ],
       },
