@@ -5,13 +5,14 @@ import { build } from "esbuild";
 
 // Runs the real server code with stand-ins for the database, Xero and Outlook, so a
 // test reads and changes nothing outside itself. Each test fills in world: tables
-// (rows by table name), mail, invoices (Xero) and readings (invoices as they were read).
+// (rows by table name), mail, invoices (Xero; TenantId limits one to a company) and readings
+// (invoices as they were read). Email changes are kept in world.mailChanges.
 export const world = (globalThis.__world = { tables: {} });
 
 const stubs = {
   "ms-graph": `export const graphGet = async () => ({ value: structuredClone(globalThis.__world.mail ?? []) });
-    export const graphSend = async () => ({}); export const graphUpload = graphSend; export class GraphError extends Error {}`,
-  "xero-gateway": `export const xeroGatewayRequest = async () => ({ ok: true, status: 200, data: { Invoices: globalThis.__world.invoices ?? [] } });
+    export const graphSend = async (method, path, json) => { (globalThis.__world.mailChanges ??= []).push({ method, path, json }); return {}; }; export const graphUpload = graphSend; export class GraphError extends Error {}`,
+  "xero-gateway": `export const xeroGatewayRequest = async ({ tenantId }) => ({ ok: true, status: 200, data: { Invoices: (globalThis.__world.invoices ?? []).filter((item) => !item.TenantId || item.TenantId === tenantId) } });
     export const parseXeroDate = () => null; export class XeroGatewayError extends Error {}`,
   "database": `export * from "@real/schema";
     import { getTableColumns, getTableName } from "drizzle-orm";
@@ -32,7 +33,12 @@ const stubs = {
         return rows((w.tables[getTableName(t)] ?? []).map((row) => (fields ? Object.fromEntries(Object.entries(fields).map(([as, column]) => [as, row[names.get(column)]])) : row)));
       } }),
       execute: async () => ({ rows: w.readings ?? [] }),
-      insert: (t) => ({ values: (v) => { const added = [v].flat().map((r) => ({ id: crypto.randomUUID(), createdAt: new Date(), ...r })); (w.tables[getTableName(t)] ??= []).push(...added); return Object.assign(Promise.resolve(), { returning: async () => added.map((row) => ({ ...row })) }); } }),
+      insert: (t) => ({ values: (v) => { const added = [v].flat().map((r) => ({ id: crypto.randomUUID(), createdAt: new Date(), ...r })); const table = (w.tables[getTableName(t)] ??= []); table.push(...added);
+        const done = (saved) => Object.assign(Promise.resolve(), { returning: async () => saved.map((row) => ({ ...row })) });
+        return Object.assign(done(added), { onConflictDoUpdate: ({ target, set }) => {
+          const names = new Map(Object.entries(getTableColumns(t)).map(([key, column]) => [column, key])), keys = [target].flat().map((column) => names.get(column));
+          return done(added.map((row) => { const old = table.find((item) => item !== row && keys.every((key) => item[key] === row[key])); if (!old) return row; table.splice(table.indexOf(row), 1); return Object.assign(old, set); }));
+        } }); } }),
       update: (t) => ({ set: (v) => ({ where: (condition) => { const found = (w.tables[getTableName(t)] ?? []).filter(meets(t, condition)); for (const row of found) Object.assign(row, v); return { returning: async () => found.map((row) => ({ ...row })) }; } }) }),
     };
     let lock = Promise.resolve(); // one transaction at a time, like the advisory lock
