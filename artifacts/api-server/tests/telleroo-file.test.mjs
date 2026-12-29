@@ -88,9 +88,10 @@ test("only a bill approver can make a file or send a pay run", async () => {
 });
 
 test("a pay run stuck on sending can be tried again once, with the same keys", async (t) => {
-  Object.assign(process.env, { N8N_XERO_GATEWAY_URL: "https://n8n.test/xero", N8N_XERO_GATEWAY_KEY: "k".repeat(32), N8N_TELLEROO_PAYRUN_WEBHOOK_URL: "https://n8n.test/payrun" });
+  Object.assign(process.env, { N8N_XERO_GATEWAY_URL: "https://n8n.test/xero", N8N_XERO_GATEWAY_KEY: "k".repeat(32), N8N_TELLEROO_PAYRUN_KEY: "p".repeat(32), N8N_TELLEROO_PAYRUN_WEBHOOK_URL: "https://n8n.test/payrun" });
   const sent = [];
   t.mock.method(globalThis, "fetch", async (_url, init) => {
+    assert.equal(init.headers["X-Hinkley-Gateway-Key"], "p".repeat(32)); // its own key, not the Xero one
     sent.push(JSON.parse(init.body));
     return new Response(JSON.stringify({ ok: true, status: "submitted", payrunId: "p1", rejected: [] }));
   });
@@ -118,4 +119,25 @@ test("a pay run stuck on sending can be tried again once, with the same keys", a
   assert.equal(sent[0].idempotentKey, `hh-payrun-${id}`);
   assert.equal(sent[0].payments[0].idempotent_key, "hh-first-key");
   assert.equal(row.status, "submitted");
+});
+
+test("a live pay run needs its own n8n key, and says so when n8n refuses it", async (t) => {
+  Object.assign(process.env, { N8N_XERO_GATEWAY_KEY: "k".repeat(32), N8N_TELLEROO_PAYRUN_WEBHOOK_URL: "https://n8n.test/payrun" });
+  const calls = t.mock.method(globalThis, "fetch", async () => new Response("Authorization data is wrong!", { status: 403 })).mock;
+  Object.assign(world.tables, {
+    telleroo_send_settings: [{ id: "default", mode: "live" }],
+    telleroo_accounts: [{ tellerooId: "acc1", name: "Main", currency: "GBP", accountLast4: "0001", balance: "500" }],
+    telleroo_pay_run_sends: [],
+  });
+  const send = () => sendTellerooPayRun({ bills: pick.bills, payeesType: "BUSINESS" }, { email: "test@example.com", userId: null }, { requestId: null, ipAddress: null });
+  for (const key of ["", "short", "k".repeat(32)]) { // missing, too short, the Xero key
+    process.env.N8N_TELLEROO_PAYRUN_KEY = key;
+    await assert.rejects(send(), { status: 503, message: /N8N_TELLEROO_PAYRUN_KEY/ });
+  }
+  assert.equal(calls.callCount(), 0);
+  assert.equal(world.tables.telleroo_file_bills.length + world.tables.telleroo_pay_run_sends.length, 0); // no bill is held up
+
+  process.env.N8N_TELLEROO_PAYRUN_KEY = "p".repeat(32);
+  assert.match((await send()).message, /n8n refused the pay run key/);
+  assert.equal(world.tables.telleroo_pay_run_sends[0].status, "failed"); // so Try again is offered
 });

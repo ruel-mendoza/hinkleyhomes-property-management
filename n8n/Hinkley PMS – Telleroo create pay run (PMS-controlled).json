@@ -18,13 +18,7 @@
         0,
         0
       ],
-      "webhookId": "fca65608-7d9e-41fd-b669-ba8afc18e8bc",
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "uDbyYQyAvs2lagnq",
-          "name": "Header Auth account"
-        }
-      }
+      "webhookId": "fca65608-7d9e-41fd-b669-ba8afc18e8bc"
     },
     {
       "parameters": {
@@ -177,7 +171,7 @@
     },
     {
       "parameters": {
-        "content": "## Telleroo create pay run (PMS-controlled)\nThe PMS sends one pay run from **Supplier bills > Pay runs > New pay run > Send to Telleroo** (live mode only; test mode never calls this).\n1. **Check request** re-checks the payments (pence, 8-digit account, 6-digit sort code, our keys).\n2. **Create pay run**: `POST https://api.telleroo.com/payruns` (form fields, `payments` as JSON). A key used before returns 409 with the original pay run, so a retry never makes a second one.\n3. **Submit for approval**: `PATCH /payruns/{id}`, so it waits for approval in Telleroo. Nothing is paid until someone approves it there.\n4. **Result** replies to the PMS in the same call (one execution per pay run).\nCredentials: **Telleroo (production)** (OAuth2, as in the Telleroo events workflow) on the two HTTP steps, and **Header Auth account** (header `X-Hinkley-Gateway-Key`, value = the Xero gateway key) on the webhook. Put this webhook's production URL in the Replit secret `N8N_TELLEROO_PAYRUN_WEBHOOK_URL`.",
+        "content": "## Telleroo create pay run (PMS-controlled)\nThe PMS sends one pay run from **Supplier bills > Pay runs > New pay run > Send to Telleroo** (live mode only; test mode never calls this).\n1. **Check request** re-checks the payments (pence, 8-digit account, 6-digit sort code, our keys).\n2. **Create pay run**: `POST https://api.telleroo.com/payruns` (form fields, `payments` as JSON). A key used before returns 409 with the original pay run, so a retry never makes a second one.\n3. **Submit for approval**: `PATCH /payruns/{id}`, so it waits for approval in Telleroo. Nothing is paid until someone approves it there.\n4. **Result** replies to the PMS in the same call (one execution per pay run).\nCredentials: **Telleroo (production)** (OAuth2, as in the Telleroo events workflow) on the two HTTP steps, and **Telleroo pay run key** (Header Auth, header `X-Hinkley-Gateway-Key`, value = the Replit secret `N8N_TELLEROO_PAYRUN_KEY`) on the webhook. Never use the Xero gateway key here. Pick it by hand after importing this file. Put this webhook's production URL in the Replit secret `N8N_TELLEROO_PAYRUN_WEBHOOK_URL`.",
         "height": 420,
         "width": 560
       },

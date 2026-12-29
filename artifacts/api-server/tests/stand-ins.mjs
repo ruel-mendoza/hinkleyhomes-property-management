@@ -32,7 +32,7 @@ const stubs = {
         return rows((w.tables[getTableName(t)] ?? []).map((row) => (fields ? Object.fromEntries(Object.entries(fields).map(([as, column]) => [as, row[names.get(column)]])) : row)));
       } }),
       execute: async () => ({ rows: w.readings ?? [] }),
-      insert: (t) => ({ values: async (v) => { (w.tables[getTableName(t)] ??= []).push(...[v].flat().map((r) => ({ id: crypto.randomUUID(), createdAt: new Date(), ...r }))); } }),
+      insert: (t) => ({ values: (v) => { const added = [v].flat().map((r) => ({ id: crypto.randomUUID(), createdAt: new Date(), ...r })); (w.tables[getTableName(t)] ??= []).push(...added); return Object.assign(Promise.resolve(), { returning: async () => added.map((row) => ({ ...row })) }); } }),
       update: (t) => ({ set: (v) => ({ where: (condition) => { const found = (w.tables[getTableName(t)] ?? []).filter(meets(t, condition)); for (const row of found) Object.assign(row, v); return { returning: async () => found.map((row) => ({ ...row })) }; } }) }),
     };
     let lock = Promise.resolve(); // one transaction at a time, like the advisory lock

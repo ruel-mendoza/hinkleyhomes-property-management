@@ -84,7 +84,7 @@ export async function tellerooSendStatus(staffEmail: string | null) {
 
 export async function updateTellerooSendSettings(mode: Mode, staff: Staff, request: RequestInfo) {
   if (!isApprover(staff.email)) throw new TellerooSendError("Only the people named in BILL_APPROVERS can switch Send to Telleroo on or off.", 403);
-  if (mode === "live" && readTellerooPayRunWebhookEnv().status !== "configured") throw new TellerooSendError("Set up the n8n Telleroo create pay run workflow (N8N_TELLEROO_PAYRUN_WEBHOOK_URL) before switching to live.");
+  if (mode === "live" && readTellerooPayRunWebhookEnv().status !== "configured") throw new TellerooSendError(NOT_CONNECTED);
   const before = await settings();
   await getDb().update(tellerooSendSettingsTable).set({ mode, updatedBy: staff.email, updatedAt: new Date() }).where(eq(tellerooSendSettingsTable.id, SETTINGS_ID));
   await getDb().insert(auditLogTable).values({
@@ -100,9 +100,11 @@ type N8nReply = {
   rejected?: { idempotentKey?: string; payeeName?: string; reason?: string }[];
 };
 
+const NOT_CONNECTED = "Send to Telleroo isn't connected to n8n. Add N8N_TELLEROO_PAYRUN_WEBHOOK_URL and N8N_TELLEROO_PAYRUN_KEY (its own key of 32 or more characters, not the Xero gateway's) to the app's secrets.";
+
 async function callN8n(body: unknown): Promise<N8nReply> {
   const env = readTellerooPayRunWebhookEnv();
-  if (env.status !== "configured") throw new TellerooSendError("The n8n Telleroo create pay run workflow isn't set up (N8N_TELLEROO_PAYRUN_WEBHOOK_URL).", 503);
+  if (env.status !== "configured") throw new TellerooSendError(NOT_CONNECTED, 503);
   const response = await fetch(env.url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", "X-Hinkley-Gateway-Key": env.key },
@@ -110,6 +112,7 @@ async function callN8n(body: unknown): Promise<N8nReply> {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const text = await response.text();
+  if (response.status === 401 || response.status === 403) throw new TellerooSendError("n8n refused the pay run key, so nothing reached Telleroo. N8N_TELLEROO_PAYRUN_KEY must match the \"Telleroo pay run key\" credential in n8n. Then use Try again.", 502);
   if (!response.ok) throw new Error(response.status === 404 ? "The n8n Telleroo create pay run workflow isn't active." : `The n8n Telleroo create pay run workflow returned HTTP ${response.status}.`);
   let reply: unknown = null;
   try { reply = text ? JSON.parse(text) : null; } catch { reply = null; }
@@ -135,6 +138,7 @@ export async function sendTellerooPayRun(
   const db = getDb();
   const current = await settings();
   const mode = current.mode as Mode;
+  if (mode === "live" && readTellerooPayRunWebhookEnv().status !== "configured") throw new TellerooSendError(NOT_CONNECTED, 503);
   const t = tellerooPayRunSendsTable;
 
   // A retry re-sends a failed live pay run with the same keys and bills.

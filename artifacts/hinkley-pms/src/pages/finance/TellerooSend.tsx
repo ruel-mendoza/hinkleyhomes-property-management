@@ -101,7 +101,7 @@ export function TellerooSendMode({ flash }: { flash: (message: string) => void }
       <span className={`status ${live ? "paid" : "na"}`}>{live ? "Live" : "Test mode"}</span>
       {status.account && <small className="hh-fin-sub">From {status.account.name ?? "Telleroo"}{status.account.last4 ? ` ····${status.account.last4}` : ""}</small>}
       {status.canEdit && (
-        <button type="button" className="button" disabled={update.isPending || (!live && !status.webhookConfigured)} title={!live && !status.webhookConfigured ? "Set up the n8n Telleroo create pay run workflow first (N8N_TELLEROO_PAYRUN_WEBHOOK_URL)." : undefined} onClick={flip}>
+        <button type="button" className="button" disabled={update.isPending || (!live && !status.webhookConfigured)} title={!live && !status.webhookConfigured ? "Set up the n8n Telleroo create pay run workflow first (N8N_TELLEROO_PAYRUN_WEBHOOK_URL and N8N_TELLEROO_PAYRUN_KEY)." : undefined} onClick={flip}>
           {live ? "Back to test mode" : "Switch to live"}
         </button>
       )}
