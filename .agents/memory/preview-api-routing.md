@@ -7,4 +7,4 @@ In development, proxy `/api` from the PMS Vite server to the API server on port 
 
 **Why:** The signup form's server-side domain check returned `Failed to fetch` from the preview, while the API endpoint itself responded correctly. Testing the endpoint through Vite confirmed the proxy path reaches the API.
 
-**How to apply:** For changes to the PMS preview or API artifact routing, test `POST /api/auth/validate-signup-email` through the Vite server as well as directly against the API.
+**How to apply:** For changes to the PMS preview or API artifact routing, test `GET /api/healthz` through the Vite server as well as directly against the API.

@@ -379,26 +379,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
-  /auth/validate-signup-email:
-    post:
-      operationId: validateSignupEmail
+  /auth/access:
+    get:
+      operationId: getStaffAccess
       tags: [auth]
-      summary: Validate the staff email domain before account creation
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SignupEmailCheckRequest"
+      summary: Whether the signed-in person may use the app. Only answers about the person asking.
       responses:
         "200":
-          description: Whether the email is allowed to register
+          description: They may
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SignupEmailCheckResult"
-        "400":
-          description: Invalid email address
+                $ref: "#/components/schemas/StaffAccess"
+        "401":
+          description: Not signed in
+        "403":
+          description: Signed in with an address that isn't allowed
+        "503":
+          description: The account couldn't be checked
   /coho/status:
     get:
       operationId: getCohoStatus
@@ -6514,21 +6512,12 @@ components:
           type: string
       required:
         - status
-    SignupEmailCheckRequest:
-      type: object
-      properties:
-        email:
-          type: string
-          format: email
-      required: [email]
-    SignupEmailCheckResult:
+    StaffAccess:
       type: object
       properties:
         allowed:
           type: boolean
-        message:
-          type: ["string", "null"]
-      required: [allowed, message]
+      required: [allowed]
     CohoStatus:
       type: object
       properties:

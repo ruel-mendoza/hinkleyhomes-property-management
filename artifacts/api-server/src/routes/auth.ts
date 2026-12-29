@@ -1,29 +1,13 @@
 import { Router, type IRouter } from "express";
-import {
-  ValidateSignupEmailBody,
-  ValidateSignupEmailResponse,
-} from "@workspace/api-zod";
-import {
-  isAllowedStaffEmail,
-  RESTRICTED_EMAIL_MESSAGE,
-} from "../lib/staff-email";
+import { GetStaffAccessResponse } from "@workspace/api-zod";
+import { requireStaffAccess } from "../middlewares/requireStaffAccess";
 
 const router: IRouter = Router();
 
-router.post("/auth/validate-signup-email", (req, res): void => {
-  const body = ValidateSignupEmailBody.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json({ error: "Enter a valid email address." });
-    return;
-  }
-
-  const allowed = isAllowedStaffEmail(body.data.email);
-  res.json(
-    ValidateSignupEmailResponse.parse({
-      allowed,
-      message: allowed ? null : RESTRICTED_EMAIL_MESSAGE,
-    }),
-  );
+// Only says whether the person signed in may use the app (403 if not). Nothing here answers
+// questions about an email address someone types in: that would reveal who is let in.
+router.get("/auth/access", requireStaffAccess, (_req, res): void => {
+  res.json(GetStaffAccessResponse.parse({ allowed: true }));
 });
 
 export default router;

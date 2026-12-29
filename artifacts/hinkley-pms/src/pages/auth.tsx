@@ -16,8 +16,7 @@ import { useSignIn, useSignUp } from "@clerk/react";
 import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { useValidateSignupEmail } from "@workspace/api-client-react";
-import { isAllowedStaffEmail } from "@/lib/staff-email";
+import { isCompanyEmail } from "@/lib/staff-email";
 import {
   Form,
   FormControl,
@@ -182,8 +181,7 @@ const emailSchema = z.object({
   email: z
     .string()
     .trim()
-    .email("Enter a valid email address.")
-    .refine(isAllowedStaffEmail, restrictedEmailMessage),
+    .email("Enter a valid email address."),
 });
 type EmailValues = z.infer<typeof emailSchema>;
 
@@ -218,7 +216,6 @@ export function SignInPage() {
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
   const [email, setEmail] = useState("");
   const [notice, setNotice] = useState("");
-  const validateEmail = useValidateSignupEmail();
   const emailForm = useForm<EmailValues>({
     resolver: zodResolver(emailSchema),
     defaultValues: { email: "" },
@@ -233,8 +230,7 @@ export function SignInPage() {
   });
   const busy =
     signInStatus === "fetching" ||
-    signUpStatus === "fetching" ||
-    validateEmail.isPending;
+    signUpStatus === "fetching";
 
   const navigateToDashboard = ({
     decorateUrl,
@@ -273,24 +269,14 @@ export function SignInPage() {
     setNotice("");
     const address = values.email.trim();
 
-    try {
-      const domainCheck = await validateEmail.mutateAsync({ data: { email: address } });
-      if (!domainCheck.allowed) {
-        emailForm.setError("email", {
-          type: "server",
-          message: domainCheck.message || restrictedEmailMessage,
-        });
-        return;
-      }
-    } catch (error) {
-      setAuthError(errorMessage(error, "We could not check this email. Please try again."));
-      return;
-    }
-
     setEmail(address);
     const result = await sendSignInCode(address);
     if (result === "sent") showCodeStage("signIn");
-    if (result === "new") setStage("name");
+    if (result !== "new") return;
+    // Only company addresses can set up their own account. Someone outside the company needs
+    // an account made for them first; the API decides who gets in either way.
+    if (isCompanyEmail(address)) setStage("name");
+    else emailForm.setError("email", { type: "server", message: restrictedEmailMessage });
   };
 
   const submitName = async (values: NameValues) => {
@@ -504,8 +490,10 @@ export function SignInPage() {
 
 export function AccessRestrictedPage({
   onSignOut,
+  description = restrictedEmailMessage,
 }: {
   onSignOut: () => void;
+  description?: string;
 }) {
   return (
     <AuthLayout page="login">
@@ -513,7 +501,7 @@ export function AccessRestrictedPage({
       <AuthHeading
         eyebrow="ACCESS RESTRICTED"
         title="This staff portal is private"
-        description={restrictedEmailMessage}
+        description={description}
       />
       <button
         className="auth-submit"

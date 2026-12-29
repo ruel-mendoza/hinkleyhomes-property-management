@@ -6,8 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export interface SignupEmailCheckResult {
+export interface StaffAccess {
   allowed: boolean;
-  /** @nullable */
-  message: string | null;
 }

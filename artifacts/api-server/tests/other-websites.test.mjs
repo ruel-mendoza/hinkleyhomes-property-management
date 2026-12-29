@@ -28,3 +28,10 @@ test("the app's own pages, servers and links still get through", async () => {
   assert.equal((await call("/bill-approvals", "POST", {})).status, 401); // a server such as n8n
   assert.equal((await call("/healthz", "GET", { "Sec-Fetch-Site": "cross-site" })).status, 200); // a link from elsewhere
 });
+
+test("nobody can ask which email addresses are let in", async () => {
+  process.env.STAFF_EMAIL_EXCEPTIONS = "outside@example.org";
+  const ask = (email) => fetch(`http://127.0.0.1:${server.address().port}/api/auth/validate-signup-email`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  for (const email of ["outside@example.org", "stranger@example.org"]) assert.equal((await ask(email)).status, 401); // the same answer for both
+  assert.equal((await call("/auth/access", "GET", {})).status, 401); // answers only about whoever is signed in
+});

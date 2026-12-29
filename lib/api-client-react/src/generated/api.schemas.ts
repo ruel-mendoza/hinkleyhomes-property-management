@@ -3473,14 +3473,8 @@ export interface HealthStatus {
   status: string;
 }
 
-export interface SignupEmailCheckRequest {
-  email: string;
-}
-
-export interface SignupEmailCheckResult {
+export interface StaffAccess {
   allowed: boolean;
-  /** @nullable */
-  message: string | null;
 }
 
 export interface CohoStatus {

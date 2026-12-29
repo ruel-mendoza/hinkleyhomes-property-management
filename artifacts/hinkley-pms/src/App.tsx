@@ -22,6 +22,8 @@ import {
   useGetMoneyOverview,
   useListCohoCalendar,
   useListCohoProperties,
+  useGetStaffAccess,
+  getGetStaffAccessQueryKey,
 } from '@workspace/api-client-react';
 import CohoMaintenancePage, { MaintenanceOverviewLink } from '@/pages/coho-maintenance';
 import CalendarPage, { typeLabel as calendarTypeLabel } from '@/pages/calendar';
@@ -63,7 +65,7 @@ import {
   AuthLoadingPage,
   SignInPage,
 } from '@/pages/auth';
-import { isAllowedStaffEmail } from '@/lib/staff-email';
+import { isCompanyEmail } from '@/lib/staff-email';
 
 // Browsers that used the old prototype still hold its demo records under this key.
 const LEGACY_DEMO_STORAGE = 'hinkley-pms-demo-v1';
@@ -250,7 +252,8 @@ function financeRedirectTarget(from: string, search: string): string {
 function FinanceRedirect({ from }: { from: string }) { const search = useSearch(); return <Redirect to={financeRedirectTarget(from, search)} replace />; }
 function HomeRedirect() { const { isLoaded, isSignedIn } = useAuth(); if (!isLoaded) return <AuthLoadingPage />; return isSignedIn ? <Redirect to="/dashboard" /> : <AuthLandingPage />; }
 function SignedOutOnly({ children }: { children: ReactNode }) { const { isLoaded, isSignedIn } = useAuth(); if (!isLoaded) return <AuthLoadingPage />; return isSignedIn ? <Redirect to="/dashboard" /> : <>{children}</>; }
-function ProtectedCRM() { const { isLoaded, isSignedIn } = useAuth(); const { user, isLoaded: userLoaded } = useUser(); const { signOut } = useClerk(); if (!isLoaded || !userLoaded) return <AuthLoadingPage />; if (!isSignedIn) return <Redirect to="/sign-in" />; const email = user?.primaryEmailAddress?.emailAddress ?? ''; if (!isAllowedStaffEmail(email)) return <AccessRestrictedPage onSignOut={() => void signOut({ redirectUrl: basePath || '/' })} />; return <AppShell />; }
+// Company addresses go straight in; for anyone else the API says whether they're let in. The API checks every request either way.
+function ProtectedCRM() { const { isLoaded, isSignedIn } = useAuth(); const { user, isLoaded: userLoaded } = useUser(); const { signOut } = useClerk(); const email = user?.primaryEmailAddress?.emailAddress ?? ''; const outside = !!isSignedIn && userLoaded && !isCompanyEmail(email); const access = useGetStaffAccess({ query: { queryKey: getGetStaffAccessQueryKey(), enabled: outside, staleTime: Infinity, retry: (count, error) => error.status !== 403 && count < 2 } }); if (!isLoaded || !userLoaded) return <AuthLoadingPage />; if (!isSignedIn) return <Redirect to="/sign-in" />; if (outside && access.isPending) return <AuthLoadingPage />; if (outside && !access.data?.allowed) return <AccessRestrictedPage description={access.error && access.error.status !== 403 ? "We couldn't check your access just now. Reload the page to try again." : undefined} onSignOut={() => void signOut({ redirectUrl: basePath || '/' })} />; return <AppShell />; }
 function ClerkQueryClientCacheInvalidator() { const { addListener } = useClerk(); const client = useRef<string | null | undefined>(undefined); useEffect(() => addListener(({ user }) => { const userId = user?.id ?? null; if (client.current !== undefined && client.current !== userId) queryClient.clear(); client.current = userId; }), []); return null; }
 function RoutedErrorBoundary({ children }: { children: ReactNode }) { const [location] = useLocation(); return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>; }
 function Router() { return <RoutedErrorBoundary><Switch><Route path="/" component={HomeRedirect} /><Route path="/sign-in/*?" component={() => <SignedOutOnly><SignInPage /></SignedOutOnly>} /><Route path="/sign-up/*?"><Redirect to="/sign-in" replace /></Route><Route path="/dashboard" component={ProtectedCRM} /><Route path="/calendar" component={ProtectedCRM} /><Route path="/actions" component={ProtectedCRM} /><Route path="/occupancy" component={ProtectedCRM} /><Route path="/stays" component={ProtectedCRM} /><Route path="/checklist" component={ProtectedCRM} /><Route path="/leads" component={ProtectedCRM} /><Route path="/messages" component={ProtectedCRM} /><Route path="/performance" component={ProtectedCRM} /><Route path="/compliance" component={ProtectedCRM} /><Route path="/finance" component={ProtectedCRM} /><Route path="/bank-feed" component={ProtectedCRM} /><Route path="/invoices" component={ProtectedCRM} /><Route path="/checks" component={ProtectedCRM} /><Route path="/rent" component={ProtectedCRM} /><Route path="/receivables" component={ProtectedCRM} /><Route path="/bills" component={ProtectedCRM} /><Route path="/accounts" component={ProtectedCRM} /><Route path="/settings" component={ProtectedCRM} /><Route path="/owner-statements" component={ProtectedCRM} /><Route path="/property-aliases" component={ProtectedCRM} /><Route path="/maintenance" component={ProtectedCRM} /><Route path="/properties" component={ProtectedCRM} /><Route path="/properties/:id" component={ProtectedCRM} /><Route path="/widget" component={ListingsWidget} /><Route component={NotFound} /></Switch></RoutedErrorBoundary>; }

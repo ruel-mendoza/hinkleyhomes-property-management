@@ -4,8 +4,8 @@ export const RESTRICTED_EMAIL_MESSAGE =
 
 // People outside the company let in by their exact address (e.g. the group's
 // bookkeeper), comma-separated in the STAFF_EMAIL_EXCEPTIONS secret, so their
-// personal addresses stay out of the code. The web app reads the same list from
-// VITE_STAFF_EMAIL_EXCEPTIONS.
+// personal addresses stay out of the code. Only the server reads the list: anything
+// built into the web page can be read by anyone.
 export const staffEmailExceptions = (): string[] =>
   (process.env.STAFF_EMAIL_EXCEPTIONS ?? "").split(",").map((value) => value.trim().toLowerCase()).filter((value) => value.includes("@"));
 

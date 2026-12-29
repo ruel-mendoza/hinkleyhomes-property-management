@@ -800,15 +800,10 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * @summary Validate the staff email domain before account creation
+ * @summary Whether the signed-in person may use the app. Only answers about the person asking.
  */
-export const ValidateSignupEmailBody = zod.object({
-  "email": zod.string().email()
-})
-
-export const ValidateSignupEmailResponse = zod.object({
-  "allowed": zod.boolean(),
-  "message": zod.string().nullable()
+export const GetStaffAccessResponse = zod.object({
+  "allowed": zod.boolean()
 })
 
 

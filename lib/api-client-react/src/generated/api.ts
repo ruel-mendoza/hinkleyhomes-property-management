@@ -154,11 +154,10 @@ import type {
   RightToRentCheckResult,
   RightToRentForm,
   SettingsConnections,
-  SignupEmailCheckRequest,
-  SignupEmailCheckResult,
   SmoobuConversation,
   SmoobuReplyRequest,
   SmoobuReplyResult,
+  StaffAccess,
   StayApartment,
   StayApartmentAutoLinkResult,
   StayApartmentLink,
@@ -1820,39 +1819,25 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
 
 
 
-export const getValidateSignupEmailUrl = () => {
+export const getGetStaffAccessUrl = () => {
 
 
 
 
-  return `/api/auth/validate-signup-email`
+  return `/api/auth/access`
 }
 
 /**
- * @summary Validate the staff email domain before account creation
+ * @summary Whether the signed-in person may use the app. Only answers about the person asking.
  */
-export const validateSignupEmail = async (signupEmailCheckRequest: SignupEmailCheckRequest, options?: Parameters<typeof customFetch>[1]): Promise<SignupEmailCheckResult> => {
+export const getStaffAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<StaffAccess> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<SignupEmailCheckResult>(getValidateSignupEmailUrl(),
+  return customFetch<StaffAccess>(getGetStaffAccessUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(signupEmailCheckRequest)
+    method: 'GET'
+
+
   }
 );}
 
@@ -1860,53 +1845,56 @@ return customFetch<SignupEmailCheckResult>(getValidateSignupEmailUrl(),
 
 
 
-export const getValidateSignupEmailMutationKey = () => ['validateSignupEmail'] as const;
-
-export const getValidateSignupEmailMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof validateSignupEmail>>, TError,ValidateSignupEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof validateSignupEmail>>, TError,ValidateSignupEmailMutationVariables, TContext> => {
-
-const mutationKey = getValidateSignupEmailMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof validateSignupEmail>>, ValidateSignupEmailMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  validateSignupEmail(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type ValidateSignupEmailMutationResult = NonNullable<Awaited<ReturnType<typeof validateSignupEmail>>>
-    export type ValidateSignupEmailMutationBody = BodyType<SignupEmailCheckRequest>
-    export type ValidateSignupEmailMutationError = ErrorType<void>
-    export type ValidateSignupEmailMutationVariables = {data: BodyType<SignupEmailCheckRequest>}
-
-    /**
- * @summary Validate the staff email domain before account creation
- */
-export const useValidateSignupEmail = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof validateSignupEmail>>, TError,ValidateSignupEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- ): UseMutationResult<
-        Awaited<ReturnType<typeof validateSignupEmail>>,
-        TError,
-        ValidateSignupEmailMutationVariables,
-        TContext
-      > => {
-      return useMutation(getValidateSignupEmailMutationOptions(options));
+export const getGetStaffAccessQueryKey = () => {
+    return [
+    `/api/auth/access`
+    ] as const;
     }
+
+
+export const getGetStaffAccessQueryOptions = <TData = Awaited<ReturnType<typeof getStaffAccess>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStaffAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStaffAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStaffAccess>>> = ({ signal }) => getStaffAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStaffAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetStaffAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getStaffAccess>>>
+export type GetStaffAccessQueryError = ErrorType<void>
+
+
+/**
+ * @summary Whether the signed-in person may use the app. Only answers about the person asking.
+ */
+
+export function useGetStaffAccess<TData = Awaited<ReturnType<typeof getStaffAccess>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStaffAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetStaffAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetCohoStatusUrl = () => {
 
