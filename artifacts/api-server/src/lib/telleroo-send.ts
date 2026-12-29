@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { auditLogTable, getDb, tellerooAccountsTable, tellerooFileBillsTable, tellerooPayRunSendsTable, tellerooSendSettingsTable, type TellerooPayRunSend, type TellerooSendBill, type TellerooSendRejected } from "@workspace/db";
 import { readBillApprovers, readTellerooPayRunWebhookEnv } from "./integrations-env";
 import { checkBillsToPay, requirePayRunApprover, reserveBills, tagBillsTelleroo, type BillToPay, type FileBill } from "./telleroo-file";
@@ -36,6 +36,10 @@ type Pick = { tenantId: string; billId: string };
 const SETTINGS_ID = "default";
 const RECENT = 8;
 const TIMEOUT_MS = 90_000;
+// Still "sending" after this long means the server stopped mid-send (a send gives up after 90 seconds).
+const STUCK_MS = 10 * 60_000;
+const stuckBefore = () => new Date(Date.now() - STUCK_MS);
+const isStuck = (row: TellerooPayRunSend) => row.status === "sending" && row.updatedAt < stuckBefore();
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const isApprover = (email: string | null | undefined) => !!email && readBillApprovers().includes(email.toLowerCase());
 // The label kept against each bill in telleroo_file_bills, so it counts as "already in a file".
@@ -57,9 +61,10 @@ async function payingAccount() {
 }
 
 const sendView = (row: TellerooPayRunSend) => ({
-  id: row.id, name: row.name, mode: row.mode as Mode, status: row.status as "test" | "sending" | "submitted" | "created" | "failed",
+  id: row.id, name: row.name, mode: row.mode as Mode, status: (isStuck(row) ? "failed" : row.status) as "test" | "sending" | "submitted" | "created" | "failed",
   payeesType: row.payeesType, total: Number(row.total), paymentCount: row.paymentCount, sentBy: row.sentBy, createdAt: row.createdAt.toISOString(),
-  tellerooUrl: row.tellerooUrl, tellerooStatus: row.tellerooStatus, error: row.error,
+  tellerooUrl: row.tellerooUrl, tellerooStatus: row.tellerooStatus,
+  error: isStuck(row) ? "The app stopped before Telleroo answered. It may or may not have reached Telleroo: check there, then use Try again (it can't make the pay run twice)." : row.error,
   rejected: (row.rejected ?? []).map(({ supplier, number, amount, reason }) => ({ supplier, number, amount, reason })),
 });
 
@@ -137,7 +142,7 @@ export async function sendTellerooPayRun(
   if (input.retryOf) {
     [retry] = await db.select().from(t).where(eq(t.id, input.retryOf)).limit(1);
     if (!retry) throw new TellerooSendError("That pay run isn't in the app's records.", 404);
-    if (retry.mode !== "live" || retry.status !== "failed") throw new TellerooSendError("Only a live pay run that failed can be tried again.");
+    if (retry.mode !== "live" || (retry.status !== "failed" && !isStuck(retry))) throw new TellerooSendError("Only a live pay run that failed can be tried again.");
     if (mode !== "live") throw new TellerooSendError("Send to Telleroo is in test mode, so it can't be tried again live.");
   }
   const picks = retry ? retry.bills.map(({ tenantId, billId }) => ({ tenantId, billId })) : input.bills;
@@ -186,9 +191,9 @@ export async function sendTellerooPayRun(
     return done(`Test mode: nothing was sent. Live, this would send ${bills.length} ${bills.length === 1 ? "payment" : "payments"} (${pounds.format(total)}) to Telleroo to wait for approval.`, row!);
   }
 
-  // A retry only goes ahead if it's still failed, so two people pressing Try again can't both send.
+  // A retry only goes ahead if it's still failed or stuck, so two people pressing Try again can't both send.
   const [saved] = retry
-    ? await db.update(t).set({ ...values, status: "sending", error: null, updatedAt: new Date() }).where(and(eq(t.id, id), eq(t.status, "failed"))).returning()
+    ? await db.update(t).set({ ...values, status: "sending", error: null, updatedAt: new Date() }).where(and(eq(t.id, id), or(eq(t.status, "failed"), and(eq(t.status, "sending"), lt(t.updatedAt, stuckBefore()))))).returning()
     : await db.insert(t).values({ id, ...values, status: "sending" }).returning();
   if (!saved) throw new TellerooSendError("Someone is already trying this pay run again. Reload in a minute to see how it went.", 409);
   let reply: N8nReply;

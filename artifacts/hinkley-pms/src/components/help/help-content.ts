@@ -303,6 +303,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
           "The Telleroo balance panel also shows In Xero: Telleroo's account in Xero. Red means the two differ, usually Telleroo payments not yet matched in Xero. Click it to open Accounts.",
           "Send to Telleroo starts in test mode: it shows what it would send and sends nothing. An approver switches it to live next to the button.",
           "If Telleroo rejects a payment (for example a payee name it doesn't accept), that bill is left out of the pay run and can go in the next one.",
+          "If a pay run shows Failed, open \"Sent from the app\" and click Try again: it can't make the pay run twice. Don't tick its bills again instead.",
           "A bill already in an earlier file can only be paid again after you tick that you've checked it hasn't been paid.",
           "Bank details that two people have checked, or that Telleroo has paid before, are fine. New bank details show an orange warning, even when they match the invoice, because a fake invoice would match too: phone the supplier before approving in Telleroo. If they differ from the invoice, the bill is held: phone the supplier on a number you already have.",
           "Bills tagged Telleroo, Green or Already Paid are under Left out, so nothing is paid twice. If Xero still shows one unpaid, record the payment in Xero or fix the tag.",

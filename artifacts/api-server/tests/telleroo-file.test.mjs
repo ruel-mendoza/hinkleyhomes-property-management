@@ -21,8 +21,8 @@ beforeEach(() => {
 });
 
 Object.assign(process.env, { MS_GRAPH_TENANT_ID: "test", MS_GRAPH_CLIENT_ID: "test", MS_GRAPH_CLIENT_SECRET: "test", BILL_APPROVERS: "Test@example.com" });
-const { buildTellerooFile, checkBillsToPay, sendTellerooPayRun, trackBills } = await load("telleroo-file",
-  `export * from "./telleroo-file"; export { sendTellerooPayRun } from "./telleroo-send"; export { trackBills } from "./pay-run-tracker";`);
+const { buildTellerooFile, checkBillsToPay, sendTellerooPayRun, tellerooSendStatus, trackBills } = await load("telleroo-file",
+  `export * from "./telleroo-file"; export { sendTellerooPayRun, tellerooSendStatus } from "./telleroo-send"; export { trackBills } from "./pay-run-tracker";`);
 
 test("unverified bank details are flagged even when the invoice shows the same ones", async () => {
   const { included } = await checkBillsToPay(pick);
@@ -59,4 +59,37 @@ test("only a bill approver can make a file or send a pay run", async () => {
   }
   assert.equal(world.tables.telleroo_file_bills.length, 0);
   assert.ok((await buildTellerooFile(pick)).csv); // an approver still can
+});
+
+test("a pay run stuck on sending can be tried again once, with the same keys", async (t) => {
+  Object.assign(process.env, { N8N_XERO_GATEWAY_URL: "https://n8n.test/xero", N8N_XERO_GATEWAY_KEY: "k".repeat(32), N8N_TELLEROO_PAYRUN_WEBHOOK_URL: "https://n8n.test/payrun" });
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ ok: true, status: "submitted", payrunId: "p1", rejected: [] }));
+  });
+  const id = "22222222-2222-4222-8222-222222222222";
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000);
+  const row = { id, name: "Test run", mode: "live", status: "sending", payeesType: "BUSINESS", total: "120.00", paymentCount: 1, sentBy: "test@example.com", createdAt: ago(60), updatedAt: ago(1),
+    idempotentKey: `hh-payrun-${id}`, bills: [{ tenantId: TENANT, billId: BILL, supplier: "Acme Plumbing Ltd", idempotentKey: "hh-first-key" }], rejected: null, tellerooUrl: null, tellerooStatus: null, error: null };
+  Object.assign(world.tables, {
+    telleroo_send_settings: [{ id: "default", mode: "live" }],
+    telleroo_accounts: [{ tellerooId: "acc1", name: "Main", currency: "GBP", accountLast4: "0001", balance: "500" }],
+    telleroo_pay_run_sends: [row],
+    telleroo_file_bills: [{ id: "f1", xeroTenantId: TENANT, xeroBillId: BILL, supplierName: "Acme Plumbing Ltd", reference: "INV-1001", amount: "120.00", fileName: `Telleroo pay run "Test run" (${id.slice(0, 8)})`, createdAt: ago(60) }],
+  });
+  const retry = () => sendTellerooPayRun({ bills: [], payeesType: "BUSINESS", retryOf: id }, { email: "test@example.com", userId: null }, { requestId: null, ipAddress: null });
+  const shown = async () => (await tellerooSendStatus("test@example.com")).recent[0].status;
+
+  assert.equal(await shown(), "sending"); // a minute in: it may still be going
+  await assert.rejects(retry(), /Only a live pay run that failed/);
+
+  row.updatedAt = ago(11);
+  assert.equal(await shown(), "failed"); // so the page offers Try again
+  const tries = await Promise.allSettled([retry(), retry()]);
+  assert.deepEqual(tries.map((item) => item.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].idempotentKey, `hh-payrun-${id}`);
+  assert.equal(sent[0].payments[0].idempotent_key, "hh-first-key");
+  assert.equal(row.status, "submitted");
 });

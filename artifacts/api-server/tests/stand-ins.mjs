@@ -15,8 +15,17 @@ const stubs = {
     export const parseXeroDate = () => null; export class XeroGatewayError extends Error {}`,
   "database": `export * from "@real/schema";
     import { getTableColumns, getTableName } from "drizzle-orm";
+    import { PgDialect } from "drizzle-orm/pg-core";
     const w = globalThis.__world;
     const rows = (value) => { const q = Promise.resolve(value); for (const m of ["where", "orderBy", "limit", "innerJoin", "leftJoin"]) q[m] = () => q; return q; };
+    // Whether a row meets an update's condition (=, <, and, or), so claims made by a conditional update are tested.
+    const meets = (t, condition) => {
+      const { sql, params } = new PgDialect().sqlToQuery(condition);
+      const names = new Map(Object.entries(getTableColumns(t)).map(([key, column]) => [column.name, key]));
+      const js = sql.replace(/"\\w+"\\."(\\w+)"/g, "v('$1')").replace(/\\$(\\d+)/g, (_, n) => "p[" + (n - 1) + "]").replace(/ = /g, " === ").replace(/ and /g, " && ").replace(/ or /g, " || ");
+      const test = new Function("v", "p", "return " + js);
+      return (row) => test((name) => { const value = row[names.get(name)]; return value instanceof Date ? value.toISOString() : value; }, params);
+    };
     const db = {
       select: (fields) => ({ from: (t) => {
         const names = new Map(Object.entries(getTableColumns(t)).map(([key, column]) => [column, key]));
@@ -24,7 +33,7 @@ const stubs = {
       } }),
       execute: async () => ({ rows: w.readings ?? [] }),
       insert: (t) => ({ values: async (v) => { (w.tables[getTableName(t)] ??= []).push(...[v].flat().map((r) => ({ id: crypto.randomUUID(), createdAt: new Date(), ...r }))); } }),
-      update: (t) => ({ set: (v) => ({ where: () => { const found = w.tables[getTableName(t)] ?? []; for (const row of found) Object.assign(row, v); return { returning: async () => found.map((row) => ({ ...row })) }; } }) }),
+      update: (t) => ({ set: (v) => ({ where: (condition) => { const found = (w.tables[getTableName(t)] ?? []).filter(meets(t, condition)); for (const row of found) Object.assign(row, v); return { returning: async () => found.map((row) => ({ ...row })) }; } }) }),
     };
     let lock = Promise.resolve(); // one transaction at a time, like the advisory lock
     db.transaction = (run) => (lock = lock.then(() => run(db)));
