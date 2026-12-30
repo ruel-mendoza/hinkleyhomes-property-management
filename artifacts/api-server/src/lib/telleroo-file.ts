@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { billApprovalsTable, exceptionQueueTable, getDb, invoiceIntakeChecksTable, supplierBankDetailsTable, suppliersTable, tellerooFileBillsTable, tellerooPayRunSendsTable, type SupplierBankDetails } from "@workspace/db";
 import { COMPANIES } from "../routes/money";
 import { receivablesSnapshot } from "../routes/receivables";

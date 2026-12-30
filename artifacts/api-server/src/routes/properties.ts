@@ -29,7 +29,6 @@ type RecordValue = Record<string, unknown>;
 const asRecord = (value: unknown): RecordValue =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as RecordValue) : {};
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
-const int = (value: unknown): number => (Number.isInteger(value) ? (value as number) : 0);
 const OPEN_STATUSES = ["not_set", "new", "in_progress", "on_hold"] as const;
 
 // UK postcode, normalised to "TA6 4AX". Returns null when it isn't one.

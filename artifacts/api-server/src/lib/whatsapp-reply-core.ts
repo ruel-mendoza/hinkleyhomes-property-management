@@ -52,12 +52,6 @@ export function replyWindow(lastInboundAt: Date | string | null | undefined, now
   return { open: closes > now, closesAt: new Date(closes).toISOString(), msLeft: Math.max(0, closes - now) };
 }
 
-// "Window closes in 3 h" / "in 25 min".
-export function windowLeftText(msLeft: number): string {
-  const minutes = Math.max(1, Math.floor(msLeft / 60_000));
-  return minutes < 60 ? `Window closes in ${minutes} min` : `Window closes in ${Math.floor(minutes / 60)} h`;
-}
-
 // Staff who may send, from the WHATSAPP_REPLY_SENDERS secret: "email=Name, email=Name".
 // The name is what the ops server checks (currently Neha and Ed).
 export function parseSenders(value: string | undefined): Map<string, string> {

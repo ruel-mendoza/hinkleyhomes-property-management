@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildSendRequest, deliveryByMessageId, modeOf, outcomeOf, parseSenders, REASON_MESSAGES, replyAvailability,
-  replyWindow, SendRequestError, sendWithRetry, windowLeftText, withDelivery,
+  replyWindow, SendRequestError, sendWithRetry, withDelivery,
 } from "../src/lib/whatsapp-reply-core.ts";
 
 const MAIN = "447418605601";
@@ -132,8 +132,6 @@ test("the window runs 24 hours from the guest's last message", () => {
   const open = replyWindow(hoursAgo(21), NOW);
   assert.equal(open.open, true);
   assert.equal(open.closesAt, new Date(NOW + 3 * 3_600_000).toISOString());
-  assert.equal(windowLeftText(open.msLeft), "Window closes in 3 h");
-  assert.equal(windowLeftText(25 * 60_000), "Window closes in 25 min");
   assert.equal(replyWindow(hoursAgo(24), NOW).open, false);
   assert.equal(replyWindow(hoursAgo(30), NOW).open, false);
   assert.equal(replyWindow(null, NOW).open, false);
