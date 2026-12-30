@@ -12,7 +12,6 @@ const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GB
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 export const formatPounds = (value: number) => pounds.format(value);
 
-const FREQUENCY: Record<string, string> = { monthly: "pm", weekly: "pw", annually: "pa", quarterly: "per quarter", fortnightly: "per fortnight", "four weekly": "per 4 weeks" };
 const daysSince = (date: string | null) => (date ? Math.floor((Date.now() - Date.parse(`${date}T12:00:00Z`)) / 86_400_000) : 0);
 const propertyLink = (reference: string) => `/properties/${encodeURIComponent(reference)}`;
 

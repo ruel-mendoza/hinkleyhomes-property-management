@@ -15,7 +15,6 @@ import {
   getGetCohoStatusQueryKey,
   getGetMoneyOverviewQueryKey,
   getListCohoCalendarQueryKey,
-  type CohoProperty,
   useGetCohoStatus,
   useGetCompliance,
   useGetFinanceBankFeed,
@@ -130,7 +129,7 @@ function AppShell() {
       </header>
       <main className="content">
         <Switch>
-          <Route path="/dashboard"><Overview profileName={profileName} configured={cohoConfigured} statusLoading={cohoStatusQuery.isLoading} properties={selectedProperty ? [selectedProperty] : cohoProperties} propertiesLoading={cohoPropertiesQuery.isLoading} propertyName={selectedPropertyName} propertyReference={selectedPropertyReference} /></Route>
+          <Route path="/dashboard"><Overview profileName={profileName} configured={cohoConfigured} statusLoading={cohoStatusQuery.isLoading} propertyName={selectedPropertyName} propertyReference={selectedPropertyReference} /></Route>
           <Route path="/calendar"><CalendarPage selectedPropertyReference={selectedPropertyReference} /></Route>
           <Route path="/actions"><ActionsPage selectedPropertyReference={selectedPropertyReference} /></Route>
           <Route path="/occupancy"><OccupancyPage selectedPropertyReference={selectedPropertyReference} /></Route>
@@ -166,7 +165,7 @@ function AppShell() {
 function PageHeader({ title, subtitle, eyebrow, children }: { title: string; subtitle: string; eyebrow?: string; children?: ReactNode }) { return <div className="page-head"><div><div className="eyebrow">{eyebrow || 'Hinkley Homes · Operations'}</div><h1 className="page-title">{title}</h1><p className="page-sub">{subtitle}</p></div><div className="head-actions">{children}</div></div>; }
 function SmallMetric({ label, value, foot, icon, href }: { label: string; value: string; foot: string; icon: ReactNode; href?: string }) { const body = <><div className="metric-top">{label}<span style={{ color: '#559582' }}>{icon}</span></div><div className="metric-value">{value}</div><div className="metric-foot">{foot}</div></>; return href?.startsWith('#') ? <a href={href} className="panel metric-small metric-link">{body}</a> : href ? <Link href={href} className="panel metric-small metric-link">{body}</Link> : <div className="panel metric-small">{body}</div>; }
 
-function Overview({ profileName, configured, statusLoading, properties, propertiesLoading, propertyName, propertyReference }: { profileName: string; configured: boolean; statusLoading: boolean; properties: CohoProperty[]; propertiesLoading: boolean; propertyName: string; propertyReference?: string }) {
+function Overview({ profileName, configured, statusLoading, propertyName, propertyReference }: { profileName: string; configured: boolean; statusLoading: boolean; propertyName: string; propertyReference?: string }) {
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const weekEnd = new Date(todayStart.getTime() + 7 * 86_400_000);

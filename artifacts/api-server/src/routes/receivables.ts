@@ -26,7 +26,6 @@ import { cohoGet } from "../lib/coho-api";
 import { parseXeroDate, xeroGatewayRequest } from "../lib/xero-gateway";
 import { forgetXeroSnapshot, snapshotData } from "../lib/xero-snapshot";
 import {
-  AUTOMATIC_AUTHOR,
   contactEmail,
   decideReminder,
   getReminderSettings,

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import {
   getDb,
   xeroInvoiceRemindersTable,
@@ -170,16 +170,6 @@ export async function remindersFor(invoiceIds: string[]): Promise<Map<string, Xe
 export async function logReminder(entry: typeof xeroInvoiceRemindersTable.$inferInsert) {
   const [row] = await getDb().insert(xeroInvoiceRemindersTable).values(entry).returning();
   return row;
-}
-
-export async function lastReminder(tenantId: string, invoiceId: string) {
-  const [row] = await getDb()
-    .select()
-    .from(xeroInvoiceRemindersTable)
-    .where(and(eq(xeroInvoiceRemindersTable.xeroTenantId, tenantId), eq(xeroInvoiceRemindersTable.xeroInvoiceId, invoiceId)))
-    .orderBy(desc(xeroInvoiceRemindersTable.sentAt))
-    .limit(1);
-  return row ?? null;
 }
 
 // --- Decision ---------------------------------------------------------------------------
