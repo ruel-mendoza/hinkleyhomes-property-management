@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import {
   cohoActionsTable,
   exceptionQueueTable,
@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { GetAttentionResponse } from "@workspace/api-zod";
 import { latestReviews } from "../lib/bill-coding";
+import { actionOverdue, openAction } from "../lib/coho-actions-sync";
 import { clearResolvedIntakeReviews, isCardReceipt } from "../lib/intake-reviews";
 import { CARD_WAIT_DAYS } from "../lib/intake-rules";
 import { fetchComplianceOverview } from "../lib/coho-compliance";
@@ -103,11 +104,7 @@ async function cohoActions(propertyReference: string | undefined): Promise<Item[
   const rows = await getDb()
     .select({ category: t.category, propertyName: t.propertyName, dueDate: t.dueDate })
     .from(t)
-    .where(and(
-      ne(t.status, "completed"), eq(t.archived, false), eq(t.snoozed, false), isNull(t.removedFromCohoAt),
-      or(eq(t.overdue, true), lt(t.dueDate, new Date())),
-      propertyReference ? eq(t.cohoPropertyReference, propertyReference) : undefined,
-    ))
+    .where(and(openAction, actionOverdue, propertyReference ? eq(t.cohoPropertyReference, propertyReference) : undefined))
     .orderBy(asc(t.dueDate));
   // Repair reminders show on the Maintenance page next to their job, so they get their own line.
   const oldestDetail = (list: typeof rows) => {
@@ -118,7 +115,7 @@ async function cohoActions(propertyReference: string | undefined): Promise<Item[
   const others = rows.filter((row) => row.category !== "maintenance");
   const items: Item[] = [];
   if (repairs.length) items.push({ key: "maintenance_reminders", severity: "warn", label: "Repair reminders overdue", count: repairs.length, amount: null, detail: oldestDetail(repairs), href: "/maintenance" });
-  if (others.length) items.push({ key: "coho_actions", severity: "info", label: "COHO actions overdue", count: others.length, amount: null, detail: oldestDetail(others), href: "/actions" });
+  if (others.length) items.push({ key: "coho_actions", severity: "info", label: "COHO actions overdue", count: others.length, amount: null, detail: oldestDetail(others), href: "/actions?due=overdue" });
   return items;
 }
 

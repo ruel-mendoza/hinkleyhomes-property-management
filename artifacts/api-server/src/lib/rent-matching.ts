@@ -181,6 +181,13 @@ export function matchReason(arrear: OverdueTenancy, line: BankLine): string {
   return `${what}, received ${when}.`;
 }
 
+// Where the Rent bank feed starts: the 1st of the month 11 months ago. The cache below holds one
+// window, so every caller must use this or they each throw away the other's read.
+export function feedStart(today: string) {
+  const [year, month] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 12, 1)).toISOString().slice(0, 10);
+}
+
 // One cached read of the feed and arrears, shared by the bank feed page and the overview.
 const CACHE_MS = 15 * 60_000;
 let cache: { at: number; key: string; lines: BankLine[]; arrears: OverdueTenancy[] } | null = null;

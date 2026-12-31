@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, isNull, like, sql } from "drizzle-orm";
+import { and, eq, isNull, like, ne, sql } from "drizzle-orm";
 import { cohoActionsTable, getDb, integrationSyncRunsTable, type CohoAction, type InsertCohoAction } from "@workspace/db";
 import { cohoGet } from "./coho-api";
 import { logger } from "./logger";
@@ -7,6 +7,19 @@ import { logger } from "./logger";
 // Mirrors every COHO action into Supabase (coho_actions). COHO has no webhooks,
 // so new and changed actions are picked up by running this regularly: from the
 // Actions page, the "Sync now" button, and the n8n schedule.
+
+// COHO raises an "Add Item" reminder for every compliance record a property is missing or due
+// (fire tests, EPC, EICR, gas, PAT, licence...). The Compliance page already lists those, so the
+// Actions list leaves them out. Rent review and Right to Rent reminders are real tasks and stay,
+// and so does an action with no type name (hence the coalesce).
+const t0 = cohoActionsTable;
+export const complianceReminder = sql`coalesce(${t0.typeName} ilike '% add item' and ${t0.typeName} not ilike 'rent review%' and ${t0.typeName} not ilike 'right to rent%', false)`;
+export const ukDay = sql`(now() at time zone 'Europe/London')::date`;
+export const dueDay = sql`(${t0.dueDate} at time zone 'Europe/London')::date`;
+// Due before today in the UK: an action due today isn't overdue yet.
+export const actionOverdue = sql`${dueDay} < ${ukDay}`;
+// The open actions the Actions page lists (it also leaves out category maintenance), so counts elsewhere agree with it.
+export const openAction = and(ne(t0.status, "completed"), eq(t0.archived, false), eq(t0.snoozed, false), isNull(t0.removedFromCohoAt), sql`not ${complianceReminder}`)!;
 
 export type SyncTrigger = "manual" | "page-open" | "schedule";
 export type CohoActionSyncResult = {

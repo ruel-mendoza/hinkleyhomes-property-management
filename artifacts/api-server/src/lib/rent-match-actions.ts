@@ -3,7 +3,7 @@ import { auditLogTable, getDb, integrationSyncRunsTable, rentMatchActionsTable }
 import { CohoApiError, cohoRequest } from "./coho-api";
 import { refreshCohoAction } from "./coho-actions-sync";
 import { logger } from "./logger";
-import { matchReason, rentMatchingData, suggestPayments, ukToday, type BankLine, type OverdueTenancy } from "./rent-matching";
+import { feedStart, matchReason, rentMatchingData, suggestPayments, ukToday, type BankLine, type OverdueTenancy } from "./rent-matching";
 
 // Tells staff in COHO that rent is ready to match. For each bank line the Rent
 // bank feed suggests as an overdue rent payment, a custom COHO action is raised
@@ -29,12 +29,6 @@ const TRIGGER_PREFIX = "rent-match-actions:";
 const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const longDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const formatDate = (date: string) => longDate.format(new Date(`${date}T12:00:00Z`));
-
-// Same window as the Rent bank feed (the 1st of the month 11 months ago), so both share one COHO read.
-function feedStart(today: string) {
-  const [year, month] = today.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 12, 1)).toISOString().slice(0, 10);
-}
 
 function actionText(line: BankLine, arrear: OverdueTenancy) {
   const where = [arrear.propertyName, arrear.roomName].filter(Boolean).join(", ");

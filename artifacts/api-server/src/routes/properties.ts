@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
   auditLogTable,
   buildingPropertiesTable,
@@ -22,6 +22,7 @@ import {
 } from "@workspace/api-zod";
 import { cohoApiKey } from "../lib/integrations-env";
 import { CohoApiError, cohoGet } from "../lib/coho-api";
+import { openAction } from "../lib/coho-actions-sync";
 import { fetchCohoProperties, type CohoPropertyRow } from "../lib/coho-properties";
 import { complianceFor, fetchComplianceBuckets, fetchPropertyRecords, requiredItems, type ComplianceBuckets } from "../lib/coho-compliance";
 
@@ -29,7 +30,6 @@ type RecordValue = Record<string, unknown>;
 const asRecord = (value: unknown): RecordValue =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as RecordValue) : {};
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
-const OPEN_STATUSES = ["not_set", "new", "in_progress", "on_hold"] as const;
 
 // UK postcode, normalised to "TA6 4AX". Returns null when it isn't one.
 export function normalisePostcode(value: string): string | null {
@@ -95,7 +95,7 @@ propertiesRouter.get("/properties", async (req, res): Promise<void> => {
     db
       .select({ reference: t.cohoPropertyReference, count: sql<number>`count(*)::int` })
       .from(t)
-      .where(and(inArray(t.status, [...OPEN_STATUSES]), ne(t.category, "maintenance"), eq(t.archived, false), eq(t.snoozed, false), isNull(t.removedFromCohoAt)))
+      .where(and(openAction, ne(t.category, "maintenance")))
       .groupBy(t.cohoPropertyReference),
     db
       .select({ property: propertiesTable, entityName: entitiesTable.name })
