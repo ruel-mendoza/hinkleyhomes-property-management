@@ -25,11 +25,13 @@ import {
   planBill,
   trackingProps,
   xeroBillBody,
+  type BillPlan,
   type CodingSettings,
   type CodingTarget,
   type CompanyAlias,
   type LastReview,
   type Org,
+  type PlanGroup,
   type Reason,
   type TextAlias,
   type XeroBill,
@@ -46,6 +48,10 @@ import { xeroGatewayRequest } from "./xero-gateway";
 //    line to a property and records the review: held for a person, planned
 //    (shadow mode) or a draft bill for n8n to write.
 // 3. n8n writes the draft bill in Xero and reports back (recordResult).
+//    A bill split between companies is written in two steps, so a failure never
+//    loses part of the cost: the other companies' drafts first, then, on a later
+//    run once Xero has them all, the original is cut down to its own lines
+//    (resumeSplit). Until then the original can't be approved or paid (splitBlocks).
 // Held bills are answered on the Finance checks page; answers are kept in
 // property_aliases and the next hourly run checks the bill again.
 
@@ -179,18 +185,33 @@ function xeroBill(org: Org, b: Json): XeroBill {
   };
 }
 
-async function reviewState() {
+// Splits with a part still to write: the other companies' drafts, or the cut to the original.
+const SPLIT_LOST_MS = 50 * 60_000; // n8n never reported back
+const SPLIT_RETRY_MS = 6 * 3_600_000; // Xero refused a part
+const isDone = (part: Json) => asRecord(part.result).ok === true;
+const newParts = (plans: Json[]) => plans.filter((part) => part.sourceUpdate !== true);
+async function openSplits(): Promise<BillCodingReview[]> {
+  const r = billCodingReviewsTable;
+  const rows = await getDb().select().from(r).where(inArray(r.status, ["pending_xero", "create_failed"])).orderBy(desc(r.createdAt));
+  return rows.filter((row) => (row.status === "pending_xero" || row.status === "create_failed") && row.plans.length > 1 && row.plans.some((part) => part.sourceUpdate === true && !isDone(part)));
+}
+
+async function reviewState(shadowMode: boolean) {
   const r = billCodingReviewsTable;
   const rows = await getDb()
     .select({ key: r.idempotencyKey, status: r.status, createdAt: r.createdAt, supplier: r.supplierName, number: r.invoiceNumber, total: r.total, ids: r.xeroInvoiceIds })
     .from(r)
     .orderBy(desc(r.createdAt));
+  const splitDue = new Map((shadowMode ? [] : await openSplits()).map((row) => {
+    const waited = Date.now() - row.updatedAt.getTime();
+    return [row.idempotencyKey, newParts(row.plans).every(isDone) || waited > (row.status === "create_failed" ? SPLIT_RETRY_MS : SPLIT_LOST_MS)] as const;
+  }));
   const latest = new Map<string, LastReview>();
   const handled = new Map<string, string>();
   const ownInvoiceIds = new Set<string>();
   for (const row of rows) {
     const current = latest.get(row.key);
-    if (!current) latest.set(row.key, { status: row.status, at: row.createdAt.getTime(), readFailures: 0 });
+    if (!current) latest.set(row.key, { status: row.status, at: row.createdAt.getTime(), readFailures: 0, splitDue: splitDue.get(row.key) });
     if (row.status === "created_draft" || row.status === "updated_draft") for (const id of row.ids) ownInvoiceIds.add(id.toLowerCase());
     if (row.supplier && row.number && row.total !== null && ["created_draft", "updated_draft", "shadow_planned", "held"].includes(row.status)) handled.set(dupKey(row.supplier, row.number, row.total), row.key);
   }
@@ -225,7 +246,7 @@ export async function codingPlan() {
       problems.push(`${org.tenantName}: ${(error as Error).message}`);
     }
   }
-  const state = await reviewState();
+  const state = await reviewState(settings.shadowMode);
   const { answersAt } = await loadAliases(settings.trackingCategory);
   const { picked, found, skipped } = pickBills(fetched, {
     statuses,
@@ -281,6 +302,50 @@ export type ReviewInput = {
 
 export type PlannedWrite = { plan_index: number; tenant_id: string; tenant_name: string; update_id: string; idem_key: string; xero_body: Json; attach: boolean; plan_total: number };
 
+type Split = { open: BillCodingReview; plan: BillPlan; xr: XeroBill; fingerprint: string; rules: CodingSettings; attach: boolean };
+
+const plannedWrite = (split: Pick<Split, "plan" | "xr" | "fingerprint" | "rules" | "attach">, group: PlanGroup, index: number): PlannedWrite => {
+  const { body, idempotencyKey } = xeroBillBody(split.plan, group, split.xr, split.fingerprint, split.rules);
+  return { plan_index: index, tenant_id: group.tenantId, tenant_name: group.tenantName, update_id: group.updateId, idem_key: idempotencyKey, xero_body: body, attach: !group.sourceUpdate && split.attach, plan_total: group.total };
+};
+
+// A part n8n sent whose answer was lost or an error: is it in that company's Xero after all?
+async function findSplitPart(tenantId: string, invoiceNumber: string, total: number): Promise<Json | null> {
+  const response = await xeroGatewayRequest({ tenantId, resource: "invoices", query: { where: `Type=="ACCPAY"&&InvoiceNumber=="${invoiceNumber.replace(/["\\]/g, "")}"`, Statuses: "DRAFT,SUBMITTED,AUTHORISED,PAID", page: 1, pageSize: 100 } });
+  if (!response.ok) throw new Error(`Xero returned HTTP ${response.status}`);
+  return list(asRecord(response.data).Invoices).find((bill) => bill.InvoiceNumber === invoiceNumber && str(bill.Reference).startsWith("Part of invoice") && Math.abs(Number(bill.Total) - total) <= 0.02) ?? null;
+}
+
+// The next step of a split: any draft Xero doesn't have yet, else the cut to the original.
+async function resumeSplit({ open, plan, xr, fingerprint, rules, attach }: Split) {
+  const r = billCodingReviewsTable;
+  const save = async (status: "pending_xero" | "create_failed", plans: Json[], error: string | null, writes: PlannedWrite[] = []) => {
+    const xeroInvoiceIds = plans.filter(isDone).map((part) => str(asRecord(part.result).xeroInvoiceId).toLowerCase()).filter(Boolean);
+    await getDb().update(r).set({ status, plans, error, xeroInvoiceIds }).where(eq(r.id, open.id));
+    return { action: writes.length ? ("write" as const) : ("none" as const), status, review_id: open.id, plans: writes.map((write) => ({ ...write, review_id: open.id })) };
+  };
+  const shape = (parts: { tenantId?: unknown; total?: unknown }[]) => parts.map((part) => `${part.tenantId}|${Number(part.total).toFixed(2)}`).sort().join();
+  if (plan.planType !== "ready" || shape(plan.groups) !== shape(open.plans)) {
+    return save("create_failed", open.plans, "The split was started, but the bill or its coding has changed since. Check each company's bill in Xero and finish the split by hand.");
+  }
+  const plans = structuredClone(open.plans);
+  const groupOf = (part: Json) => plan.groups.find((group) => group.tenantId === part.tenantId)!;
+  try {
+    for (const part of newParts(plans)) {
+      if (isDone(part)) continue;
+      const found = await findSplitPart(String(part.tenantId), plan.invoiceNumber, Number(part.total));
+      if (found) part.result = { ok: true, xeroInvoiceId: String(found.InvoiceID), xeroStatus: str(found.Status), error: null, attachment: null, at: new Date().toISOString() };
+    }
+  } catch (error) {
+    // Not known whether Xero has it, so nothing is sent again.
+    return save(open.status as "pending_xero" | "create_failed", plans, `Waiting to check the split in Xero: ${(error as Error).message}`);
+  }
+  const missing = newParts(plans).filter((part) => !isDone(part));
+  const next = missing.length ? missing : plans.filter((part) => part.sourceUpdate === true);
+  for (const part of next) part.result = null;
+  return save("pending_xero", plans, null, next.map((part) => plannedWrite({ plan, xr, fingerprint: open.fingerprint ?? fingerprint, rules, attach }, groupOf(part), Number(part.index))));
+}
+
 export async function recordReview(input: ReviewInput, requestId: string | null) {
   const db = getDb();
   const settings = await getCodingSettings();
@@ -327,6 +392,11 @@ export async function recordReview(input: ReviewInput, requestId: string | null)
   const companyAliases = await loadCompanyAliases();
   const plan = planBill({ extraction, xero: xr, messageId: `xero-${xr.invoiceId}` }, { settings: rules, props, orgIssues, aliases, lineAnswers, orgs, companyAliases, overheadSuppliers: INTAKE_CONFIG.overheadSuppliers });
 
+  if (!settings.shadowMode) {
+    const open = (await openSplits()).find((row) => row.idempotencyKey === xr.key);
+    if (open) return resumeSplit({ open, plan, xr, fingerprint, rules, attach: input.source.sourceType === "attachment" });
+  }
+
   // Bank details and prices: the reading has the supplier's bank account, which Xero doesn't hold.
   const extra: Reason[] = [];
   try {
@@ -355,11 +425,9 @@ export async function recordReview(input: ReviewInput, requestId: string | null)
 
   const reasons = [...plan.holds, ...plan.flags, ...extra];
   const live = plan.planType === "ready" && !settings.shadowMode;
+  // A split starts with the other companies' drafts; the original is cut down later (resumeSplit).
   const writes: PlannedWrite[] = live
-    ? plan.groups.map((group, index) => {
-        const { body, idempotencyKey } = xeroBillBody(plan, group, xr, fingerprint, rules);
-        return { plan_index: index, tenant_id: group.tenantId, tenant_name: group.tenantName, update_id: group.updateId, idem_key: idempotencyKey, xero_body: body, attach: !group.sourceUpdate && input.source.sourceType === "attachment", plan_total: group.total };
-      })
+    ? plan.groups.flatMap((group, index) => (plan.groups.length > 1 && group.sourceUpdate ? [] : [plannedWrite({ plan, xr, fingerprint, rules, attach: input.source.sourceType === "attachment" }, group, index)]))
     : [];
   const status = plan.planType === "held" ? "held" : live ? "pending_xero" : "shadow_planned";
   const [row] = await db
@@ -397,7 +465,7 @@ export async function recordResult(result: WriteResult) {
     const results = plans.map((plan) => plan.result as { ok: boolean; xeroInvoiceId: string | null; error: string | null } | null);
     const complete = results.every(Boolean);
     const failed = results.some((res) => res && !res.ok);
-    const status = !complete ? review.status : failed ? "create_failed" : plans.some((plan) => !plan.sourceUpdate) ? "created_draft" : "updated_draft";
+    const status = failed ? "create_failed" : !complete ? "pending_xero" : plans.some((plan) => !plan.sourceUpdate) ? "created_draft" : "updated_draft";
     const [updated] = await tx
       .update(r)
       .set({

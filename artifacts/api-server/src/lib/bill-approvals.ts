@@ -4,7 +4,7 @@ import { forgetReceivablesSnapshot, receivablesSnapshot } from "../routes/receiv
 import { canEditApprovalLimit, readApproveWebhookEnv, readBillApprovers } from "./integrations-env";
 import { logger } from "./logger";
 import { markBillsApproved } from "./xero-snapshot";
-import { companyMismatch, companyTagLookup, invoiceChecks, invoiceReadings, normNumber, tagValidated, trackBills } from "./pay-run-tracker";
+import { companyMismatch, companyTagLookup, invoiceChecks, invoiceReadings, normNumber, splitBlock, splitShares, tagValidated, trackBills } from "./pay-run-tracker";
 
 // Supplier bills > To approve (docs/bill-approval-plan.md). Bills that are a
 // draft or awaiting approval in Xero, with the checks before approving each.
@@ -79,8 +79,8 @@ async function listFor(staffEmail: string | null) {
   const db = getDb();
   const [current, { snapshot, pending }] = await Promise.all([settings(), waitingBills()]);
   const keyed = pending.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [readings, tracker, companiesOf, verdicts, held, records] = await Promise.all([
-    invoiceReadings(keyed), trackBills(keyed), companyTagLookup(), intakeVerdicts(), heldBills(),
+  const [readings, tracker, companiesOf, verdicts, held, shares, records] = await Promise.all([
+    invoiceReadings(keyed), trackBills(keyed), companyTagLookup(), intakeVerdicts(), heldBills(), splitShares(),
     db.select().from(billApprovalsTable).where(gte(billApprovalsTable.approvedAt, new Date(Date.now() - RECENT_DAYS * 86_400_000))).orderBy(desc(billApprovalsTable.approvedAt)),
   ]);
   const limit = current.amountLimit === null ? null : Number(current.amountLimit);
@@ -93,10 +93,13 @@ async function listFor(staffEmail: string | null) {
     const warnings: string[] = [];
     if (bill.amountDue <= 0) blocks.push("Nothing to pay on this bill.");
     if (!bill.contactName || bill.contactName === "Unknown supplier") blocks.push("The bill has no supplier in Xero.");
+    if (bill.currency !== "GBP") blocks.push(`Bill is in ${bill.currency}, not pounds: approve it in Xero.`);
+    const splitting = splitBlock(shares, bill.billId, bill.total);
+    if (splitting) blocks.push(splitting);
     if (limit !== null && bill.amountDue > limit) blocks.push(`Over the ${pounds.format(limit)} limit: approve it in Xero.`);
     // A warning, not a block: bill coding is still in test mode and nobody answers it yet,
     // so blocking on it would stop every draft being approved (seen 2 Dec 2026).
-    if (held.has(key)) warnings.push("Bill coding couldn't place every line on a property. Check the property in Xero.");
+    if (held.has(key)) warnings.push("Bill coding is holding this bill. Check its property, VAT and account codes in Xero.");
     // The bill number is the Telleroo payment reference, so the supplier can match the payment.
     if (!bill.number?.trim()) warnings.push("No bill number in Xero, so the payment would have no reference. Add the invoice number in Xero first.");
     // A bounce the team has since tagged Red or Telleroo (dealt with) is only a warning.

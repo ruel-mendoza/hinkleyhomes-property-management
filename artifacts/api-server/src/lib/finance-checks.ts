@@ -73,6 +73,7 @@ export function overdueInputs(snapshot: Snapshot): OverdueInput[] {
       dueDate: invoice.dueDate,
       daysOverdue: invoice.daysOverdue,
       amountDue: invoice.amountDue,
+      currency: invoice.currency,
       total: invoice.total,
     })),
     ...snapshot.bills.map((bill) => ({
@@ -86,6 +87,7 @@ export function overdueInputs(snapshot: Snapshot): OverdueInput[] {
       dueDate: bill.dueDate,
       daysOverdue: bill.daysOverdue,
       amountDue: bill.amountDue,
+      currency: bill.currency,
       total: bill.total,
     })),
   ];
@@ -288,9 +290,9 @@ export async function runDailyChecks(trigger: "schedule" | "manual", requestId: 
       const payables = ranked.filter((item) => item.ledger === "payable");
       Object.assign(details, {
         overdueReceivables: receivables.length,
-        overdueReceivablesTotal: Math.round(receivables.reduce((sum, item) => sum + item.amountDue, 0) * 100) / 100,
+        overdueReceivablesTotal: Math.round(receivables.reduce((sum, item) => sum + (item.currency === "GBP" ? item.amountDue : 0), 0) * 100) / 100,
         overduePayables: payables.length,
-        overduePayablesTotal: Math.round(payables.reduce((sum, item) => sum + item.amountDue, 0) * 100) / 100,
+        overduePayablesTotal: Math.round(payables.reduce((sum, item) => sum + (item.currency === "GBP" ? item.amountDue : 0), 0) * 100) / 100,
         priority1: ranked.filter((item) => item.priority === 1).length,
       });
       for (const company of snapshot.companies.filter((item) => item.error)) problems.push(`${company.name}: ${company.error}`);

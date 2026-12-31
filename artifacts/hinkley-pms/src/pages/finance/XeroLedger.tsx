@@ -1,3 +1,4 @@
+import { inCurrency } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,7 +31,6 @@ import "./finance.css";
 // priority the daily checks gave each overdue one, and our own follow-up
 // tracker on invoices. Nothing here sends anything to Xero or customers.
 
-const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 });
 export const receivablesQueryOptions = { query: { queryKey: getGetReceivablesQueryKey(), staleTime: 5 * 60_000 } };
 export const overdueReportQueryOptions = { query: { queryKey: getGetOverdueReportQueryKey(), staleTime: 5 * 60_000 } };
@@ -146,7 +146,8 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
     : inCompany.length && filterNames.length
       ? <p>{count(inCompany.length, noun)} hidden by {filterNames.join(" and ")}. <button type="button" className="hh-link-btn" onClick={() => setParams({ age: "", chase: "", q: "" })}>Show all</button></p>
       : <p>No open {noun}s match these filters.</p>;
-  const bucketTotal = (key: Bucket) => inCompany.filter((row) => BUCKETS.find((item) => item.key === key)!.test(row.daysOverdue)).reduce((sum, row) => sum + row.amountDue, 0);
+  const bucketTotal = (key: Bucket) => inCompany.filter((row) => BUCKETS.find((item) => item.key === key)!.test(row.daysOverdue)).reduce((sum, row) => sum + (row.currency === "GBP" ? row.amountDue : 0), 0);
+  const otherCurrency = inCompany.filter((row) => row.currency !== "GBP").length;
   const chaseDue = (data?.invoices ?? []).filter((invoice) => invoice.followUp?.nextChaseDate && invoice.followUp.nextChaseDate <= data!.asOf).length;
   const actNow = inCompany.filter((row) => rankOf(row)?.priority === 1).length;
 
@@ -165,8 +166,8 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
     const cell = (value: string | number | null | undefined) => (value === null || value === undefined ? "" : /[",\r\n]/.test(String(value)) || /^[=+\-@]/.test(String(value)) ? `"${String(value).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : String(value));
     const priority = (row: ReceivableInvoice | PayableBill) => { const rank = rankOf(row); return rank ? PRIORITY[rank.priority][0] : ""; };
     const lines = isInvoices
-      ? [["company", "invoice", "contact", "reference", "property", "dueDate", "daysOverdue", "amountDue", "priority", "followUp", "nextChase"].join(","), ...(visible as ReceivableInvoice[]).map((row) => [row.company, row.number, row.contactName, row.reference, row.property, row.dueDate, row.daysOverdue, row.amountDue, priority(row), row.followUp ? OUTCOMES[row.followUp.outcome][0] : "", row.followUp?.nextChaseDate].map(cell).join(","))]
-      : [["company", "bill", "supplier", "description", "property", "dueDate", "daysOverdue", "amountDue", "priority", "status"].join(","), ...(visible as PayableBill[]).map((row) => [row.company, row.number, row.contactName, row.description, row.property, row.dueDate, row.daysOverdue, row.amountDue, priority(row), row.status].map(cell).join(","))];
+      ? [["company", "invoice", "contact", "reference", "property", "dueDate", "daysOverdue", "amountDue", "currency", "priority", "followUp", "nextChase"].join(","), ...(visible as ReceivableInvoice[]).map((row) => [row.company, row.number, row.contactName, row.reference, row.property, row.dueDate, row.daysOverdue, row.amountDue, row.currency, priority(row), row.followUp ? OUTCOMES[row.followUp.outcome][0] : "", row.followUp?.nextChaseDate].map(cell).join(","))]
+      : [["company", "bill", "supplier", "description", "property", "dueDate", "daysOverdue", "amountDue", "currency", "priority", "status"].join(","), ...(visible as PayableBill[]).map((row) => [row.company, row.number, row.contactName, row.description, row.property, row.dueDate, row.daysOverdue, row.amountDue, row.currency, priority(row), row.status].map(cell).join(","))];
     downloadText(`hinkley-${isInvoices ? "owed-to-us" : "bills-to-pay"}-${data.asOf}.csv`, lines.join("\r\n"));
   };
 
@@ -216,6 +217,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
             })}
           </div>
 
+          {otherCurrency > 0 && <p className="hh-fin-foot">{count(otherCurrency, isInvoices ? "invoice" : "bill")} in other currencies {otherCurrency === 1 ? "is" : "are"} listed below but not added to these £ totals.</p>}
           <div className="hh-fin-tiles six" role="group" aria-label="Filter by age">
             {BUCKETS.map((item) => {
               const amount = bucketTotal(item.key);
@@ -277,7 +279,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
                             {row.cohoProperty && <small className="hh-fin-sub info">Rent also tracked in COHO: <Link href={`/properties/${encodeURIComponent(row.cohoProperty.propertyReference)}`}>{row.cohoProperty.propertyName}</Link></small>}
                           </td>
                           <td className="hh-nowrap">{row.dueDate ? formatDate(row.dueDate) : "—"}<small className={`hh-fin-sub ${row.daysOverdue > 30 ? "bad" : row.daysOverdue > 0 ? "warn" : ""}`}>{dueText(row.daysOverdue)}</small>{rankCell(row)}</td>
-                          <td className="num">{pence.format(row.amountDue)}{row.amountDue !== row.total && <small className="hh-fin-sub">of {pence.format(row.total)}</small>}</td>
+                          <td className="num">{inCurrency(row.amountDue, row.currency)}{row.amountDue !== row.total && <small className="hh-fin-sub">of {inCurrency(row.total, row.currency)}</small>}</td>
                           <td>
                             {outcome && <span className={`status ${outcome[1]}`}>{outcome[0]}</span>}
                             {row.followUp?.nextChaseDate && <small className={`hh-fin-sub ${row.followUp.nextChaseDate <= data.asOf ? "warn" : ""}`}>Chase {formatDate(row.followUp.nextChaseDate)}</small>}
@@ -312,7 +314,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
                         </td>
                         <td><span className="hh-inv-for" title={row.description ?? undefined}>{row.description ?? "—"}</span>{row.property && <small className="hh-fin-sub">{row.property}</small>}</td>
                         <td className="hh-nowrap">{row.dueDate ? formatDate(row.dueDate) : "—"}<small className={`hh-fin-sub ${row.daysOverdue > 30 ? "bad" : row.daysOverdue > 0 ? "warn" : ""}`}>{dueText(row.daysOverdue)}</small>{rankCell(row)}</td>
-                        <td className="num">{pence.format(row.amountDue)}{row.amountDue !== row.total && <small className="hh-fin-sub">of {pence.format(row.total)}</small>}</td>
+                        <td className="num">{inCurrency(row.amountDue, row.currency)}{row.amountDue !== row.total && <small className="hh-fin-sub">of {inCurrency(row.total, row.currency)}</small>}</td>
                         <td><span className={`status ${row.status === "SUBMITTED" ? "pending" : row.daysOverdue > 0 ? "overdue" : "upcoming"}`}>{row.status === "SUBMITTED" ? "Awaiting approval" : row.daysOverdue > 0 ? "Overdue" : "To pay"}</span></td>
                       </tr>
                     ))}
@@ -350,7 +352,7 @@ function RiskMatrix({ items }: { items: OverdueItem[] }) {
                 <th scope="row">{value} value</th>
                 {bands.map((risk) => {
                   const cell = items.filter((item) => item.valueBand === value && item.riskProfile === risk);
-                  return <td key={risk} className={cell.length ? `hh-chk-cell ${RISK_CLASS[risk]}` : "hh-chk-cell empty"}>{cell.length} · {pounds.format(cell.reduce((sum, item) => sum + item.amountDue, 0))}</td>;
+                  return <td key={risk} className={cell.length ? `hh-chk-cell ${RISK_CLASS[risk]}` : "hh-chk-cell empty"}>{cell.length} · {pounds.format(cell.reduce((sum, item) => sum + (item.currency === "GBP" ? item.amountDue : 0), 0))}</td>;
                 })}
               </tr>
             ))}
@@ -408,7 +410,7 @@ function FollowUpModal({ invoice, reminders, onClose, onSaved }: { invoice: Rece
   return (
     <ModalShell
       title={`Follow up ${invoice.number ?? "invoice"}`}
-      caption={`${invoice.contactName} · ${pence.format(invoice.amountDue)} · ${dueText(invoice.daysOverdue)} · ${invoice.company}`}
+      caption={`${invoice.contactName} · ${inCurrency(invoice.amountDue, invoice.currency)} · ${dueText(invoice.daysOverdue)} · ${invoice.company}`}
       onClose={onClose}
       onSubmit={submit}
       testId="modal-invoice-follow-up"

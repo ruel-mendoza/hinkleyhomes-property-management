@@ -34,6 +34,8 @@ export interface ReceivableInvoice {
   daysOverdue: number;
   total: number;
   amountDue: number;
+  /** ISO code; only GBP is added to the totals */
+  currency: string;
   sent: boolean;
   /** A COHO property this invoice looks like rent for, so the same rent may be tracked in both systems */
   cohoProperty: MoneyPropertyRef | null;

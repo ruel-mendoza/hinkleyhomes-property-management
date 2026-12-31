@@ -4191,13 +4191,15 @@ components:
           type: ["string", "null"]
         amount:
           type: number
+        currency:
+          type: string
         bankAccount:
           type: ["string", "null"]
         reconciled:
           type: boolean
         url:
           type: string
-      required: [id, date, direction, contact, number, amount, bankAccount, reconciled, url]
+      required: [id, date, direction, contact, number, amount, currency, bankAccount, reconciled, url]
     XeroSnapshotStatus:
       type: object
       properties:
@@ -5828,6 +5830,9 @@ components:
           type: number
         amountDue:
           type: number
+        currency:
+          description: ISO code; only GBP is added to the totals
+          type: string
         sent:
           type: boolean
         cohoProperty:
@@ -5849,7 +5854,7 @@ components:
           oneOf:
             - $ref: "#/components/schemas/XeroInvoiceActivity"
             - type: "null"
-      required: [tenantId, company, invoiceId, number, contactName, reference, description, property, date, dueDate, daysOverdue, total, amountDue, sent, cohoProperty, followUp, reminder, xeroActivity]
+      required: [tenantId, company, invoiceId, number, contactName, reference, description, property, date, dueDate, daysOverdue, total, amountDue, currency, sent, cohoProperty, followUp, reminder, xeroActivity]
     PayableBill:
       type: object
       properties:
@@ -5875,9 +5880,12 @@ components:
           type: number
         amountDue:
           type: number
+        currency:
+          description: ISO code; only GBP is added to the totals
+          type: string
         status:
           type: string
-      required: [tenantId, company, billId, number, contactName, description, property, dueDate, daysOverdue, total, amountDue, status]
+      required: [tenantId, company, billId, number, contactName, description, property, dueDate, daysOverdue, total, amountDue, currency, status]
     ReceivablesCompany:
       type: object
       properties:
@@ -7444,6 +7452,8 @@ components:
           type: integer
         amountDue:
           type: number
+        currency:
+          type: string
         amountPaid:
           type: number
         valueBand:
@@ -7472,7 +7482,7 @@ components:
           $ref: "#/components/schemas/OverdueChange"
         firstSeenOn:
           type: ["string", "null"]
-      required: [ledger, tenantId, company, invoiceId, number, contactName, dueDate, daysOverdue, amountDue, amountPaid, valueBand, ageBucket, riskScore, riskProfile, riskReasons, priority, valueAtRisk, contactExposure, contactOverdueCount, change, firstSeenOn]
+      required: [ledger, tenantId, company, invoiceId, number, contactName, dueDate, daysOverdue, amountDue, currency, amountPaid, valueBand, ageBucket, riskScore, riskProfile, riskReasons, priority, valueAtRisk, contactExposure, contactOverdueCount, change, firstSeenOn]
     OverdueReport:
       type: object
       properties:

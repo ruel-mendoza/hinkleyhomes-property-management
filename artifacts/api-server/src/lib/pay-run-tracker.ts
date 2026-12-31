@@ -323,6 +323,26 @@ async function splitTotals(billIds: string[]): Promise<Map<string, number>> {
   return out;
 }
 
+// A bill being split between companies still holds the whole invoice until its last step, so
+// approving or paying it would pay the other companies' share twice. Bill id -> its own share.
+// A split where Xero refused every other part hasn't started, so it doesn't block.
+export async function splitShares(): Promise<Map<string, number>> {
+  const r = billCodingReviewsTable;
+  const rows = await getDb().select({ billId: r.xeroBillId, status: r.status, plans: r.plans }).from(r).where(inArray(r.status, ["pending_xero", "create_failed"]));
+  const out = new Map<string, number>();
+  for (const { billId, status, plans } of rows) {
+    if (status !== "pending_xero" && status !== "create_failed") continue;
+    const own = plans.find((plan) => plan.sourceUpdate === true);
+    const others = plans.filter((plan) => plan.sourceUpdate !== true);
+    if (own && others.some((plan) => (plan.result as { ok?: boolean } | null)?.ok !== false)) out.set(billId.toLowerCase(), Number(own.total));
+  }
+  return out;
+}
+export function splitBlock(shares: Map<string, number>, billId: string, total: number): string | null {
+  const share = shares.get(billId.toLowerCase());
+  return share === undefined || total <= share + 0.02 ? null : `This bill is being split between companies. Its own share is ${pounds.format(share)}, but Xero still has ${pounds.format(total)}.`;
+}
+
 export async function invoiceReadings(bills: ReadingBill[]): Promise<Map<string, InvoiceReading>> {
   const wanted = new Set(bills.map((bill) => normNumber(bill.number)).filter((number) => number.length >= 3));
   const out = new Map<string, InvoiceReading>();

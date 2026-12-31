@@ -1,3 +1,4 @@
+import { inCurrency } from "@/lib/utils";
 import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { getGetRecentInvoicePaymentsQueryKey, useGetRecentInvoicePayments } from "@workspace/api-client-react";
@@ -64,7 +65,7 @@ export function RecentPayments() {
                             </td>
                             <td className={`hh-rp-amount ${payment.direction}`}>
                               {payment.direction === "in" ? <ArrowDownLeft size={13} aria-label="Received" /> : <ArrowUpRight size={13} aria-label="Paid" />}
-                              {money.format(payment.amount)}
+                              {inCurrency(payment.amount, payment.currency)}
                             </td>
                           </tr>
                         ))}

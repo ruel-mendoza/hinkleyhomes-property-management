@@ -57,7 +57,7 @@ const ukToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Londo
 const xeroDay = (value: unknown) => parseXeroDate(value)?.toISOString().slice(0, 10) ?? null;
 const daysPast = (due: string | null, today: string) => (due ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${due}T12:00:00Z`)) / 86_400_000) : 0);
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+const inCurrency = (value: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(value);
 export const ALL_TENANT_IDS: string[] = COMPANIES.map((company) => company.tenantId);
 
 async function xeroPages(tenantId: string, where: string, statuses: string): Promise<RecordValue[]> {
@@ -72,6 +72,7 @@ async function xeroPages(tenantId: string, where: string, statuses: string): Pro
   return items;
 }
 
+const currencyOf = (invoice: RecordValue) => (str(invoice.CurrencyCode) ?? "GBP").toUpperCase();
 const firstLine = (invoice: RecordValue) => asRecord(list(invoice.LineItems)[0]);
 const trackingOption = (invoice: RecordValue) =>
   list(invoice.LineItems).flatMap((line) => list(line.Tracking)).map((tracking) => str(tracking.Option)).find(Boolean) ?? null;
@@ -149,6 +150,7 @@ async function loadXero(savedOnly = false) {
         daysOverdue: daysPast(dueDate, today),
         total: round(num(invoice.Total)),
         amountDue: round(num(invoice.AmountDue)),
+        currency: currencyOf(invoice),
         sent: invoice.SentToContact === true,
         cohoProperty: coho ? { propertyReference: coho.propertyReference, propertyName: coho.propertyName } : null,
       };
@@ -170,6 +172,7 @@ async function loadXero(savedOnly = false) {
         daysOverdue: daysPast(dueDate, today),
         total: round(num(bill.Total)),
         amountDue: round(num(bill.AmountDue)),
+        currency: currencyOf(bill),
         status: str(bill.Status) ?? "AUTHORISED",
       };
     }),
@@ -177,6 +180,8 @@ async function loadXero(savedOnly = false) {
   const bills = allBills.filter((bill) => bill.status !== "DRAFT");
   const drafts = allBills.filter((bill) => bill.status === "DRAFT");
   const companies = results.map(({ company, error }) => {
+    // The counts cover every invoice, the £ totals only those in pounds: other currencies are listed with their own amount.
+    const pounds = (items: { currency: string; amountDue: number }[]) => round(items.reduce((sum, item) => sum + (item.currency === "GBP" ? item.amountDue : 0), 0));
     const owed = invoices.filter((invoice) => invoice.tenantId === company.tenantId);
     const overdue = owed.filter((invoice) => invoice.daysOverdue > 0);
     const late = bills.filter((bill) => bill.tenantId === company.tenantId && bill.daysOverdue > 0);
@@ -184,10 +189,10 @@ async function loadXero(savedOnly = false) {
       tenantId: company.tenantId,
       name: company.name,
       holdsPropertyMoney: company.holdsPropertyMoney,
-      receivableOpen: round(owed.reduce((sum, invoice) => sum + invoice.amountDue, 0)),
-      receivableOverdue: round(overdue.reduce((sum, invoice) => sum + invoice.amountDue, 0)),
+      receivableOpen: pounds(owed),
+      receivableOverdue: pounds(overdue),
       overdueCount: overdue.length,
-      billsOverdue: round(late.reduce((sum, bill) => sum + bill.amountDue, 0)),
+      billsOverdue: pounds(late),
       billsOverdueCount: late.length,
       error,
     };
@@ -407,7 +412,7 @@ export async function reminderItem(invoice: SnapshotInvoice, settings: XeroRemin
     totalStages,
     wordingStage: finalStage ? 4 : Math.min(stage, 3),
     amountDueRaw: invoice.amountDue,
-    amountDue: gbp.format(invoice.amountDue),
+    amountDue: inCurrency(invoice.amountDue, invoice.currency),
     testMode,
     sendTo: testMode || noEmail ? settings.internalEmail : contact.email!,
     cc: !testMode && !noEmail && finalStage ? settings.internalEmail : "",

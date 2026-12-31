@@ -257,9 +257,9 @@ router.put("/bill-coding/settings", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Check the settings: numbers must be in range and account codes short." });
     return;
   }
-  // Only approvers switch between shadow mode and live; anyone can change the other settings.
-  if (body.data.shadowMode !== undefined && !isBillApprover(staffOf(res)?.email) && body.data.shadowMode !== (await getCodingSettings()).shadowMode) {
-    res.status(403).json({ error: "Only the people named in BILL_APPROVERS can switch bill coding between shadow mode and live." });
+  // These decide the account codes and companies bills are posted to, so only approvers change them.
+  if (!isBillApprover(staffOf(res)?.email)) {
+    res.status(403).json({ error: "Only the people named in BILL_APPROVERS can change the bill coding settings." });
     return;
   }
   const { legibilityMin, ...rest } = body.data;

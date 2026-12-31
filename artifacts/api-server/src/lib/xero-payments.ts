@@ -24,7 +24,7 @@ export type RecentBillPayment = {
 type XeroPayment = {
   PaymentID?: string; Date?: string; Amount?: number; Status?: string; PaymentType?: string; IsReconciled?: boolean;
   Account?: { AccountID?: string; Code?: string };
-  Invoice?: { InvoiceID?: string; InvoiceNumber?: string; Type?: string; Contact?: { Name?: string } };
+  Invoice?: { InvoiceID?: string; InvoiceNumber?: string; Type?: string; CurrencyCode?: string; Contact?: { Name?: string } };
 };
 
 // Xero's JSON dates look like "/Date(1796601600000+0000)/".
@@ -86,7 +86,7 @@ export async function recentInvoicePayments() {
       const amount = Math.round(Number(payment.Amount ?? 0) * 100) / 100;
       const direction = invoice.Type === "ACCREC" ? "in" as const : "out" as const;
       return {
-        id: payment.PaymentID ?? `${invoice.InvoiceID}|${date}|${amount}`, date, direction, contact: invoice.Contact?.Name ?? null, number: invoice.InvoiceNumber || null, amount,
+        id: payment.PaymentID ?? `${invoice.InvoiceID}|${date}|${amount}`, date, direction, contact: invoice.Contact?.Name ?? null, number: invoice.InvoiceNumber || null, amount, currency: invoice.CurrencyCode || "GBP",
         bankAccount: payment.Account?.AccountID ? bankName.get(payment.Account.AccountID.toLowerCase()) ?? null : null, reconciled: payment.IsReconciled === true,
         url: direction === "in" ? `https://go.xero.com/AccountsReceivable/View.aspx?InvoiceID=${invoice.InvoiceID}` : `https://go.xero.com/AccountsPayable/View.aspx?invoiceID=${invoice.InvoiceID}`,
       };
@@ -95,7 +95,8 @@ export async function recentInvoicePayments() {
     for (const payment of payments.data as XeroPayment[]) {
       const row = toRow(payment);
       if (!row) continue;
-      if (row.direction === "in") { base.received += row.amount; base.receivedCount += 1; } else { base.paid += row.amount; base.paidCount += 1; }
+      const pounds = row.currency === "GBP" ? row.amount : 0; // other currencies are listed, not added to the £ total
+      if (row.direction === "in") { base.received += pounds; base.receivedCount += 1; } else { base.paid += pounds; base.paidCount += 1; }
       list.push(row);
     }
     list.sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
@@ -106,4 +107,4 @@ export async function recentInvoicePayments() {
   return { ready, asOf: asOf ? (asOf as Date).toISOString() : null, days: RECENT_PAYMENT_DAYS, companies };
 }
 
-type RecentInvoicePayment = { id: string; date: string; direction: "in" | "out"; contact: string | null; number: string | null; amount: number; bankAccount: string | null; reconciled: boolean; url: string };
+type RecentInvoicePayment = { id: string; date: string; direction: "in" | "out"; contact: string | null; number: string | null; amount: number; currency: string; bankAccount: string | null; reconciled: boolean; url: string };
