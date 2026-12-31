@@ -75,7 +75,7 @@ function Row({ item }: { item: AttentionItem }) {
   );
 }
 
-export function NeedsAttention({ money, propertyReference }: { money?: MoneyOverview; propertyReference?: string }) {
+export function NeedsAttention({ money, moneyFailed, propertyReference }: { money?: MoneyOverview; moneyFailed: boolean; propertyReference?: string }) {
   const params = propertyReference ? { property: propertyReference } : undefined;
   const attention = useGetAttention(params, { query: { queryKey: getGetAttentionQueryKey(params), staleTime: 60_000, refetchInterval: 5 * 60_000 } });
   const receivables = useGetReceivables(receivablesQueryOptions);
@@ -88,15 +88,21 @@ export function NeedsAttention({ money, propertyReference }: { money?: MoneyOver
   }
   items.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (b.amount ?? 0) - (a.amount ?? 0) || b.count - a.count);
 
-  const loading = attention.isLoading && !items.length;
-  const problems = [...(attention.data?.problems ?? []), ...(attention.isError ? ["Alerts, reviews and COHO compliance could not be checked."] : [])];
+  // "All clear" only once every source has answered.
+  const loading = (attention.isLoading || (!money && !moneyFailed) || (!propertyReference && receivables.isLoading)) && !items.length;
+  const problems = [
+    ...(attention.data?.problems ?? []),
+    ...(attention.isError ? ["Alerts, reviews and COHO compliance could not be checked."] : []),
+    ...(moneyFailed || money?.coho.error ? ["Rent arrears, rent reviews and deposits could not be checked."] : []),
+    ...(receivables.isError && !propertyReference ? ["Invoices to chase could not be checked."] : []),
+  ];
 
   return (
     <section className="panel hh-attn" aria-labelledby="attention-title">
       <div className="panel-head">
         <div>
           <div className="panel-title" id="attention-title">Needs attention</div>
-          <div className="panel-caption">{loading ? "Checking…" : items.length ? `${plural(items.length, "thing")} to look at${propertyReference ? " · rent and actions for this property, the rest group-wide" : ""}` : "Nothing waiting"}</div>
+          <div className="panel-caption">{loading ? "Checking…" : items.length ? `${plural(items.length, "thing")} to look at${propertyReference ? " · rent and actions for this property, the rest group-wide" : ""}` : problems.length ? "Some checks didn't work" : "Nothing waiting"}</div>
         </div>
         {items.some((item) => item.severity === "high") && <span className="status overdue">{items.filter((item) => item.severity === "high").length} urgent</span>}
       </div>

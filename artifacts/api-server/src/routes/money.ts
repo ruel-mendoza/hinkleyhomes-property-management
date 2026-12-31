@@ -4,7 +4,7 @@ import { cohoApiKey, readXeroGatewayEnv } from "../lib/integrations-env";
 import { cohoGet } from "../lib/coho-api";
 import { parseXeroDate, xeroGatewayRequest } from "../lib/xero-gateway";
 import { snapshotData } from "../lib/xero-snapshot";
-import { rentMatchingData, suggestPayments, type BankLine } from "../lib/rent-matching";
+import { feedStart, rentMatchingData, suggestPayments, type BankLine } from "../lib/rent-matching";
 
 // Money section of the Operations overview.
 // COHO (Public API v1.1) is the source for tenant money: rent collection,
@@ -92,7 +92,7 @@ async function cohoMoney() {
   // Best effort: arrears still show if the bank feed can't be read.
   let suggestions = new Map<string, BankLine>();
   try {
-    const feed = await rentMatchingData(`${Number(today.slice(0, 4)) - 1}${today.slice(4, 8)}01`);
+    const feed = await rentMatchingData(feedStart(today));
     suggestions = suggestPayments(feed.arrears, feed.lines, today);
   } catch {
     // Leave suggestions empty.

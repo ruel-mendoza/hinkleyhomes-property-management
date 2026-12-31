@@ -1,5 +1,6 @@
-import { and, asc, count, eq, gte, inArray, lte, ne, notInArray, or, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, lte, ne, notInArray, or, isNull, sql } from "drizzle-orm";
 import { auditLogTable, checklistStepsTable, checklistTicksTable, cohoActionsTable, getDb, rentMatchActionsTable, shortStayBookingsTable, xeroInvoiceFollowUpsTable } from "@workspace/db";
+import { openAction } from "./coho-actions-sync";
 import { ukToday } from "./performance";
 import { addDays, guestMessages } from "./stays";
 import { guestChecksFor, guestChecksReceived } from "./guest-checks";
@@ -142,13 +143,13 @@ async function staysFigure(today: string): Promise<string> {
   return `Today ${day(today)} · Tomorrow ${day(tomorrow)}`;
 }
 
-// COHO actions not completed and not snoozed, from the app's copy of COHO.
+// Open COHO actions as the Actions page (where the step links) counts them, from the app's copy of COHO.
 async function actionsFigure(): Promise<string> {
   const a = cohoActionsTable;
   const [row] = await getDb()
     .select({ open: count() })
     .from(a)
-    .where(and(ne(a.status, "completed"), or(eq(a.snoozed, false), isNull(a.snoozedUntil), lt(a.snoozedUntil, new Date()))));
+    .where(and(openAction, ne(a.category, "maintenance")));
   return `${plural(Number(row?.open ?? 0), "open action")} in COHO`;
 }
 

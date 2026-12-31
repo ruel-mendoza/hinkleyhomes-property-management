@@ -34,7 +34,7 @@ import {
 } from "@workspace/api-zod";
 import { cohoApiKey } from "../lib/integrations-env";
 import { CohoApiError, cohoGet, cohoRequest } from "../lib/coho-api";
-import { lastSuccessfulActionsSync, refreshCohoAction, syncCohoActions } from "../lib/coho-actions-sync";
+import { actionOverdue, complianceReminder, dueDay, lastSuccessfulActionsSync, refreshCohoAction, syncCohoActions, ukDay } from "../lib/coho-actions-sync";
 import { jobsForActions, type LinkedJob } from "../lib/maintenance-reminders";
 import { RentReviewError, canRecordRentReview, isRentReviewAction, recordRentReview, rentReviewDetails } from "../lib/rent-review";
 import { APPLICATION_REVIEW_TYPE, applicationFileLink, applicationReview } from "../lib/application-review";
@@ -47,15 +47,9 @@ const CUSTOM_ACTION_TYPE = "MISC_CUSTOM_ACTION";
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 
-// COHO raises an "Add Item" reminder for every compliance record a property is missing or due
-// (fire tests, EPC, EICR, gas, PAT, licence...). The Compliance page already lists those, so the
-// Actions list leaves them out. Rent review and Right to Rent reminders are real tasks and stay.
 const t0 = cohoActionsTable;
-const complianceReminder = sql`(${t0.typeName} ilike '% add item' and ${t0.typeName} not ilike 'rent review%' and ${t0.typeName} not ilike 'right to rent%')`;
-const ukDay = sql`(now() at time zone 'Europe/London')::date`;
-const dueDay = sql`(${t0.dueDate} at time zone 'Europe/London')::date`;
 const DUE_FILTERS = {
-  overdue: sql`${dueDay} < ${ukDay}`,
+  overdue: actionOverdue,
   week: sql`${dueDay} between ${ukDay} and ${ukDay} + 7`,
   none: sql`${t0.dueDate} is null`,
 } as const;
