@@ -195,7 +195,7 @@ async function fetchBills(company: { tenantId: string; name: string }, since: Da
   const from = new Date(Date.UTC(y, m - 1 - HISTORY_MONTHS, 1));
   const where = `Type=="ACCPAY"&&Date>=DateTime(${from.getUTCFullYear()},${from.getUTCMonth() + 1},1)`;
   const bills: IncomingBill[] = [];
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; page <= 50; page++) {
     const response = await xeroGatewayRequest({
       tenantId: company.tenantId,
       resource: "invoices",
@@ -210,6 +210,7 @@ async function fetchBills(company: { tenantId: string; name: string }, since: Da
       if (bill) bills.push(bill);
     }
     if (batch.length < PAGE_SIZE) break;
+    if (page === 50) throw new Error("Xero has too many bills to read in one check.");
   }
   return bills;
 }

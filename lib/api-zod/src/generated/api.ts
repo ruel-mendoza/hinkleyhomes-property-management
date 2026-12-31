@@ -769,7 +769,8 @@ export const GetOwnerStatementsResponse = zod.object({
   "amount": zod.number().nullable().describe('Total of the Xero records matched'),
   "parts": zod.number().int().describe('How many Xero records make up the payout (more than 1 when it was paid in parts)'),
   "sharedWith": zod.string().nullable().describe('Other statements paid by the same Xero record, by landlord name'),
-  "reference": zod.string().nullable()
+  "reference": zod.string().nullable(),
+  "nameToCheck": zod.string().nullable().describe('Who Xero says was paid, when only the amount matched and not the landlord\'s name')
 }),zod.null()]).describe('Where the landlord payout was found in Xero; null when there is nothing to pay or Xero couldn\'t be checked')
 })),
   "income": zod.number(),
@@ -2688,6 +2689,7 @@ export const GetReceivablesResponse = zod.object({
   "holdsPropertyMoney": zod.boolean(),
   "receivableOpen": zod.number(),
   "receivableOverdue": zod.number(),
+  "customerCredit": zod.number().describe('Unused customer credit in Xero, not deducted from the receivable figures'),
   "overdueCount": zod.number().int(),
   "billsOverdue": zod.number(),
   "billsOverdueCount": zod.number().int(),
@@ -2708,6 +2710,7 @@ export const GetReceivablesResponse = zod.object({
   "total": zod.number(),
   "amountDue": zod.number(),
   "currency": zod.string().describe('ISO code; only GBP is added to the totals'),
+  "contactCredit": zod.number().describe('Pounds of credit notes, overpayments and prepayments this customer hasn\'t used yet'),
   "sent": zod.boolean(),
   "cohoProperty": zod.union([zod.object({
   "propertyReference": zod.string(),

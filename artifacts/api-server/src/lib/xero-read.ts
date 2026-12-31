@@ -19,6 +19,8 @@ const RESOURCES: Record<XeroResource, Spec> = {
   invoiceHistory: { path: "Invoices", byId: true, idRequired: true, suffix: "/History", query: [] },
   invoiceReminderSettings: { path: "InvoiceReminders/Settings", query: [] },
   creditNotes: { path: "CreditNotes", byId: true, query: PAGED },
+  overpayments: { path: "Overpayments", query: PAGED },
+  prepayments: { path: "Prepayments", query: PAGED },
   payments: { path: "Payments", byId: true, query: PAGED },
   bankTransactions: { path: "BankTransactions", byId: true, query: PAGED },
   profitAndLoss: { path: "Reports/ProfitAndLoss", report: true, query: ["fromDate", "toDate", "periods", "timeframe", "trackingCategoryID", "standardLayout", "paymentsOnly"] },

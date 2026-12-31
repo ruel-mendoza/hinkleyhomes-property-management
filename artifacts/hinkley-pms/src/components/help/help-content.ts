@@ -211,7 +211,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Use Send reminder to email the customer a payment reminder.",
       "Reminders sent shows every reminder and when it went out.",
     ],
-    tips: ["While reminders are in test mode, they go to the office address, not the customer."],
+    tips: ["While reminders are in test mode, they go to the office address, not the customer.", "If a customer has unused credit in Xero (a credit note, overpayment or prepayment), it shows under their name. Apply it to their invoice in Xero first; automatic reminders wait until you do."],
   },
   "/bills": {
     title: "Supplier bills",
@@ -355,6 +355,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       "Look at the Check column first. Not split yet and Doesn't add up mean the statement needs fixing in Rental Ninja before anyone is paid.",
       "Click a landlord to see each payout: the landlord, Hinkley's fee, housekeeping and any costs taken off.",
       "Check each statement's payment: paid, billed, due soon or not in Xero. For Not in Xero yet, add the bill or payment in Xero.",
+      "Check payment or Check bill means only the amount matches, not the landlord's name. Open it in Xero to make sure it went to the right person.",
     ],
     tips: ["Statements that aren't split yet are left out of Due to landlords and Hinkley fees, so those figures will rise once they're split."],
   },

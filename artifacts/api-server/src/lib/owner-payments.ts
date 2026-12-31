@@ -8,7 +8,7 @@ import { parseXeroDate, xeroGatewayRequest } from "./xero-gateway";
 //
 // Matching, in order, each Xero record used once:
 //   1. same amount and the landlord's name, 10 days before to 75 days after the period end
-//   2. same amount, any name, when exactly one record in the window has it
+//   2. same amount, any name, when exactly one record in the window has it (shown as one to check)
 //   3. the landlord's name and 2-4 records adding up to the payout (paid in parts)
 //   4. the landlord's name and one record equal to two of their payouts (paid together)
 
@@ -22,6 +22,8 @@ export type PaymentFound = {
   parts: number;
   sharedWith: string | null;
   reference: string | null;
+  // Who Xero says was paid, when only the amount matched: someone should check it.
+  nameToCheck: string | null;
 };
 type XeroRecord = { company: string; kind: "bill" | "payment"; date: string; paidOn: string | null; amount: number; contact: string; reference: string | null; paid: boolean };
 
@@ -73,11 +75,12 @@ async function readPage(tenantId: string, resource: "bankTransactions" | "invoic
 
 async function pages(tenantId: string, resource: "bankTransactions" | "invoices", where: string, key: string) {
   const items: Record<string, any>[] = [];
-  for (let page = 1; page <= 10; page++) {
+  for (let page = 1; page <= 50; page++) {
     const response = await readPage(tenantId, resource, { where, page, pageSize: 100 });
     const batch = ((response.data as Record<string, unknown>)?.[key] ?? []) as Record<string, any>[];
     items.push(...batch);
     if (batch.length < 100) break;
+    if (page === 50) throw new Error("Xero has more than 5,000 records here, too many to total reliably.");
   }
   return items;
 }
@@ -130,6 +133,7 @@ function describe(records: XeroRecord[], sharedWith: string | null = null): Paym
     parts: records.length,
     sharedWith,
     reference: records.map((record) => record.reference).filter(Boolean).join(", ") || null,
+    nameToCheck: null,
   };
 }
 
@@ -154,7 +158,9 @@ export async function findPayouts(payouts: PayoutToFind[], today: string): Promi
   }
   for (const payout of open()) {
     const sameAmount = inWindow(payout).filter((record) => near(record.amount, payout.net));
-    if (sameAmount.length === 1) take(payout, sameAmount);
+    if (sameAmount.length !== 1) continue;
+    take(payout, sameAmount);
+    found.get(payout.statementId)!.nameToCheck = sameAmount[0].contact || "a payee with no name";
   }
   for (const payout of open()) {
     const named = inWindow(payout).filter((record) => sameName(payout.landlord, record.contact)).sort((a, b) => a.date.localeCompare(b.date));
@@ -174,7 +180,7 @@ export async function findPayouts(payouts: PayoutToFind[], today: string): Promi
   for (const payout of open()) {
     found.set(payout.statementId, {
       status: daysAfter(payout.end, today) <= WAIT_DAYS ? "waiting" : "missing",
-      company: null, kind: null, date: null, amount: null, parts: 0, sharedWith: null, reference: null,
+      company: null, kind: null, date: null, amount: null, parts: 0, sharedWith: null, reference: null, nameToCheck: null,
     });
   }
   return found;

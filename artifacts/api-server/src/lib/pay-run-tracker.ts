@@ -379,7 +379,7 @@ const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GB
 
 // Set when the bill in Xero isn't for the invoice's total. Blocks approving and paying it.
 export function totalMismatch(total: number, reading: InvoiceReading | undefined): string | null {
-  if (reading?.total === null || reading?.total === undefined || Math.abs(reading.total - total) < 0.01) return null;
+  if (reading?.total === null || reading?.total === undefined || Math.abs(reading.total - total) < 0.025) return null; // 2p either way is rounding, as for draft bills
   return `The invoice total is ${pounds.format(reading.total)}, but Xero has ${pounds.format(total)}.`;
 }
 
@@ -388,6 +388,7 @@ export function invoiceChecks(bill: ReadingBill, reading: InvoiceReading | undef
   const checks: string[] = [];
   const mismatch = totalMismatch(bill.total, reading);
   if (mismatch) checks.push(mismatch);
+  if (reading && reading.total === null) checks.push("The total couldn't be read from the invoice, so it hasn't been compared. Check the amount against the invoice.");
   if (reading?.creditNote) checks.push("The invoice was read as a credit note, not an invoice.");
   const key = supplierKey(bill.supplier);
   const twin = others.find((other) => other.billId !== bill.billId && supplierKey(other.supplier) === key && Math.abs(other.total - bill.total) < 0.01);

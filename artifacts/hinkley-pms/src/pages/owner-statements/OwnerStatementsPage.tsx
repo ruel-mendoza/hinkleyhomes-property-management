@@ -28,6 +28,8 @@ function PaidCell({ statement }: { statement: OwnerStatement }) {
   if (!payment) return <td><span className="os-muted">—</span></td>;
   const how = payment.company ? `${payment.company} ${payment.kind === "bill" ? "bill" : "payment"}${payment.parts > 1 ? ` in ${payment.parts} parts` : ""}` : "";
   const shared = payment.sharedWith ? ` · paid with ${payment.sharedWith}` : "";
+  const check = payment.nameToCheck ? <small>Only the amount matches: paid to {payment.nameToCheck}. Check it in Xero.</small> : null;
+  if (check) return <td><span className="status pending">{payment.status === "paid" ? "Check payment" : "Check bill"}</span><small>{how}{payment.date ? `, ${shortDay(payment.date)}` : ""}</small>{check}</td>;
   if (payment.status === "paid") return <td><span className="status completed">Paid {shortDay(payment.date)}</span><small>{how}{shared}</small></td>;
   if (payment.status === "billed") return <td><span className="status pending">Billed, not paid</span><small>{how}{shared}</small></td>;
   if (payment.status === "waiting") return <td><span className="status">Due soon</span><small>Usually paid within a week</small></td>;
@@ -62,7 +64,7 @@ export default function OwnerStatementsPage() {
   const data = query.data;
   const statements = data?.statements ?? [];
   const toPay = statements.filter((statement) => statement.payment);
-  const paid = toPay.filter((statement) => statement.payment?.status === "paid");
+  const paid = toPay.filter((statement) => statement.payment?.status === "paid" && !statement.payment.nameToCheck);
   const notInXero = toPay.filter((statement) => statement.payment?.status === "missing");
   const notInXeroTotal = notInXero.reduce((sum, statement) => sum + statement.landlordNet, 0);
   const waiting = toPay.filter((statement) => statement.payment?.status === "waiting").length;

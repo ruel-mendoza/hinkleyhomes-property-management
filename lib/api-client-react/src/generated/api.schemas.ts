@@ -612,6 +612,11 @@ export interface OwnerStatementPayment {
   sharedWith: string | null;
   /** @nullable */
   reference: string | null;
+  /**
+     * Who Xero says was paid, when only the amount matched and not the landlord's name
+     * @nullable
+     */
+  nameToCheck: string | null;
 }
 
 export interface OwnerStatement {
@@ -2942,6 +2947,8 @@ export interface ReceivableInvoice {
   amountDue: number;
   /** ISO code; only GBP is added to the totals */
   currency: string;
+  /** Pounds of credit notes, overpayments and prepayments this customer hasn't used yet */
+  contactCredit: number;
   sent: boolean;
   /** A COHO property this invoice looks like rent for, so the same rent may be tracked in both systems */
   cohoProperty: MoneyPropertyRef | null;
@@ -2979,6 +2986,8 @@ export interface ReceivablesCompany {
   holdsPropertyMoney: boolean;
   receivableOpen: number;
   receivableOverdue: number;
+  /** Unused customer credit in Xero, not deducted from the receivable figures */
+  customerCredit: number;
   overdueCount: number;
   billsOverdue: number;
   billsOverdueCount: number;

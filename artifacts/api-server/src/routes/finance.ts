@@ -211,7 +211,7 @@ async function buildBankFeed(refresh: boolean) {
                 outstanding: match.outstanding,
                 earliestDue: match.earliestDue,
                 daysInArrears: match.daysInArrears,
-                reason: matchReason(match, line),
+                reason: matchReason(match, line, arrears),
                 cohoActionReference: actions.get(line.id) ?? null,
               }
             : null,

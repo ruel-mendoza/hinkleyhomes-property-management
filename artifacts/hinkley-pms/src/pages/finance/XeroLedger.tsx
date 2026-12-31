@@ -147,6 +147,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
       ? <p>{count(inCompany.length, noun)} hidden by {filterNames.join(" and ")}. <button type="button" className="hh-link-btn" onClick={() => setParams({ age: "", chase: "", q: "" })}>Show all</button></p>
       : <p>No open {noun}s match these filters.</p>;
   const bucketTotal = (key: Bucket) => inCompany.filter((row) => BUCKETS.find((item) => item.key === key)!.test(row.daysOverdue)).reduce((sum, row) => sum + (row.currency === "GBP" ? row.amountDue : 0), 0);
+  const customerCredit = data?.companies.filter((item) => !company || item.tenantId === company).reduce((sum, item) => sum + item.customerCredit, 0) ?? 0;
   const otherCurrency = inCompany.filter((row) => row.currency !== "GBP").length;
   const chaseDue = (data?.invoices ?? []).filter((invoice) => invoice.followUp?.nextChaseDate && invoice.followUp.nextChaseDate <= data!.asOf).length;
   const actNow = inCompany.filter((row) => rankOf(row)?.priority === 1).length;
@@ -218,6 +219,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
           </div>
 
           {otherCurrency > 0 && <p className="hh-fin-foot">{count(otherCurrency, isInvoices ? "invoice" : "bill")} in other currencies {otherCurrency === 1 ? "is" : "are"} listed below but not added to these £ totals.</p>}
+          {isInvoices && customerCredit > 0 && <p className="hh-fin-foot">Customers have {inCurrency(customerCredit, "GBP")} of unused credit in Xero, not taken off these totals. Apply it to their invoices before chasing.</p>}
           <div className="hh-fin-tiles six" role="group" aria-label="Filter by age">
             {BUCKETS.map((item) => {
               const amount = bucketTotal(item.key);
@@ -271,6 +273,7 @@ export function LedgerView({ ledger, get, setParams, flash }: { ledger: Ledger }
                           <td>
                             <span className="hh-inv-head"><strong className="hh-nowrap">{row.number ?? "—"}</strong><CompanyTag tenantId={row.tenantId} name={row.company} /></span>
                             <span className="hh-inv-contact">{row.contactName}</span>
+                            {row.contactCredit > 0 && <small className="hh-fin-sub warn">Has {inCurrency(row.contactCredit, "GBP")} of unused credit in Xero</small>}
                             <small className="hh-fin-sub">{row.sent ? "Sent to customer" : "Not sent to customer"}</small>
                           </td>
                           <td>
