@@ -18,6 +18,9 @@ export type XeroResource =
   | "invoiceHistory"
   | "invoiceReminderSettings"
   | "creditNotes"
+  // Only the app's own login reads these two (the Xero snapshot); the n8n gateway doesn't know them.
+  | "overpayments"
+  | "prepayments"
   | "payments"
   | "bankTransactions"
   | "profitAndLoss"

@@ -34,6 +34,7 @@ export type BankLine = {
   id: string;
   date: string;
   amount: number;
+  remaining: number; // not yet matched to rent in COHO
   payer: string | null;
   reference: string | null;
   description: string | null;
@@ -64,15 +65,17 @@ const maskAccount = (bank: string | null, account: string | null) => {
 
 export async function loadBankLines(from: string, to: string): Promise<BankLine[]> {
   const items: RecordValue[] = [];
-  for (let page = 1; page <= 30; page++) {
+  for (let page = 1; page <= 100; page++) {
     const payload = asRecord(await cohoGet(`/transactions/items?transactionFilterStatus=all&showSnoozed=true&startDate=${from}&endDate=${to}&page=${page}&pageSize=100`));
     items.push(...list(payload.items));
     if (payload.hasNextPage !== true) break;
+    if (page === 100) throw new Error("COHO has more than 10,000 bank lines here, too many to read.");
   }
   return items.map((line) => ({
     id: String(line.guid),
     date: toUkDate(line.date) ?? to,
     amount: Math.round(num(line.amount) * 100) / 100,
+    remaining: Math.round((num(line.amount) - list(line.rentPayments).reduce((sum, payment) => sum + (payment.deletedDate ? 0 : num(payment.amountPaid)), 0)) * 100) / 100,
     payer: str(line.name),
     reference: str(line.reference),
     description: str(line.description) ?? str(line.originalDescription),
@@ -88,10 +91,11 @@ export async function loadBankLines(from: string, to: string): Promise<BankLine[
 
 async function pages(path: string): Promise<RecordValue[]> {
   const items: RecordValue[] = [];
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; page <= 100; page++) {
     const payload = asRecord(await cohoGet(`${path}&page=${page}&pageSize=100`));
     items.push(...list(payload.items));
     if (payload.hasNextPage !== true) break;
+    if (page === 100) throw new Error("COHO has more than 10,000 records here, too many to read.");
   }
   return items;
 }
@@ -140,27 +144,33 @@ export function namesProperty(line: Pick<BankLine, "reference" | "description">,
 const inWindow = (line: BankLine, arrear: OverdueTenancy, today: string) =>
   line.date >= (arrear.earliestDue ? addDays(arrear.earliestDue, -7) : "0000-00-00") && line.date <= today;
 
+const sameAmount = (line: BankLine, arrear: OverdueTenancy) => Math.abs(line.remaining - arrear.outstanding) < 0.005;
+
 // tenancyGuid -> bank line, using each line at most once.
 export function suggestPayments(arrears: OverdueTenancy[], lines: BankLine[], today = ukToday()): Map<string, BankLine> {
-  const open = lines.filter((line) => (line.status === "unmatched" || line.status === "partly_matched") && line.amount > 0);
+  const open = lines.filter((line) => (line.status === "unmatched" || line.status === "partly_matched") && line.remaining > 0);
   const used = new Set<string>();
   const result = new Map<string, BankLine>();
-  // 1. Exactly the overdue amount.
-  for (const arrear of [...arrears].sort((a, b) => b.daysInArrears - a.daysInArrears)) {
-    const candidate = open
-      .filter((line) => !used.has(line.id) && Math.abs(line.amount - arrear.outstanding) < 0.005 && inWindow(line, arrear, today))
-      .sort((a, b) => a.date.localeCompare(b.date))[0];
-    if (candidate) {
-      used.add(candidate.id);
-      result.set(arrear.tenancyGuid, candidate);
+  // 1. Exactly the overdue amount: first the lines that also name the property, so another
+  // tenancy owing the same can't take them, then the longest overdue.
+  for (const named of [true, false]) {
+    for (const arrear of [...arrears].sort((a, b) => b.daysInArrears - a.daysInArrears)) {
+      if (result.has(arrear.tenancyGuid)) continue;
+      const candidate = open
+        .filter((line) => !used.has(line.id) && sameAmount(line, arrear) && inWindow(line, arrear, today) && (!named || namesProperty(line, arrear.propertyName)))
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (candidate) {
+        used.add(candidate.id);
+        result.set(arrear.tenancyGuid, candidate);
+      }
     }
   }
   // 2. The reference names the property and the amount is close.
   for (const line of [...open].sort((a, b) => a.date.localeCompare(b.date))) {
     if (used.has(line.id)) continue;
     const arrear = arrears
-      .filter((a) => !result.has(a.tenancyGuid) && line.amount >= a.outstanding * 0.5 && line.amount <= a.outstanding * 1.1 && inWindow(line, a, today) && namesProperty(line, a.propertyName))
-      .sort((a, b) => Math.abs(line.amount - a.outstanding) - Math.abs(line.amount - b.outstanding))[0];
+      .filter((a) => !result.has(a.tenancyGuid) && line.remaining >= a.outstanding * 0.5 && line.remaining <= a.outstanding * 1.1 && inWindow(line, a, today) && namesProperty(line, a.propertyName))
+      .sort((a, b) => Math.abs(line.remaining - a.outstanding) - Math.abs(line.remaining - b.outstanding))[0];
     if (arrear) {
       used.add(line.id);
       result.set(arrear.tenancyGuid, line);
@@ -169,16 +179,21 @@ export function suggestPayments(arrears: OverdueTenancy[], lines: BankLine[], to
   return result;
 }
 
-// Plain-English reason shown with each proposal.
+// Plain-English reason shown with each proposal. arrears: every overdue tenancy, to say
+// when the payment could just as well be someone else's.
 const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-export function matchReason(arrear: OverdueTenancy, line: BankLine): string {
-  const gap = Math.round((line.amount - arrear.outstanding) * 100) / 100;
-  const what = Math.abs(gap) < 0.005 ? "Same amount as the overdue rent"
-    : `The reference names ${arrear.propertyName}; ${gbp.format(Math.abs(gap))} ${gap < 0 ? "less" : "more"} than the overdue rent`;
-  if (!arrear.earliestDue) return `${what}.`;
+export function matchReason(arrear: OverdueTenancy, line: BankLine, arrears: OverdueTenancy[]): string {
+  const gap = Math.round((line.remaining - arrear.outstanding) * 100) / 100;
+  const rivals = arrears.filter((other) => other.tenancyGuid !== arrear.tenancyGuid && sameAmount(line, other) && inWindow(line, other, "9999-12-31")
+    && !(namesProperty(line, arrear.propertyName) && !namesProperty(line, other.propertyName))).length;
+  const unsure = rivals ? ` ${rivals} other ${rivals === 1 ? "tenancy owes" : "tenancies owe"} the same amount, so check who paid.` : "";
+  const left = line.remaining < line.amount ? `${gbp.format(line.remaining)} of this payment isn't matched yet. ` : "";
+  const what = left + (Math.abs(gap) < 0.005 ? "Same amount as the overdue rent"
+    : `The reference names ${arrear.propertyName}; ${gbp.format(Math.abs(gap))} ${gap < 0 ? "less" : "more"} than the overdue rent`);
+  if (!arrear.earliestDue) return `${what}.${unsure}`;
   const days = Math.round((Date.parse(`${line.date}T12:00:00Z`) - Date.parse(`${arrear.earliestDue}T12:00:00Z`)) / 86_400_000);
   const when = days === 0 ? "on the day it was due" : days > 0 ? `${days} ${days === 1 ? "day" : "days"} after it was due` : `${-days} ${days === -1 ? "day" : "days"} before it was due`;
-  return `${what}, received ${when}.`;
+  return `${what}, received ${when}.${unsure}`;
 }
 
 // Where the Rent bank feed starts: the 1st of the month 11 months ago. The cache below holds one

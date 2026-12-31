@@ -30,12 +30,12 @@ const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP
 const longDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const formatDate = (date: string) => longDate.format(new Date(`${date}T12:00:00Z`));
 
-function actionText(line: BankLine, arrear: OverdueTenancy) {
+function actionText(line: BankLine, arrear: OverdueTenancy, arrears: OverdueTenancy[]) {
   const where = [arrear.propertyName, arrear.roomName].filter(Boolean).join(", ");
   const title = `Match rent: ${pence.format(line.amount)} from ${line.payer ?? "unknown payer"}`.slice(0, 100);
   const message = [
     `A bank payment of ${pence.format(line.amount)} on ${formatDate(line.date)}${line.reference ? ` (ref ${line.reference})` : ""} looks like the overdue rent for ${arrear.tenantName ?? "the tenant"} at ${where}.`,
-    matchReason(arrear, line),
+    matchReason(arrear, line, arrears),
     "Reconcile it in Transactions → Reconcile transactions. This action completes itself once the payment is matched.",
   ].join(" ");
   return { title, message: message.slice(0, 400) };
@@ -121,7 +121,7 @@ async function run(trigger: string): Promise<RentMatchActionsResult> {
         .onConflictDoNothing()
         .returning({ id: t.id });
       if (!claim) continue;
-      const { title, message } = actionText(line, arrear);
+      const { title, message } = actionText(line, arrear, arrears);
       let reference: string;
       try {
         const result = (await cohoRequest("POST", "/actions", {

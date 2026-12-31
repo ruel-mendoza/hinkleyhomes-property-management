@@ -13,7 +13,7 @@ const stubs = {
   "ms-graph": `export const graphGet = async () => ({ value: structuredClone(globalThis.__world.mail ?? []) });
     export const graphSend = async (method, path, json) => { (globalThis.__world.mailChanges ??= []).push({ method, path, json }); return {}; }; export const graphUpload = graphSend; export class GraphError extends Error {}`,
   "xero-gateway": `export const xeroGatewayRequest = async ({ tenantId }) => ({ ok: true, status: 200, data: { TrackingCategories: globalThis.__world.tracking?.[tenantId] ?? [], Invoices: (globalThis.__world.invoices ?? []).filter((item) => !item.TenantId || item.TenantId === tenantId) } });
-    export const parseXeroDate = () => null; export class XeroGatewayError extends Error {}`,
+    export const parseXeroDate = (value) => { const at = /Date\\((-?\\d+)/.exec(String(value)); return at ? new Date(Number(at[1])) : null; }; export class XeroGatewayError extends Error {}`,
   "database": `export * from "@real/schema";
     import { getTableColumns, getTableName } from "drizzle-orm";
     import { PgDialect } from "drizzle-orm/pg-core";

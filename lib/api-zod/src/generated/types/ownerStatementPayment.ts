@@ -39,4 +39,9 @@ export interface OwnerStatementPayment {
   sharedWith: string | null;
   /** @nullable */
   reference: string | null;
+  /**
+     * Who Xero says was paid, when only the amount matched and not the landlord's name
+     * @nullable
+     */
+  nameToCheck: string | null;
 }

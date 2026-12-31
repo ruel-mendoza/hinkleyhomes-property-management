@@ -36,6 +36,8 @@ export interface ReceivableInvoice {
   amountDue: number;
   /** ISO code; only GBP is added to the totals */
   currency: string;
+  /** Pounds of credit notes, overpayments and prepayments this customer hasn't used yet */
+  contactCredit: number;
   sent: boolean;
   /** A COHO property this invoice looks like rent for, so the same rent may be tracked in both systems */
   cohoProperty: MoneyPropertyRef | null;

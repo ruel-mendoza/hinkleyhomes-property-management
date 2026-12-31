@@ -62,12 +62,13 @@ export const ALL_TENANT_IDS: string[] = COMPANIES.map((company) => company.tenan
 
 async function xeroPages(tenantId: string, where: string, statuses: string): Promise<RecordValue[]> {
   const items: RecordValue[] = [];
-  for (let page = 1; page <= 10; page++) {
+  for (let page = 1; page <= 50; page++) {
     const response = await xeroGatewayRequest({ tenantId, resource: "invoices", query: { where, Statuses: statuses, page, pageSize: 100 } });
     if (!response.ok) throw new Error(response.status === 429 ? "Xero is rate limiting; try again shortly." : `Xero returned HTTP ${response.status}.`);
     const batch = list(asRecord(response.data).Invoices);
     items.push(...batch);
     if (batch.length < 100) break;
+    if (page === 50) throw new Error("Xero has more than 5,000 records here, too many to total reliably.");
   }
   return items;
 }
@@ -125,6 +126,21 @@ async function loadXero(savedOnly = false) {
     }),
   );
 
+  // Credit notes, overpayments and prepayments customers haven't used yet, from the saved snapshot
+  // only. tenant|contact -> pounds.
+  const credits = new Map<string, number>();
+  await Promise.all(COMPANIES.map(async ({ tenantId }) => {
+    for (const saved of await Promise.all([snapshotData(tenantId, "credit_notes"), snapshotData(tenantId, "overpayments"), snapshotData(tenantId, "prepayments")])) {
+      for (const credit of saved ? list(saved.data) : []) {
+        const contactId = str(asRecord(credit.Contact).ContactID);
+        const left = num(credit.RemainingCredit);
+        if (!contactId || left <= 0 || currencyOf(credit) !== "GBP") continue;
+        const key = `${tenantId}|${contactId}`;
+        credits.set(key, round((credits.get(key) ?? 0) + left));
+      }
+    }
+  }));
+
   const invoices = results.flatMap(({ company, sales }) =>
     sales.map((invoice) => {
       const dueDate = xeroDay(invoice.DueDate);
@@ -151,6 +167,7 @@ async function loadXero(savedOnly = false) {
         total: round(num(invoice.Total)),
         amountDue: round(num(invoice.AmountDue)),
         currency: currencyOf(invoice),
+        contactCredit: credits.get(`${company.tenantId}|${str(asRecord(invoice.Contact).ContactID)}`) ?? 0,
         sent: invoice.SentToContact === true,
         cohoProperty: coho ? { propertyReference: coho.propertyReference, propertyName: coho.propertyName } : null,
       };
@@ -191,6 +208,7 @@ async function loadXero(savedOnly = false) {
       holdsPropertyMoney: company.holdsPropertyMoney,
       receivableOpen: pounds(owed),
       receivableOverdue: pounds(overdue),
+      customerCredit: round([...credits].reduce((sum, [key, left]) => sum + (key.startsWith(`${company.tenantId}|`) ? left : 0), 0)),
       overdueCount: overdue.length,
       billsOverdue: pounds(late),
       billsOverdueCount: late.length,

@@ -1,3 +1,4 @@
+import { lockDates } from "./xero-locks";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import {
   auditLogTable,
@@ -235,12 +236,13 @@ export async function codingPlan() {
   const problems: string[] = [];
   for (const org of orgs) {
     try {
-      for (let page = 1; page <= 10; page++) {
+      for (let page = 1; page <= 50; page++) {
         const response = await xeroGatewayRequest({ tenantId: org.tenantId, resource: "invoices", query: { where, Statuses: statuses.join(","), page, pageSize: 100 } });
         if (!response.ok) throw new Error(response.status === 429 ? "Xero is rate limiting" : `Xero returned HTTP ${response.status}`);
         const batch = list(asRecord(response.data).Invoices);
         fetched.push(...batch.map((bill) => ({ org, bill })));
         if (batch.length < 100) break;
+        if (page === 50) throw new Error("more than 5,000 bills, so only the first 5,000 were checked");
       }
     } catch (error) {
       problems.push(`${org.tenantName}: ${(error as Error).message}`);
@@ -390,7 +392,8 @@ export async function recordReview(input: ReviewInput, requestId: string | null)
   const { aliases, lineAnswers } = await loadAliases(settings.trackingCategory);
   const rules = rulesSettings(settings);
   const companyAliases = await loadCompanyAliases();
-  const plan = planBill({ extraction, xero: xr, messageId: `xero-${xr.invoiceId}` }, { settings: rules, props, orgIssues, aliases, lineAnswers, orgs, companyAliases, overheadSuppliers: INTAKE_CONFIG.overheadSuppliers });
+  const locked = await lockDates();
+  const plan = planBill({ extraction, xero: xr, messageId: `xero-${xr.invoiceId}` }, { settings: rules, props, orgIssues, aliases, lineAnswers, orgs, companyAliases, overheadSuppliers: INTAKE_CONFIG.overheadSuppliers, lockDates: locked });
 
   if (!settings.shadowMode) {
     const open = (await openSplits()).find((row) => row.idempotencyKey === xr.key);
@@ -511,12 +514,13 @@ export async function saveAnswers(reviewId: string, answers: Answer[], staff: { 
       const key = String(need.aliasKey ?? "");
       if (answer.remember && key) rows.push({ kind: "text", alias: String(need.referenceText ?? key), normalizedAlias: key, source: "xero" });
       for (const row of rows) {
+        const [before] = await tx.select().from(a).where(eq(a.normalizedAlias, row.normalizedAlias)).limit(1);
         const [saved] = await tx
           .insert(a)
           .values({ ...row, ...target, createdBy: staff?.email ?? null })
           .onConflictDoUpdate({ target: a.normalizedAlias, set: { ...target, updatedAt: sql`now()` } })
           .returning();
-        await tx.insert(auditLogTable).values({ actorEmail: staff?.email ?? null, actorUserId: staff?.userId ?? null, action: "property_alias.answer", tableName: "property_aliases", recordId: saved.id, before: null, after: saved, requestId });
+        await tx.insert(auditLogTable).values({ actorEmail: staff?.email ?? null, actorUserId: staff?.userId ?? null, action: "property_alias.answer", tableName: "property_aliases", recordId: saved.id, before: before ?? null, after: saved, requestId });
       }
     }
     await tx.update(billCodingReviewsTable).set({ answeredAt: new Date(), answeredBy: staff?.email ?? null }).where(eq(billCodingReviewsTable.id, review.id));

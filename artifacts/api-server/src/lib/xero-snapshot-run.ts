@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getDb, getPool, integrationSyncRunsTable } from "@workspace/db";
-import { COMPANIES } from "../routes/money";
+import { COMPANIES, trendQuery } from "../routes/money";
 import { logger } from "./logger";
 import { RECENT_PAYMENT_DAYS } from "./xero-payments";
 import { xeroLoginTenants } from "./xero-direct";
@@ -17,7 +17,7 @@ import { forgetXeroSnapshot } from "./xero-snapshot";
 
 type Item = { tenantId: string; dataset: string; resource: XeroResource; listKey?: string; paged: boolean; report: boolean; query: Record<string, string> };
 const PAGE_SIZE = 100;
-const MAX_PAGES = 10;
+const MAX_PAGES = 50;
 const LAST_PAYMENT_WHERE = 'Status=="AUTHORISED"&&(PaymentType=="ACCRECPAYMENT"||PaymentType=="ACCPAYPAYMENT")';
 const TREND_MONTHS = 6; // routes/money.ts: the current month and the 5 before it
 
@@ -25,7 +25,6 @@ function plan(): Item[] {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date()); // YYYY-MM-DD
   const [y, m, d] = today.split("-").map(Number);
   const monthStart = `${today.slice(0, 8)}01`;
-  const monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const since = new Date(Date.UTC(y, m - 1, d - RECENT_PAYMENT_DAYS));
   const unreconciled = 'IsReconciled==false&&Status=="AUTHORISED"';
   const items: Item[] = [];
@@ -33,6 +32,10 @@ function plan(): Item[] {
     items.push(
       { tenantId, dataset: "sales_open", resource: "invoices", listKey: "Invoices", paged: true, report: false, query: { where: 'Type=="ACCREC"&&AmountDue>0', Statuses: "AUTHORISED" } },
       { tenantId, dataset: "bills_open", resource: "invoices", listKey: "Invoices", paged: true, report: false, query: { where: 'Type=="ACCPAY"&&AmountDue>0', Statuses: "AUTHORISED,SUBMITTED,DRAFT" } },
+      // Customer credit not yet set against an invoice (fully used ones are PAID).
+      { tenantId, dataset: "credit_notes", resource: "creditNotes", listKey: "CreditNotes", paged: true, report: false, query: { where: 'Type=="ACCRECCREDIT"&&Status=="AUTHORISED"' } },
+      { tenantId, dataset: "overpayments", resource: "overpayments", listKey: "Overpayments", paged: true, report: false, query: { where: 'Type=="RECEIVE-OVERPAYMENT"&&Status=="AUTHORISED"' } },
+      { tenantId, dataset: "prepayments", resource: "prepayments", listKey: "Prepayments", paged: true, report: false, query: { where: 'Type=="RECEIVE-PREPAYMENT"&&Status=="AUTHORISED"' } },
       { tenantId, dataset: "bank_transactions", resource: "bankTransactions", listKey: "BankTransactions", paged: true, report: false, query: { where: unreconciled } },
       { tenantId, dataset: "payments", resource: "payments", listKey: "Payments", paged: true, report: false, query: { where: unreconciled } },
       { tenantId, dataset: "payments_recent", resource: "payments", listKey: "Payments", paged: true, report: false, query: { where: `Date>=DateTime(${since.getUTCFullYear()},${since.getUTCMonth() + 1},${since.getUTCDate()})` } },
@@ -40,7 +43,7 @@ function plan(): Item[] {
       { tenantId, dataset: "payment_last", resource: "payments", listKey: "Payments", paged: false, report: false, query: { where: LAST_PAYMENT_WHERE, order: "Date DESC", page: "1", pageSize: "1" } },
       { tenantId, dataset: "bank_accounts", resource: "accounts", listKey: "Accounts", paged: false, report: false, query: { where: 'Type=="BANK"' } },
       { tenantId, dataset: "bank_summary", resource: "bankSummary", paged: false, report: true, query: { fromDate: monthStart, toDate: today } },
-      { tenantId, dataset: "profit_and_loss", resource: "profitAndLoss", paged: false, report: true, query: { fromDate: monthStart, toDate: monthEnd, periods: String(TREND_MONTHS - 1), timeframe: "MONTH" } },
+      { tenantId, dataset: "profit_and_loss", resource: "profitAndLoss", paged: false, report: true, query: trendQuery(monthStart.slice(0, 7), TREND_MONTHS) },
     );
   }
   return items;
@@ -64,6 +67,8 @@ async function readItem(item: Item): Promise<Row> {
       const records = (reply.data?.[item.listKey!] ?? []) as unknown[];
       list.push(...records);
       if (records.length < PAGE_SIZE) break;
+      // Never save part of a list as if it were all of it.
+      if (item.paged && page === MAX_PAGES) return { ...base, data: [], item_count: null, ok: false, error: `Xero has more than ${MAX_PAGES * PAGE_SIZE} records, too many to read` };
     }
     return { ...base, data: list, item_count: list.length, ok: true, error: null };
   } catch (error) {

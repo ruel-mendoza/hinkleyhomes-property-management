@@ -179,6 +179,7 @@ export type InvoiceForReminder = {
   invoiceId: string;
   daysOverdue: number;
   dueDate: string | null;
+  contactCredit?: number; // pounds the customer has in Xero, not yet set against an invoice
 };
 export type FollowUpForReminder = {
   outcome: string;
@@ -220,6 +221,7 @@ export function decideReminder(
   if (nextStage > stages.length) return blocked(`All ${stages.length} reminders sent; call the customer`);
   if (!settings.companies.includes(invoice.tenantId)) return blocked("Reminders are off for this company", nextStage);
   if (followUp?.remindersPaused) return blocked("Reminders paused by staff", nextStage);
+  if (invoice.contactCredit) return blocked(`Customer has £${invoice.contactCredit.toFixed(2)} of unused credit in Xero; apply it first`, nextStage);
   if (followUp && ["disputed", "write_off_review", "paid_elsewhere"].includes(followUp.outcome)) {
     return blocked(followUp.outcome === "disputed" ? "Marked disputed" : followUp.outcome === "paid_elsewhere" ? "Customer says it's paid" : "Under write-off review", nextStage);
   }

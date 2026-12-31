@@ -17,6 +17,7 @@ import { companyName, loadCompanyAliases } from "./bill-coding";
 import { lineKey, supplierKey } from "./bill-checks";
 import { billsInXero } from "./bills-in-xero";
 import { readBillApprovers, readDraftBillsWebhookEnv } from "./integrations-env";
+import { lockDates, lockedReason } from "./xero-locks";
 import { logger } from "./logger";
 import { inXeroTags, tagEmailByMessageId } from "./pay-run-tracker";
 
@@ -40,6 +41,7 @@ import { inXeroTags, tagEmailByMessageId } from "./pay-run-tracker";
 
 export const WAIT_HOURS = 24;
 const TOLERANCE = 0.02;
+const ukDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso));
 const MAX_PER_RUN = 20;
 const MAX_ATTEMPTS = 3;
 const RETEST_HOURS = 24;
@@ -189,9 +191,9 @@ async function planAll() {
   const readingOf = new Map(readings.map((r) => [r.docHash, asRecord(r.extraction)]));
   const writes = ids.length ? await getDb().select().from(billDraftWritesTable).where(inArray(billDraftWritesTable.intakeCheckId, ids)) : [];
   const writeOf = new Map(writes.map((w) => [w.intakeCheckId, w]));
-  const [aliases, history] = await Promise.all([loadCompanyAliases(), supplierHistory()]);
+  const [aliases, history, locked] = await Promise.all([loadCompanyAliases(), supplierHistory(), lockDates()]);
 
-  const plans = candidates.map((item) => planOne(item, byCheck.get(item.id), readingOf, aliases, history, writeOf.get(item.id)));
+  const plans = candidates.map((item) => planOne(item, byCheck.get(item.id), readingOf, aliases, history, locked, writeOf.get(item.id)));
   const order = { ready: 0, waiting: 1, held: 2 } as const;
   plans.sort((a, b) => order[a.status] - order[b.status] || b.receivedAt.localeCompare(a.receivedAt));
   return { plans, writeOf };
@@ -229,6 +231,7 @@ function planOne(
   readingOf: Map<string, Json>,
   aliases: CompanyAlias[],
   history: Map<string, Map<string, SupplierHistory>>,
+  locked: Map<string, string>,
   write: BillDraftWrite | undefined,
 ): FullPlan {
   const reasons: string[] = [];
@@ -262,6 +265,11 @@ function planOne(
   if (!company) reasons.push(addressedTo ? `"${addressedTo.replace(/\s+/g, " ")}" isn't one of our Xero companies.` : "It doesn't say which company it's for.");
   const tenantId = company?.tenantId ?? null;
   const tenantName = company ? companyName(company.tenantId) : null;
+
+  const closed = tenantId ? lockedReason(locked, tenantId, tenantName ?? "the company", base.invoiceDate ?? ukDay(item.receivedAt)) : null;
+  if (closed) reasons.push(closed);
+  // The VAT is ours to account for, which a "No VAT" bill would miss.
+  if (/reverse[\s-]*charge/i.test(JSON.stringify(reading))) reasons.push("It mentions the VAT reverse charge; add it by hand with the right VAT rate.");
 
   // Supplier: as Xero names it in that company.
   const supplierName = item.supplier ?? text(asRecord(reading.supplier).name) ?? "";
@@ -305,7 +313,7 @@ function xeroInvoice(plan: FullPlan) {
     Type: "ACCPAY",
     Status: "DRAFT",
     Contact: { Name: plan.xeroSupplier },
-    Date: plan.invoiceDate ?? plan.receivedAt.slice(0, 10),
+    Date: plan.invoiceDate ?? ukDay(plan.receivedAt),
     CurrencyCode: "GBP",
     // Line amounts are gross (VAT included).
     LineAmountTypes: "Inclusive",

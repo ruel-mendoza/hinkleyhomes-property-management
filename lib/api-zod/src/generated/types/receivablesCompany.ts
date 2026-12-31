@@ -12,6 +12,8 @@ export interface ReceivablesCompany {
   holdsPropertyMoney: boolean;
   receivableOpen: number;
   receivableOverdue: number;
+  /** Unused customer credit in Xero, not deducted from the receivable figures */
+  customerCredit: number;
   overdueCount: number;
   billsOverdue: number;
   billsOverdueCount: number;

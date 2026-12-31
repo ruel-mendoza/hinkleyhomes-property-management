@@ -213,15 +213,16 @@ function bankingNotices(name: string, accounts: { name: string; kind: AccountKin
   return notices;
 }
 
-// Every page of a Xero list (100 a page, up to 1,000 records) through the n8n gateway.
+// Every page of a Xero list (100 a page; an error rather than a part total past 5,000 records) through the n8n gateway.
 async function readAllPages(tenantId: string, resource: "bankTransactions" | "payments", where: string, key: string): Promise<RecordValue[]> {
   const items: RecordValue[] = [];
-  for (let page = 1; page <= 10; page++) {
+  for (let page = 1; page <= 50; page++) {
     const response = await xeroGatewayRequest({ tenantId, resource, query: { where, page, pageSize: 100 } });
     if (!response.ok) throw new Error(response.status === 429 ? "Xero is rate limiting; try again shortly." : `Xero returned HTTP ${response.status}.`);
     const batch = list(asRecord(response.data)[key]);
     items.push(...batch);
     if (batch.length < 100) break;
+    if (page === 50) throw new Error("Xero has more than 5,000 records here, too many to total reliably.");
   }
   return items;
 }
@@ -363,6 +364,19 @@ const TREND_MONTHS = 6;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+// What to ask Xero for the profit and loss of `count` months ending with `last` (YYYY-MM). Xero cuts
+// every month at the last one's day (30 June makes May end on the 30th), so when the last month is
+// short the next one, which always has 31 days, is asked for too; parseProfitAndLoss drops it.
+export function trendQuery(last: string, count: number): Record<string, string> {
+  const [year, month] = last.split("-").map(Number);
+  const extra = new Date(Date.UTC(year, month, 0)).getUTCDate() < 31 ? 1 : 0;
+  return {
+    fromDate: new Date(Date.UTC(year, month - 1 + extra, 1)).toISOString().slice(0, 10),
+    toDate: new Date(Date.UTC(year, month + extra, 0)).toISOString().slice(0, 10),
+    periods: String(count - 1 + extra), timeframe: "MONTH",
+  };
+}
+
 // The last TREND_MONTHS months as YYYY-MM, oldest first, ending with this UK month.
 function trendMonths(): string[] {
   const [year, month] = ukDate.format(new Date()).split("-").map(Number);
@@ -382,7 +396,7 @@ export function parseProfitAndLoss(data: unknown, months: string[]) {
   const columnMonth = header.map((label, index) => {
     const match = label.toLowerCase().match(/([a-z]{3})[a-z]*\s+(\d{2,4})\s*$/);
     const monthIndex = match ? MONTHS.indexOf(match[1]) : -1;
-    if (!match || monthIndex < 0) return months[months.length - 1 - index] ?? null;
+    if (!match || monthIndex < 0) return months[header.length - 1 - index] ?? null; // newest first; a month past the last is left out
     const year = match[2].length === 2 ? 2000 + Number(match[2]) : Number(match[2]);
     return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
   });
@@ -401,7 +415,7 @@ export function parseProfitAndLoss(data: unknown, months: string[]) {
       const cells = list(row.Cells);
       const label = String(cells[0]?.Value ?? "").trim();
       if (/^net (profit|loss)/i.test(label)) add(net, cells);
-      else if (row.RowType === "SummaryRow" && /^total\b.*\bincome$/i.test(label)) add(revenue, cells);
+      else if (row.RowType === "SummaryRow" && /^total\b.*\b(income|turnover|revenue)$/i.test(label)) add(revenue, cells);
       else if (row.RowType === "SummaryRow" && /^total\b.*\b(expenses|cost of sales)$/i.test(label)) add(expenses, cells);
     }
   };
@@ -416,18 +430,17 @@ export function parseProfitAndLoss(data: unknown, months: string[]) {
 async function companyTrend(company: (typeof COMPANIES)[number], months: string[]) {
   const base = { tenantId: company.tenantId, name: company.name, error: null as string | null, months: [] as ReturnType<typeof parseProfitAndLoss> };
   const last = months[months.length - 1];
-  const [year, month] = last.split("-").map(Number);
-  const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  const query = trendQuery(last, months.length);
   try {
     // The saved snapshot when it covers the same months; otherwise a live read.
     const saved = await snapshotData(company.tenantId, "profit_and_loss");
-    const fits = !!saved && saved.params.fromDate === `${last}-01` && Number(saved.params.periods) === months.length - 1;
+    const fits = !!saved && saved.params.fromDate === query.fromDate && saved.params.toDate === query.toDate && Number(saved.params.periods) === Number(query.periods);
     const response = fits
       ? ({ ok: true, status: 200, data: saved!.data } as Awaited<ReturnType<typeof xeroGatewayRequest>>)
       : await xeroGatewayRequest({
         tenantId: company.tenantId,
         resource: "profitAndLoss",
-        query: { fromDate: `${last}-01`, toDate: monthEnd, periods: months.length - 1, timeframe: "MONTH" },
+        query,
       });
     if (!response.ok) {
       base.error =

@@ -4,6 +4,8 @@
 // (Xero company + Property tracking option) each line belongs to. Anything
 // unclear is held for a person, never guessed.
 
+import { lockedReason } from "./xero-locks";
+
 type Json = Record<string, unknown>;
 
 // --- Text matching ------------------------------------------------------------------
@@ -242,7 +244,7 @@ export const answerKeyFor = (messageId: string, description: string, amount: num
 
 export function planBill(
   input: { extraction: Json; xero: XeroBill; messageId: string },
-  ctx: { settings: CodingSettings; props: TrackingProp[]; orgIssues: string[]; aliases: TextAlias[]; lineAnswers: Map<string, CodingTarget>; orgs: Org[]; companyAliases?: CompanyAlias[]; overheadSuppliers?: string },
+  ctx: { settings: CodingSettings; props: TrackingProp[]; orgIssues: string[]; aliases: TextAlias[]; lineAnswers: Map<string, CodingTarget>; orgs: Org[]; companyAliases?: CompanyAlias[]; overheadSuppliers?: string; lockDates?: Map<string, string> },
 ): BillPlan {
   const { settings: cfg, props, orgIssues } = ctx;
   const x = input.extraction;
@@ -376,6 +378,11 @@ export function planBill(
     if (ids.length === 1 && ids[0] !== xr.tenantId) hold("bill_in_wrong_company", `Every line belongs to ${allocation[0].tenantName} but the bill sits in ${xr.tenantName}. Move or re-enter it in the right company.`);
     else if (ids.length > 1 && !cfg.autoSplit) hold("cross_company_split", `The lines belong to more than one company (${names}). Check the split, then switch on automatic splitting or enter the other part by hand.`);
     else if (ids.length > 1 && !groups.has(xr.tenantId)) hold("source_company_has_no_lines", `None of the lines belong to ${xr.tenantName} where the bill sits (${names}).`);
+    // The original keeps its date in Xero; new bills take the invoice's.
+    for (const g of groups.values()) {
+      const locked = lockedReason(ctx.lockDates ?? new Map(), g.tenantId, g.tenantName, g.tenantId === xr.tenantId ? xr.date : ymd(x.invoice_date) || xr.date);
+      if (locked) hold("period_closed", locked);
+    }
     // Without these Xero would choose the VAT rate itself, or leave the line without an account.
     const noVat = resolved.filter((l) => !l.taxType || (l.tenantId !== xr.tenantId && /^TAX\d/i.test(l.taxType)));
     if (noVat.length) hold("vat_unclear", `The VAT rate of ${noVat.length} of ${resolved.length} lines can't be told from the bill in Xero. Code it by hand so the VAT stays right.`);
@@ -435,7 +442,7 @@ export function xeroBillBody(plan: BillPlan, group: PlanGroup, xr: XeroBill, fin
   const inv: Json = {
     Type: "ACCPAY",
     Contact: { Name: xr.supplierName || plan.supplierName },
-    Date: plan.invoiceDate || xr.date || new Date().toISOString().slice(0, 10),
+    Date: plan.invoiceDate || xr.date || new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date()),
     CurrencyCode: plan.currency,
     Status: "DRAFT",
     // Line amounts are gross (VAT included).

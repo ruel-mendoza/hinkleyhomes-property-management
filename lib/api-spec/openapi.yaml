@@ -3465,7 +3465,10 @@ components:
           type: ["string", "null"]
         reference:
           type: ["string", "null"]
-      required: [status, company, kind, date, amount, parts, sharedWith, reference]
+        nameToCheck:
+          description: Who Xero says was paid, when only the amount matched and not the landlord's name
+          type: ["string", "null"]
+      required: [status, company, kind, date, amount, parts, sharedWith, reference, nameToCheck]
     TellerooFileRequest:
       type: object
       properties:
@@ -5833,6 +5836,9 @@ components:
         currency:
           description: ISO code; only GBP is added to the totals
           type: string
+        contactCredit:
+          description: Pounds of credit notes, overpayments and prepayments this customer hasn't used yet
+          type: number
         sent:
           type: boolean
         cohoProperty:
@@ -5854,7 +5860,7 @@ components:
           oneOf:
             - $ref: "#/components/schemas/XeroInvoiceActivity"
             - type: "null"
-      required: [tenantId, company, invoiceId, number, contactName, reference, description, property, date, dueDate, daysOverdue, total, amountDue, currency, sent, cohoProperty, followUp, reminder, xeroActivity]
+      required: [tenantId, company, invoiceId, number, contactName, reference, description, property, date, dueDate, daysOverdue, total, amountDue, currency, contactCredit, sent, cohoProperty, followUp, reminder, xeroActivity]
     PayableBill:
       type: object
       properties:
@@ -5899,6 +5905,9 @@ components:
           type: number
         receivableOverdue:
           type: number
+        customerCredit:
+          description: Unused customer credit in Xero, not deducted from the receivable figures
+          type: number
         overdueCount:
           type: integer
         billsOverdue:
@@ -5907,7 +5916,7 @@ components:
           type: integer
         error:
           type: ["string", "null"]
-      required: [tenantId, name, holdsPropertyMoney, receivableOpen, receivableOverdue, overdueCount, billsOverdue, billsOverdueCount, error]
+      required: [tenantId, name, holdsPropertyMoney, receivableOpen, receivableOverdue, customerCredit, overdueCount, billsOverdue, billsOverdueCount, error]
     Receivables:
       type: object
       properties:
