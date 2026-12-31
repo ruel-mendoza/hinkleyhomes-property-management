@@ -191,6 +191,9 @@ export type PlanLine = {
   option?: string | null;
   trackingCategory?: string;
   matchedBy?: string;
+  // From the matching line of the bill in Xero, kept when the bill is rewritten or split.
+  taxType?: string;
+  accountCode?: string;
 };
 export type Need = PlanLine & { key: string; answerKey: string; aliasKey: string; referenceText: string; reason: string; suggestions: Suggestion[] };
 export type Allocation = { tenantId: string; tenantName: string; lineCount: number; amount: number; pays: "self" | "intercompany" };
@@ -215,6 +218,22 @@ export type BillPlan = {
   periodByMonth: Record<string, number>;
   orgIssues: string[];
 };
+
+// The VAT rate and account code each invoice line has on the bill in Xero: line by line when the
+// two match in number and amount, else the one every Xero line shares. "" when it can't be told.
+function sourceCodes(lines: Json[], amounts: (number | null)[], xr: XeroBill): { taxType: string; accountCode: string }[] {
+  const xl = xr.lines.filter((l) => l.lineAmount).map((l) => ({ ...l, taxType: l.taxType || (xr.lineAmountTypes === "NoTax" ? "NONE" : "") }));
+  const paired = xl.length === lines.length && xl.every((l, i) => {
+    const expected = xr.lineAmountTypes === "Exclusive" ? num(lines[i].net) : amounts[i];
+    return expected !== null && Math.abs(l.lineAmount! - expected) <= 0.02;
+  });
+  const shared = (k: "taxType" | "accountCode") => (xl.length && xl.every((l) => l[k] === xl[0][k]) ? xl[0][k] : "");
+  return lines.map((_, i) => ({ taxType: paired ? xl[i].taxType : shared("taxType"), accountCode: paired ? xl[i].accountCode : shared("accountCode") }));
+}
+
+// An account code belongs to one company, so only lines staying in the bill's company keep theirs.
+const accountCodeFor = (line: PlanLine, sourceTenantId: string, cfg: CodingSettings) =>
+  (line.tenantId === sourceTenantId ? line.accountCode : "") || cfg.categoryAccountMap[line.category] || cfg.defaultAccountCode || "";
 
 // The answer key of one bill line: the staff answer for it is stored under this
 // key (property_aliases, kind "line").
@@ -278,6 +297,7 @@ export function planBill(
     else hold("addressed_to_other_company", `${message} Move it to ${billedTo.tenantName} in Xero, or code it by hand if it belongs where it is.`);
   }
 
+  const codes = sourceCodes(lines, amounts, xr);
   const resolved: PlanLine[] = [];
   const needs: Need[] = [];
   lines.forEach((l, li) => {
@@ -301,7 +321,7 @@ export function planBill(
       }
       if (m.kind === "match") { target = m.target; via = m.via; }
     }
-    const base: PlanLine = { index: li, description: String(l.description ?? ""), serviceDate: ymd(l.service_date), amount, category: String(l.suggested_category ?? ""), jobType: String(l.suggested_job_type ?? "") };
+    const base: PlanLine = { index: li, description: String(l.description ?? ""), serviceDate: ymd(l.service_date), amount, category: String(l.suggested_category ?? ""), jobType: String(l.suggested_job_type ?? ""), ...codes[li] };
     // Written to Xero under that company's own category name ("Property" or "Properties").
     if (target) resolved.push({ ...base, tenantId: target.tenantId, tenantName: target.tenantName, option: target.option, trackingCategory: props.find((p) => p.tenantId === target!.tenantId)?.category ?? (target.category || catName), matchedBy: via });
     else needs.push({
@@ -356,6 +376,12 @@ export function planBill(
     if (ids.length === 1 && ids[0] !== xr.tenantId) hold("bill_in_wrong_company", `Every line belongs to ${allocation[0].tenantName} but the bill sits in ${xr.tenantName}. Move or re-enter it in the right company.`);
     else if (ids.length > 1 && !cfg.autoSplit) hold("cross_company_split", `The lines belong to more than one company (${names}). Check the split, then switch on automatic splitting or enter the other part by hand.`);
     else if (ids.length > 1 && !groups.has(xr.tenantId)) hold("source_company_has_no_lines", `None of the lines belong to ${xr.tenantName} where the bill sits (${names}).`);
+    // Without these Xero would choose the VAT rate itself, or leave the line without an account.
+    const noVat = resolved.filter((l) => !l.taxType || (l.tenantId !== xr.tenantId && /^TAX\d/i.test(l.taxType)));
+    if (noVat.length) hold("vat_unclear", `The VAT rate of ${noVat.length} of ${resolved.length} lines can't be told from the bill in Xero. Code it by hand so the VAT stays right.`);
+    const noCode = resolved.filter((l) => !accountCodeFor(l, xr.tenantId, cfg));
+    if (noCode.length) hold("no_account_code", `${noCode.length} of ${resolved.length} lines have no account code. Add it in Xero, or set one per category in the bill coding settings.`);
+    if (ids.length > 1 && !x.invoice_number) hold("split_needs_number", "The bill needs splitting between companies but no invoice number was read, so a repeat couldn't be spotted. Split it by hand.");
   }
 
   const common = {
@@ -394,18 +420,11 @@ export function planBill(
 // rewritten (property added); its status is left as it is.
 export function xeroBillBody(plan: BillPlan, group: PlanGroup, xr: XeroBill, fingerprint: string, cfg: CodingSettings) {
   const upd = group.sourceUpdate;
-  const exLines = upd ? xr.lines : [];
-  const common = (k: "accountCode" | "taxType") => {
-    const v = exLines.map((l) => l[k] || "");
-    return v.length && v.every((z) => z && z === v[0]) ? v[0] : "";
-  };
-  const keepAcc = common("accountCode");
-  const keepTax = common("taxType");
   const lineItems = group.lines.map((l) => {
     const li: Json = { Description: [l.serviceDate, l.description].filter(Boolean).join(" ").slice(0, 3900), Quantity: 1, UnitAmount: l.amount };
-    const code = keepAcc || cfg.categoryAccountMap[l.category] || cfg.defaultAccountCode || "";
+    const code = accountCodeFor(l, xr.tenantId, cfg);
     if (code) li.AccountCode = code;
-    if (keepTax) li.TaxType = keepTax;
+    if (l.taxType) li.TaxType = l.taxType;
     if (l.option) li.Tracking = [{ Name: l.trackingCategory, Option: l.option }];
     return li;
   });
@@ -461,7 +480,7 @@ export function normaliseExtraction(extraction: Json | null): Json | null {
 
 // --- Which bills to check ------------------------------------------------------------
 
-export type LastReview = { status: string; at: number; readFailures: number };
+export type LastReview = { status: string; at: number; readFailures: number; splitDue?: boolean };
 export type PickState = {
   statuses: string[];
   trackingCategory: string;
@@ -499,7 +518,10 @@ export function pickBills(bills: { org: Org; bill: Json }[], state: PickState) {
     const prev = state.latest.get(key);
     if (prev) {
       const edited = msDate(b.UpdatedDateUTC) > prev.at;
-      if (prev.status === "not_invoice" || prev.status === "read_failed") {
+      // Part way through a split (see lib/bill-coding.ts): the next step when it's due.
+      if (prev.splitDue !== undefined) {
+        if (!prev.splitDue) { skipped.own_or_done++; continue; }
+      } else if (prev.status === "not_invoice" || prev.status === "read_failed") {
         const retryDue = prev.status === "read_failed" && prev.readFailures < 3 && state.now - prev.at > 6 * 3_600_000;
         if (!edited && !retryDue) { skipped.own_or_done++; continue; }
       } else if (prev.status === "held" || prev.status === "create_failed") {

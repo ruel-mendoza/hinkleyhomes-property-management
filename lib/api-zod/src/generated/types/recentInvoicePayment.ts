@@ -17,6 +17,7 @@ export interface RecentInvoicePayment {
   /** @nullable */
   number: string | null;
   amount: number;
+  currency: string;
   /** @nullable */
   bankAccount: string | null;
   reconciled: boolean;

@@ -535,13 +535,14 @@ export function CodingSettingsModal({ onClose, onSaved }: { onClose: () => void;
       testId="modal-bill-coding-settings"
       footer={<>
         <button type="button" className="button" onClick={onClose}>Cancel</button>
-        <button type="submit" className="button primary" disabled={!form || mutation.isPending || !form.checkStatuses.length || (goingLive && !confirmLive)}>{mutation.isPending ? "Saving…" : "Save settings"}</button>
+        <button type="submit" className="button primary" disabled={!form || !canSwitch || mutation.isPending || !form.checkStatuses.length || (goingLive && !confirmLive)}>{mutation.isPending ? "Saving…" : "Save settings"}</button>
       </>}
     >
       {!form ? <p className="hh-fin-foot">{query.isError ? `Settings could not be loaded: ${errorText(query.error)}` : "Loading…"}</p> : (
         <>
+          <fieldset disabled={!canSwitch} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <div className="hh-rem-checks">
-            <label><input type="checkbox" checked={form.shadowMode} disabled={!canSwitch} onChange={(event) => set("shadowMode", event.target.checked)} /> Shadow mode: read and plan only, write nothing to Xero{canSwitch ? "" : " (only bill approvers can change this)"}</label>
+            <label><input type="checkbox" checked={form.shadowMode} onChange={(event) => set("shadowMode", event.target.checked)} /> Shadow mode: read and plan only, write nothing to Xero</label>
             {goingLive && (
               <label className="hh-fin-sub warn"><input type="checkbox" checked={confirmLive} onChange={(event) => setConfirmLive(event.target.checked)} /> I understand ready bills will have their property added in Xero, and draft bills may be created in other companies</label>
             )}
@@ -571,6 +572,8 @@ export function CodingSettingsModal({ onClose, onSaved }: { onClose: () => void;
               <textarea rows={4} value={mapText} onChange={(event) => setMapText(event.target.value)} placeholder={"Cleaning = 420\nMaintenance and repairs = 430"} />
             </label>
           </div>
+          </fieldset>
+          {!canSwitch && <p className="hh-fin-foot">Only bill approvers can change these settings.</p>}
           {mutation.isError && <p className="hh-field-error" role="alert">{errorText(mutation.error)}</p>}
           <p className="hh-fin-foot">{form.updatedBy ? `Last changed by ${form.updatedBy}, ${when(form.updatedAt)}. ` : ""}Changes are written to the audit log. The AI model is set in the n8n workflow's Config step.</p>
         </>

@@ -98,6 +98,7 @@ router.get("/checks/overdue", async (req, res): Promise<void> => {
       dueDate: item.dueDate,
       daysOverdue: item.daysOverdue,
       amountDue: item.amountDue,
+      currency: item.currency,
       amountPaid: item.amountPaid,
       valueBand: item.valueBand,
       ageBucket: item.ageBucket,

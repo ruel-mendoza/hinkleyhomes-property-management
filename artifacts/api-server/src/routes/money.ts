@@ -228,16 +228,18 @@ async function readAllPages(tenantId: string, resource: "bankTransactions" | "pa
 
 // Payment types where money comes in: customer payments, and supplier refunds of credit notes, overpayments and prepayments.
 const PAYMENT_IN = new Set(["ACCRECPAYMENT", "APCREDITPAYMENT", "APOVERPAYMENTPAYMENT", "APPREPAYMENTPAYMENT"]);
+// amount is 0 for an entry in another currency: it counts as unmatched, but isn't added up as pounds.
 type UnmatchedEntry = { moneyIn: boolean; amount: number; day: string | null; accountId: string | null };
 const dayOf = (value: unknown) => parseXeroDate(value)?.toISOString().slice(0, 10) ?? null;
 
 // Xero entries not yet matched to a bank line. A batch payment is one bank line, so its
 // payments count once. Payments to accounts that aren't bank accounts can never be
 // reconciled, so they're skipped (unless the bank account list couldn't be read).
+const inPounds = (record: RecordValue) => (str(record.CurrencyCode) ?? "GBP") === "GBP";
 function unmatchedEntries(transactions: RecordValue[], payments: RecordValue[], bankAccounts: Map<string | null, string | null>): UnmatchedEntry[] {
   const entries: UnmatchedEntry[] = transactions.map((transaction) => ({
     moneyIn: String(transaction.Type).startsWith("RECEIVE"),
-    amount: num(transaction.Total) ?? 0,
+    amount: inPounds(transaction) ? num(transaction.Total) ?? 0 : 0,
     day: dayOf(transaction.Date),
     accountId: str(asRecord(transaction.BankAccount).AccountID),
   }));
@@ -246,7 +248,7 @@ function unmatchedEntries(transactions: RecordValue[], payments: RecordValue[], 
     const accountId = str(asRecord(payment.Account).AccountID);
     if (bankAccounts.size && !bankAccounts.has(accountId)) continue;
     const moneyIn = PAYMENT_IN.has(String(payment.PaymentType));
-    const entry = { moneyIn, amount: Math.abs(num(payment.Amount) ?? 0), day: dayOf(payment.Date), accountId };
+    const entry = { moneyIn, amount: inPounds(asRecord(payment.Invoice)) ? Math.abs(num(payment.Amount) ?? 0) : 0, day: dayOf(payment.Date), accountId };
     const batchId = str(payment.BatchPaymentID) ?? str(asRecord(payment.BatchPayment).BatchPaymentID);
     if (!batchId) { entries.push(entry); continue; }
     const batch = batches.get(batchId);

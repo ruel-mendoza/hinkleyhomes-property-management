@@ -24,7 +24,6 @@ beforeEach(() => {
 });
 
 const SWITCHES = [
-  ["/bill-coding/settings", "bill_coding_settings", "shadowMode", true, false, { maxBillsPerRun: 20 }],
   ["/reminders/settings", "xero_reminder_settings", "mode", "test", "live", { minDaysBetween: 10 }],
   ["/reminders/settings", "xero_reminder_settings", "autoEnabled", false, true, { minDaysBetween: 10 }],
 ];
@@ -42,6 +41,17 @@ for (const [path, table, key, now, next, other] of SWITCHES) {
     assert.equal(row()[key], next);
   });
 }
+
+test("only an approver can change any bill coding setting", async () => {
+  const row = () => world.tables.bill_coding_settings[0];
+  const before = { ...row() };
+  email = "someone@example.com";
+  for (const change of [{ shadowMode: false }, { autoSplit: true }, { defaultAccountCode: "999" }, { checkStatuses: ["AUTHORISED"] }, { categoryAccountMap: { Repairs: "999" } }]) assert.equal((await put("/bill-coding/settings", change)).status, 403);
+  assert.deepEqual(row(), before);
+  email = "Approver@example.com";
+  assert.equal((await put("/bill-coding/settings", { defaultAccountCode: "430" })).status, 200);
+  assert.equal(row().defaultAccountCode, "430");
+});
 
 test("only the people in APPROVAL_LIMIT_EDITORS can change the approval limit", async () => {
   const row = () => world.tables.bill_approval_settings[0];

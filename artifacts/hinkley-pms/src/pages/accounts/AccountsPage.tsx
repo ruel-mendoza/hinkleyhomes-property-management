@@ -102,7 +102,7 @@ function useMonthEnd() {
     const bills: Check = !receivables.data ? { state: "unknown", label: receivables.isLoading ? "Checking…" : "Couldn't check" }
       : readError ? { state: "unknown", label: "Couldn't check", detail: readError }
         : companyBills.length === 0 ? { state: "ok", label: "None waiting" }
-          : { state: companyBills.some((bill) => bill.daysOverdue > 0) ? "bad" : "warn", label: `${companyBills.length} awaiting approval`, detail: pence.format(companyBills.reduce((sum, bill) => sum + bill.amountDue, 0)) };
+          : { state: companyBills.some((bill) => bill.daysOverdue > 0) ? "bad" : "warn", label: `${companyBills.length} awaiting approval`, detail: pence.format(companyBills.reduce((sum, bill) => sum + (bill.currency === "GBP" ? bill.amountDue : 0), 0)) };
 
     const options = tracking.data?.companies.find((item) => item.tenantId === company.tenantId)?.options;
     const problem = tracking.data?.problems.find((item) => item.startsWith(`${company.name}:`));

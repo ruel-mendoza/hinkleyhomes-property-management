@@ -242,6 +242,7 @@ export const GetRecentInvoicePaymentsResponse = zod.object({
   "contact": zod.string().nullable(),
   "number": zod.string().nullable(),
   "amount": zod.number(),
+  "currency": zod.string(),
   "bankAccount": zod.string().nullable(),
   "reconciled": zod.boolean(),
   "url": zod.string()
@@ -253,6 +254,7 @@ export const GetRecentInvoicePaymentsResponse = zod.object({
   "contact": zod.string().nullable(),
   "number": zod.string().nullable(),
   "amount": zod.number(),
+  "currency": zod.string(),
   "bankAccount": zod.string().nullable(),
   "reconciled": zod.boolean(),
   "url": zod.string()
@@ -2705,6 +2707,7 @@ export const GetReceivablesResponse = zod.object({
   "daysOverdue": zod.number().int().describe('Days past the due date; negative when not yet due'),
   "total": zod.number(),
   "amountDue": zod.number(),
+  "currency": zod.string().describe('ISO code; only GBP is added to the totals'),
   "sent": zod.boolean(),
   "cohoProperty": zod.union([zod.object({
   "propertyReference": zod.string(),
@@ -2758,6 +2761,7 @@ export const GetReceivablesResponse = zod.object({
   "daysOverdue": zod.number().int(),
   "total": zod.number(),
   "amountDue": zod.number(),
+  "currency": zod.string().describe('ISO code; only GBP is added to the totals'),
   "status": zod.string()
 })),
   "followUpsAvailable": zod.boolean().describe('False when the database is not configured or the follow-up tables are missing'),
@@ -3013,6 +3017,7 @@ export const GetOverdueReportResponse = zod.object({
   "dueDate": zod.string().nullable(),
   "daysOverdue": zod.number().int(),
   "amountDue": zod.number(),
+  "currency": zod.string(),
   "amountPaid": zod.number(),
   "valueBand": zod.enum(['High', 'Medium', 'Low']),
   "ageBucket": zod.string(),

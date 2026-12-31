@@ -84,7 +84,7 @@ export function NeedsAttention({ money, moneyFailed, propertyReference }: { mone
   const data = receivables.data;
   if (data && !propertyReference) {
     const due = data.invoices.filter((invoice) => invoice.followUp?.nextChaseDate && invoice.followUp.nextChaseDate <= data.asOf);
-    if (due.length) items.push({ key: "chase_today", severity: "warn", label: "Invoices to chase today", count: due.length, amount: due.reduce((sum, invoice) => sum + invoice.amountDue, 0), detail: "next chase date reached", href: "/receivables?chase=1" });
+    if (due.length) items.push({ key: "chase_today", severity: "warn", label: "Invoices to chase today", count: due.length, amount: due.reduce((sum, invoice) => sum + (invoice.currency === "GBP" ? invoice.amountDue : 0), 0), detail: "next chase date reached", href: "/receivables?chase=1" });
   }
   items.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (b.amount ?? 0) - (a.amount ?? 0) || b.count - a.count);
 

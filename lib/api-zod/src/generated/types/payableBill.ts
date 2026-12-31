@@ -22,5 +22,7 @@ export interface PayableBill {
   daysOverdue: number;
   total: number;
   amountDue: number;
+  /** ISO code; only GBP is added to the totals */
+  currency: string;
   status: string;
 }

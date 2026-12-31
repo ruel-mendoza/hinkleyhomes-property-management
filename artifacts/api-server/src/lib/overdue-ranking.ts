@@ -12,6 +12,7 @@ export type OverdueInput = {
   dueDate: string | null;
   daysOverdue: number;
   amountDue: number;
+  currency: string;
   total: number;
 };
 
@@ -59,7 +60,7 @@ export function rankOverdue(items: OverdueInput[]): RankedOverdue[] {
   for (const item of overdue) {
     const c = contacts.get(contactKey(item)) ?? { count: 0, total: 0 };
     c.count += 1;
-    c.total += item.amountDue;
+    if (item.currency === "GBP") c.total += item.amountDue; // never add other currencies up as pounds
     contacts.set(contactKey(item), c);
   }
 

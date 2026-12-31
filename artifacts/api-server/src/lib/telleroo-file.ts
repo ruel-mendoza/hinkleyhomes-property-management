@@ -6,7 +6,7 @@ import { receivablesSnapshot } from "../routes/receivables";
 import { phoneCheckOf, VERIFIABLE_CODES, type BankPhoneCheck } from "./bank-verification";
 import { maskAccount, supplierKey } from "./bill-checks";
 import { billApprovals } from "./bill-approvals";
-import { clearTrackerCaches, companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, totalMismatch, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type InvoiceReading, type TrackerState } from "./pay-run-tracker";
+import { clearTrackerCaches, companyMismatch, companyTagLookup, intakeTrackers, invoiceChecks, invoiceReadings, normNumber, splitBlock, splitShares, totalMismatch, TRACKER_TAGS, tagUploaded, tagValidated, trackBills, type InvoiceReading, type TrackerState } from "./pay-run-tracker";
 import { readBillApprovers } from "./integrations-env";
 import { payRunRequestMatcher } from "./pay-run-requests";
 import { paidAccounts, payeeChecks } from "./telleroo-payees";
@@ -166,9 +166,10 @@ type PayCheck = { state: PayState; reason: string | null; warning: string | null
 // Unverified details are paid (8 Dec 2026) and flagged unless Telleroo has
 // already paid that account (bankKnown). Matching the invoice doesn't clear the flag:
 // the details on file may have been read from that same invoice.
-function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; total: number; reading: InvoiceReading | undefined }, allowRepeat: boolean): PayCheck {
+function assess(ctx: PayContext, bill: { tenantId: string; billId: string; supplier: string; contactId: string | null; amount: number; total: number; reading: InvoiceReading | undefined; blocked?: string | null }, allowRepeat: boolean): PayCheck {
   const out = (state: PayState, reason: string | null, extra: Partial<PayCheck> = {}): PayCheck => ({ state, reason, warning: null, alertId: null, account: null, bankMatchesInvoice: false, bankKnown: false, bank: null, ...extra });
   if (bill.amount <= 0) return out("blocked", "Nothing left to pay in Xero.");
+  if (bill.blocked) return out("blocked", bill.blocked);
   if (bill.amount > PAYMENT_MAX) return out("blocked", "Over Telleroo's £250,000 limit for one payment.");
   const supplierId = ctx.supplierId(bill.contactId, bill.supplier);
   const invoice = bill.reading?.bank ?? null;
@@ -199,6 +200,7 @@ function assess(ctx: PayContext, bill: { tenantId: string; billId: string; suppl
   return out("ready", null, { account, alertId: !verified && alert ? alert.alertId : null, bankMatchesInvoice: same(bank), bankKnown: known, warning: warnings.length ? warnings.join(" ") : null, bank: { recipient, accountNo, sortCode } });
 }
 
+const notPounds = (currency: string | null) => (currency && currency !== "GBP" ? `Bill is in ${currency}, not pounds.` : null);
 const billKey = (tenantId: string, billId: string) => `${tenantId}|${billId.toLowerCase()}`;
 // Bills that can go in a pay run: anything not already tagged paid or Telleroo in accounts@.
 // Since 8 Dec 2026 a bill needn't be tagged Red first: putting it in a pay run tags it Red.
@@ -226,9 +228,9 @@ export async function payRunCandidates(staffEmail: string | null) {
   const pending = [...snapshot.bills.filter((bill) => bill.status === "SUBMITTED"), ...(snapshot.drafts ?? [])];
   const bills = [...snapshot.bills.filter((bill) => bill.status === "AUTHORISED"), ...pending];
   const keyed = bills.map((bill) => ({ key: billKey(bill.tenantId, bill.billId), billId: bill.billId, number: bill.number, supplier: bill.contactName, total: bill.total }));
-  const [ctx, readings, tracker, companiesOf, notInXero, approved, approvals, requests, payeeTypes] = await Promise.all([
+  const [ctx, readings, tracker, companiesOf, notInXero, approved, approvals, requests, payeeTypes, shares] = await Promise.all([
     payContext(bills.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), companyTagLookup(),
-    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(), billApprovals(staffEmail), payRunRequestMatcher(), lastPayeeTypes(),
+    validatedNotInXero([...snapshot.bills, ...(snapshot.drafts ?? [])]), approvedInApp(), billApprovals(staffEmail), payRunRequestMatcher(), lastPayeeTypes(), splitShares(),
   ]);
   const approvalOf = new Map(approvals.bills.map((bill) => [billKey(bill.tenantId, bill.billId), bill]));
   const order: Record<PayState, number> = { ready: 0, verify: 1, repeat: 2, missing: 3, blocked: 4 };
@@ -244,7 +246,7 @@ export async function payRunCandidates(staffEmail: string | null) {
         const key = keyed[index].key;
         const reading = readings.get(key);
         const track = tracker.byKey.get(key) ?? { state: "unknown" as const, link: null, emails: [] };
-        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, total: bill.total, reading }, false);
+        const { bank: _bank, ...check } = assess(ctx, { tenantId: bill.tenantId, billId: bill.billId, supplier: bill.contactName, contactId: bill.contactId, amount: bill.amountDue, total: bill.total, reading, blocked: notPounds(bill.currency) ?? splitBlock(shares, bill.billId, bill.total) }, false);
         const xeroStatus = (bill.status === "AUTHORISED" || bill.status === "SUBMITTED" ? bill.status : "DRAFT") as "AUTHORISED" | "SUBMITTED" | "DRAFT";
         const approval = xeroStatus === "AUTHORISED" ? null : approvalOf.get(key);
         return {
@@ -337,7 +339,7 @@ export async function checkBillsToPay(input: { bills: { tenantId: string; billId
   const keyed = [...xero.entries()].map(([key, bill]) => ({ key, billId: String(bill.InvoiceID ?? ""), number: str(bill.InvoiceNumber), supplier: str(asRecord(bill.Contact).Name) ?? "", total: round(Number(bill.Total) || 0) }));
   // Read the tags fresh: a bill paid by hand may have been tagged since the page was loaded.
   clearTrackerCaches();
-  const [ctx, readings, tracker, approved] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp()]);
+  const [ctx, readings, tracker, approved, shares] = await Promise.all([payContext(chosen.map((bill) => bill.billId)), invoiceReadings(keyed), trackBills(keyed), approvedInApp(), splitShares()]);
   // The accounts@ tags are the only guard for bills already paid through Telleroo by hand, so never pay without them.
   if (tracker.error) throw new TellerooFileError(`${tracker.error} Nothing was paid; try again in a minute.`);
   if (input.ownLabel) ctx.earlier = ctx.earlier.filter((row) => row.fileName !== input.ownLabel);
@@ -354,7 +356,8 @@ export async function checkBillsToPay(input: { bills: { tenantId: string; billId
     if (bill.Type !== "ACCPAY") { skip("Not a supplier bill."); continue; }
     if (bill.Status !== "AUTHORISED") { skip(bill.Status === "PAID" ? "Already paid in Xero." : "Not approved in Xero yet."); continue; }
     if (!base.amount || base.amount <= 0) { skip("Nothing left to pay in Xero."); continue; }
-    if (str(bill.CurrencyCode) && bill.CurrencyCode !== "GBP") { skip(`Bill is in ${String(bill.CurrencyCode)}, not pounds.`); continue; }
+    const blocked = notPounds(str(bill.CurrencyCode)) ?? splitBlock(shares, choice.billId, round(Number(bill.Total) || 0));
+    if (blocked) { skip(blocked); continue; }
     if (base.amount > PAYMENT_MAX) { skip("Over Telleroo's £250,000 limit for one payment."); continue; }
 
     const key = billKey(choice.tenantId, choice.billId);

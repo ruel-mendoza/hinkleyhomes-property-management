@@ -1,3 +1,4 @@
+import { inCurrency } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BellOff, BellRing, Send, Settings2 } from "lucide-react";
@@ -19,7 +20,6 @@ import { useIsBillApprover } from "./TellerooSend";
 // Payment reminders (Phase 2): the app decides who is reminded and when; the n8n
 // workflow "Xero overdue reminders" writes and sends the email (Outlook).
 
-const pence = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
 
 export function ReminderBanner({ status, onSettings }: { status: ReminderStatus | null | undefined; onSettings: () => void }) {
   if (!status) {
@@ -97,7 +97,7 @@ export function SendReminderModal({ invoice, status, onClose, onDone }: { invoic
   return (
     <ModalShell
       title={`Chase ${invoice.number ?? "invoice"}`}
-      caption={`${invoice.contactName} · ${pence.format(invoice.amountDue)} · ${invoice.daysOverdue} days overdue · ${invoice.company}`}
+      caption={`${invoice.contactName} · ${inCurrency(invoice.amountDue, invoice.currency)} · ${invoice.daysOverdue} days overdue · ${invoice.company}`}
       onClose={onClose}
       onSubmit={submit}
       testId="modal-send-reminder"

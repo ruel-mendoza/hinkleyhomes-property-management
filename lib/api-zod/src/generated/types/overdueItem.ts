@@ -21,6 +21,7 @@ export interface OverdueItem {
   dueDate: string | null;
   daysOverdue: number;
   amountDue: number;
+  currency: string;
   amountPaid: number;
   valueBand: RiskBand;
   ageBucket: string;

@@ -12,25 +12,29 @@ export const world = (globalThis.__world = { tables: {} });
 const stubs = {
   "ms-graph": `export const graphGet = async () => ({ value: structuredClone(globalThis.__world.mail ?? []) });
     export const graphSend = async (method, path, json) => { (globalThis.__world.mailChanges ??= []).push({ method, path, json }); return {}; }; export const graphUpload = graphSend; export class GraphError extends Error {}`,
-  "xero-gateway": `export const xeroGatewayRequest = async ({ tenantId }) => ({ ok: true, status: 200, data: { Invoices: (globalThis.__world.invoices ?? []).filter((item) => !item.TenantId || item.TenantId === tenantId) } });
+  "xero-gateway": `export const xeroGatewayRequest = async ({ tenantId }) => ({ ok: true, status: 200, data: { TrackingCategories: globalThis.__world.tracking?.[tenantId] ?? [], Invoices: (globalThis.__world.invoices ?? []).filter((item) => !item.TenantId || item.TenantId === tenantId) } });
     export const parseXeroDate = () => null; export class XeroGatewayError extends Error {}`,
   "database": `export * from "@real/schema";
     import { getTableColumns, getTableName } from "drizzle-orm";
     import { PgDialect } from "drizzle-orm/pg-core";
     const w = globalThis.__world;
-    const rows = (value) => { const q = Promise.resolve(value); for (const m of ["where", "orderBy", "limit", "innerJoin", "leftJoin"]) q[m] = () => q; return q; };
+    const rows = (value) => { const q = Promise.resolve(value); for (const m of ["where", "orderBy", "limit", "innerJoin", "leftJoin", "for"]) q[m] = () => q; return q; };
     // Whether a row meets an update's condition (=, <, and, or), so claims made by a conditional update are tested.
     const meets = (t, condition) => {
       const { sql, params } = new PgDialect().sqlToQuery(condition);
+      if (sql.includes("&&")) throw new Error("array conditions aren't supported");
       const names = new Map(Object.entries(getTableColumns(t)).map(([key, column]) => [column.name, key]));
-      const js = sql.replace(/"\\w+"\\."(\\w+)"/g, "v('$1')").replace(/\\$(\\d+)/g, (_, n) => "p[" + (n - 1) + "]").replace(/ = /g, " === ").replace(/ and /g, " && ").replace(/ or /g, " || ");
+      const js = sql.replace(/"\\w+"\\."(\\w+)"/g, "v('$1')").replace(/\\$(\\d+)/g, (_, n) => "p[" + (n - 1) + "]").replace(/ in \\(([^)]*)\\)/g, (_, items) => " = any(" + items + ")").replace(/(\\S+) = any\\(([^)]*)\\)/g, "[$2].includes($1)").replace(/ = /g, " === ").replace(/ and /g, " && ").replace(/ or /g, " || ");
       const test = new Function("v", "p", "return " + js);
       return (row) => test((name) => { const value = row[names.get(name)]; return value instanceof Date ? value.toISOString() : value; }, params);
     };
     const db = {
       select: (fields) => ({ from: (t) => {
         const names = new Map(Object.entries(getTableColumns(t)).map(([key, column]) => [column, key]));
-        return rows((w.tables[getTableName(t)] ?? []).map((row) => (fields ? Object.fromEntries(Object.entries(fields).map(([as, column]) => [as, row[names.get(column)]])) : row)));
+        const all = w.tables[getTableName(t)] ?? [];
+        const pick = (found) => found.map((row) => (fields ? Object.fromEntries(Object.entries(fields).map(([as, column]) => [as, row[names.get(column)]])) : row));
+        // Conditions meets() can't read (nulls, arrays, joins) return every row.
+        return Object.assign(rows(pick(all)), { where: (condition) => { try { return rows(pick(all.filter(meets(t, condition)))); } catch { return rows(pick(all)); } } });
       } }),
       execute: async () => ({ rows: w.readings ?? [] }),
       insert: (t) => ({ values: (v) => { const added = [v].flat().map((r) => ({ id: crypto.randomUUID(), createdAt: new Date(), ...r })); const table = (w.tables[getTableName(t)] ??= []); table.push(...added);

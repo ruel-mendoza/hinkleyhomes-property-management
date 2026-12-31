@@ -1522,6 +1522,7 @@ export interface RecentInvoicePayment {
   /** @nullable */
   number: string | null;
   amount: number;
+  currency: string;
   /** @nullable */
   bankAccount: string | null;
   reconciled: boolean;
@@ -2939,6 +2940,8 @@ export interface ReceivableInvoice {
   daysOverdue: number;
   total: number;
   amountDue: number;
+  /** ISO code; only GBP is added to the totals */
+  currency: string;
   sent: boolean;
   /** A COHO property this invoice looks like rent for, so the same rent may be tracked in both systems */
   cohoProperty: MoneyPropertyRef | null;
@@ -2965,6 +2968,8 @@ export interface PayableBill {
   daysOverdue: number;
   total: number;
   amountDue: number;
+  /** ISO code; only GBP is added to the totals */
+  currency: string;
   status: string;
 }
 
@@ -4316,6 +4321,7 @@ export interface OverdueItem {
   dueDate: string | null;
   daysOverdue: number;
   amountDue: number;
+  currency: string;
   amountPaid: number;
   valueBand: RiskBand;
   ageBucket: string;
