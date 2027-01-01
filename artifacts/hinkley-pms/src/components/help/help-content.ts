@@ -18,6 +18,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     about: "Your starting point each day: the key numbers for every part of the app and what needs attention.",
     steps: [
       "Start with Needs attention, just under the four figures at the top. It lists what is overdue or stuck today.",
+      "Click Daily checklist at the top of the page to open today's list.",
       "Each strip shows one area's key figures. Click a figure or the strip's button to open that page.",
       "The four figures at the top open Rent, the arrears list in Tenant money and Accounts.",
       "Use the property box at the top to see one property instead of all of them. Type a name or town to find it. The app remembers your choice.",

@@ -186,7 +186,7 @@ function Overview({ profileName, configured, statusLoading, propertyName, proper
   const unreconciled = companies.reduce((sum, company) => sum + company.unreconciledCount, 0);
   const oldestUnreconciled = companies.map(company => company.oldestUnreconciled).filter((date): date is string => !!date).sort()[0];
   return <>
-    <div className="dashboard-hero"><PageHeader title="Operations overview" subtitle={`${propertyName} · ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`} eyebrow={`${greeting(now)}, ${profileName.split(' ')[0]}`}><SettingsLink /></PageHeader></div>
+    <div className="dashboard-hero"><PageHeader title="Operations overview" subtitle={`${propertyName} · ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`} eyebrow={`${greeting(now)}, ${profileName.split(' ')[0]}`}><Link href="/checklist" className="button" style={{ textDecoration: 'none' }}><ListChecks size={14} /> Daily checklist</Link><SettingsLink /></PageHeader></div>
     <div className="hh-overview">
     {!statusLoading && !configured && <p className="hh-props-alert" role="alert"><PlugZap size={14} /> COHO is not connected: add the COHO API key to see tenants, rent and compliance.</p>}
     <div className="metric-row2" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
